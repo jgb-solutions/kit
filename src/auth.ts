@@ -343,6 +343,15 @@ export type SessionUser = {
   displayUsername?: string | null | undefined
   role?: string | null | undefined
   banned?: boolean | null | undefined
+  /** Better Auth's `createdAt`: a Date on the server, an ISO string once serialized. */
+  createdAt?: Date | string | null | undefined
+}
+
+/** The account's creation time as ISO 8601, or null when it's missing or not a valid date. */
+function createdIso(value: Date | string | null | undefined): string | null {
+  if (value === null || value === undefined) return null
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
 /** The signed-in person from a session's user, or null for none or a suspended account. */
@@ -358,8 +367,11 @@ export function toAuthUser<Role extends string>(
     email: isPlaceholderEmail(user.email) ? null : user.email,
     image: user.image ?? null,
     role: roleOf(user.role),
+    ...withCreatedAt(createdIso(user.createdAt)),
   }
 }
+
+const withCreatedAt = (createdAt: string | null): { createdAt?: string } => (createdAt ? { createdAt } : {})
 
 export type StandardAuthInput<A extends AdminOptions> = {
   /** The app's name, shown by passkey managers. */

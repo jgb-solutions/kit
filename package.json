@@ -94,7 +94,7 @@
     "screenshots": "bun --bun playwright test e2e/screenshots.spec.ts"
   },
   "dependencies": {
-    "jose": "6.2.18"
+    "jose": "6.2.19"
   },
   "peerDependencies": {
     "better-auth": ">=1.7.22 <2",
@@ -121,14 +121,14 @@
     }
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
-    "@better-auth/passkey": "1.7.27",
-    "@orpc/server": "2.0.0-beta.52",
-    "@playwright/test": "1.64.1",
+    "@axe-core/playwright": "4.14.1",
+    "@better-auth/passkey": "1.7.29",
+    "@orpc/server": "2.0.0-beta.53",
+    "@playwright/test": "1.65.1",
     "@types/bun": "1.4.5",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "better-auth": "1.7.27",
+    "better-auth": "1.7.29",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "6.0.3"

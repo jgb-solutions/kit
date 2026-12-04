@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- Dependency update: `jose` 6.2.18 to 6.2.19 (patch).
+
 ## 0.4.0
 
 - `@jgb-solutions/kit/i18n`: four languages (`en`, `fr`, `es`, `ht`) with one set of rules, for websites and Expo apps. No dependencies. Locale paths (English unprefixed; `/fr`, `/es`, `/ht`): `localeFromPath`, `stripLocale`, `localizedPath`, `alternates` (hreflang with x-default). Negotiation: `negotiate` (Accept-Language with q-values) and `suggestLocale` for a "view this page in X?" bar, with `LOCALE_COOKIE` remembering the choice (no automatic redirects). Messages: typed nested catalogs (`Catalog`, `defineCatalog`, `MessageKey`, `Params`), `createTranslator` with `{placeholders}`, plurals through `Intl.PluralRules`, fallback to English and then to the key, and `checkCatalog` for tests.

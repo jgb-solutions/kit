@@ -2,6 +2,15 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.6.0
+
+- `kit/auth/browser` (new, no dependencies):
+  - `passkeyClient({ webauthn })`: passkey sign-in and adding a passkey against Better Auth's endpoints, with the app's `@simplewebauthn/browser` passed in. Answers are codes (`CANCELLED`, `NETWORK`, `INVALID_OPTIONS`, or Better Auth's own).
+  - `createPendingAction<Kind>()`: what a signed-out visitor tapped, kept in this tab until sign-in.
+  - `afterSignIn(next, done)` adds the `#done=` flash.
+  - `readSignedInFlag(name)` reads the signed-in flag cookie.
+- `kit/auth/expo`: `googleIdToken(module, webClientId)`, the ID token from the phone's Google account sheet (the app's native Credential Manager module). Errors are mapped to `CANCELLED`, `NO_GOOGLE_ACCOUNT`, `GOOGLE_UNAVAILABLE` or `GOOGLE_FAILED` (with a detail for the error tracker).
+
 ## 0.5.0
 
 The account logic every app copied, now in the kit. Nothing existing changes.

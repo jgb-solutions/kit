@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const STANDALONE = ['access', 'auth/rules', 'auth/expo', 'i18n'] as const
+const STANDALONE = ['access', 'auth/rules', 'auth/browser', 'auth/expo', 'i18n'] as const
 
 const run = (cmd: string[], cwd: string) => {
   const result = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' })

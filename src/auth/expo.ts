@@ -242,3 +242,39 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
 }
 
 export type MobileAuth<U> = ReturnType<typeof createMobileAuth<U>>
+
+/**
+ * The native Google account sheet: a module with `signIn(serverClientId)` answering Google's ID token
+ * (Android's Credential Manager), rejecting with `error.code` ERR_CANCELLED, ERR_NO_ACCOUNT or another.
+ */
+export type GoogleCredentialModule = { signIn(serverClientId: string): Promise<{ idToken: string }> }
+
+export type GoogleTokenResult =
+  | { ok: true; idToken: string }
+  | { ok: false; code: 'CANCELLED' | 'NO_GOOGLE_ACCOUNT' | 'GOOGLE_UNAVAILABLE' }
+  /** `detail` (the native code and message) is for the error tracker, never for the screen. */
+  | { ok: false; code: 'GOOGLE_FAILED'; detail: string }
+
+/**
+ * Google's ID token from the phone's account sheet, for `signInWithGoogle` or `linkGoogle`. `module`
+ * is the app's native module, or null where the installed app lacks it (iOS, older builds):
+ * GOOGLE_UNAVAILABLE then, as without `webClientId` (the website's OAuth client, whose tokens Better
+ * Auth accepts). CANCELLED means the person closed the sheet: nothing to say.
+ */
+export async function googleIdToken(
+  module: GoogleCredentialModule | null | undefined,
+  webClientId: string | null | undefined,
+): Promise<GoogleTokenResult> {
+  if (!module || !webClientId) return { ok: false, code: 'GOOGLE_UNAVAILABLE' }
+  try {
+    const { idToken } = await module.signIn(webClientId)
+    if (typeof idToken !== 'string' || !idToken) return { ok: false, code: 'GOOGLE_FAILED', detail: 'NO_TOKEN' }
+    return { ok: true, idToken }
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''
+    if (code === 'ERR_CANCELLED') return { ok: false, code: 'CANCELLED' }
+    if (code === 'ERR_NO_ACCOUNT') return { ok: false, code: 'NO_GOOGLE_ACCOUNT' }
+    const message = error instanceof Error ? error.message : String(error)
+    return { ok: false, code: 'GOOGLE_FAILED', detail: `${code || 'UNKNOWN'}: ${message}` }
+  }
+}

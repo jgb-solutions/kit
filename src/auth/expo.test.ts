@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { createMobileAuth, type SecureStorage } from './expo'
+import { createMobileAuth, googleIdToken, type SecureStorage } from './expo'
 
 const ORIGIN = 'https://app.example.com'
 type User = { id: string }
@@ -180,5 +180,32 @@ describe('createMobileAuth', () => {
     expect(calls[0]?.headers.get('authorization')).toBe('Bearer t7')
     expect(storage.data.has('k')).toBe(false)
     expect(auth.getSession()).toEqual({ status: 'out' })
+  })
+})
+
+describe('googleIdToken', () => {
+  const failing = (code: string, message = 'native') => ({
+    signIn: async () => Promise.reject(Object.assign(new Error(message), { code })),
+  })
+
+  test('the token, or why not, as codes', async () => {
+    expect(await googleIdToken({ signIn: async (id) => ({ idToken: `token-for-${id}` }) }, 'web-client')).toEqual({
+      ok: true,
+      idToken: 'token-for-web-client',
+    })
+    expect(await googleIdToken(null, 'web-client')).toEqual({ ok: false, code: 'GOOGLE_UNAVAILABLE' })
+    expect(await googleIdToken({ signIn: async () => ({ idToken: 'x' }) }, undefined)).toEqual({ ok: false, code: 'GOOGLE_UNAVAILABLE' })
+    expect(await googleIdToken(failing('ERR_CANCELLED'), 'c')).toEqual({ ok: false, code: 'CANCELLED' })
+    expect(await googleIdToken(failing('ERR_NO_ACCOUNT'), 'c')).toEqual({ ok: false, code: 'NO_GOOGLE_ACCOUNT' })
+    expect(await googleIdToken(failing('ERR_FAILED', 'Developer console is not set up correctly'), 'c')).toEqual({
+      ok: false,
+      code: 'GOOGLE_FAILED',
+      detail: 'ERR_FAILED: Developer console is not set up correctly',
+    })
+    expect(await googleIdToken({ signIn: async () => ({ idToken: '' }) }, 'c')).toEqual({
+      ok: false,
+      code: 'GOOGLE_FAILED',
+      detail: 'NO_TOKEN',
+    })
   })
 })

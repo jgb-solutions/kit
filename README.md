@@ -146,6 +146,24 @@ CDN cache keys ignore cookies, so a signed-in page stored once reaches the next 
 
 `redisCounterStore(redis, 'app:')` is a counter store for `counterRateLimit`, with any client that has `incr` and `expire` (Bun's `RedisClient`, ioredis). For oRPC's Redis limiter, `evalWithFallback(() => redis.send('EVAL', …))` answers `RATE_LIMIT_SCRIPT_FALLBACK` (`[1, 0, 0]`: allowed, nothing counted) while the store is away. From oRPC 2.0.0-beta.53 the old `[0, 0]` reads as refused, and every call failed.
 
+#### `kit/auth/browser`: passkeys and pending actions in the website
+
+No dependencies: the app passes `@simplewebauthn/browser` in, loaded only when a passkey button is pressed.
+
+```ts
+import { afterSignIn, createPendingAction, passkeyClient, readSignedInFlag } from '@jgb-solutions/kit/auth/browser'
+
+const passkeys = passkeyClient({ webauthn: () => import('@simplewebauthn/browser') }) // Better Auth's /api/auth/passkey
+await passkeys.signIn() // { ok: true } or { ok: false, code } (CANCELLED, NETWORK, Better Auth's codes)
+await passkeys.add('My laptop')
+
+export const pending = createPendingAction<'favorite' | 'follow'>() // what a signed-out visitor tapped, in this tab only
+pending.set({ kind: 'favorite', name: song.title, run: () => addFavorite(song.id) })
+const done = await pending.finish('signed-in') // after sign-in: runs it, answers its kind
+location.assign(afterSignIn(redirect, done)) // …#done=favorite for the confirmation
+readSignedInFlag('example_in') // the readable flag cookie standardAuthOptions sets (a hint; the server checks)
+```
+
 #### `kit/auth/expo`: the mobile app
 
 ```ts
@@ -170,6 +188,8 @@ await auth.linkGoogle(idToken) // signed in: connect Google from the account scr
 await auth.signInWithPasskey(Passkeys)
 new RPCLink({ url, headers: auth.authHeaders }) // Bearer on every RPC call
 ```
+
+On Android, `googleIdToken(nativeModule, webClientId)` gets the ID token from the phone's Google account sheet (the app's own Credential Manager module: `signIn(serverClientId)` answering `{ idToken }`, rejecting with `ERR_CANCELLED` or `ERR_NO_ACCOUNT`). It answers `{ ok: true, idToken }`, or `CANCELLED`, `NO_GOOGLE_ACCOUNT`, `GOOGLE_UNAVAILABLE` (no module or client ID), or `GOOGLE_FAILED` with a `detail` for the error tracker.
 
 Failures come back as codes (`INVALID_USERNAME_OR_PASSWORD`, `ACCOUNT_NOT_LINKED`, `GOOGLE_ALREADY_LINKED`, `TOO_MANY_REQUESTS`, `NETWORK`, `CANCELLED`…), and the app words them. The module has no dependencies: the app passes in its secure storage and passkey modules.
 
@@ -349,7 +369,7 @@ Type: Bricolage Grotesque (700/800) for titles and numbers (`tabular-nums`), Fig
 - **Infrastructure details:** hosts, IP addresses, server names, internal URLs, deploy setup.
 - **Personal data, or real addresses outside `example.com`.**
 
-`bun run check:package` scans every file that would be published, before each publish and in CI. It fails on an Access team domain other than the examples, on a 32- or 64-character hex ID, on an address outside `example.com`, on any file besides `dist/`, the README, the changelog, the license and `package.json`, and on a module importing more than it may (`kit/access` jose alone; `kit/auth/rules`, `kit/auth/cache`, `kit/auth/redis`, `kit/auth/expo` and `kit/auth/bun` nothing). `bun run check:install` installs the packed package without the optional peers and checks that `kit/access`, `kit/auth/rules` and `kit/auth/expo` load and type-check there.
+`bun run check:package` scans every file that would be published, before each publish and in CI. It fails on an Access team domain other than the examples, on a 32- or 64-character hex ID, on an address outside `example.com`, on any file besides `dist/`, the README, the changelog, the license and `package.json`, and on a module importing more than it may (`kit/access` jose alone; `kit/auth/rules`, `kit/auth/browser`, `kit/auth/cache`, `kit/auth/redis`, `kit/auth/expo` and `kit/auth/bun` nothing). `bun run check:install` installs the packed package without the optional peers and checks that `kit/access`, `kit/auth/rules` and `kit/auth/expo` load and type-check there.
 
 ## Developing
 

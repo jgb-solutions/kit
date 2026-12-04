@@ -1,8 +1,8 @@
 /**
  * Checks what would be published, before every publish (prepublishOnly) and in CI:
  * - every subpath export's JavaScript and types exist, and each module loads with its named exports;
- * - each module imports only what it may (IMPORTS below): `access` jose alone, `auth/rules` and
- *   `auth/expo` nothing, so an app using only those never needs Better Auth or oRPC installed;
+ * - each module imports only what it may (IMPORTS below): `access` jose alone, `auth/rules`,
+ *   `auth/cache`, `auth/redis` and `auth/expo` nothing, so an app using only those never needs Better Auth or oRPC installed;
  * - kit/admin imports React alone (react, react/jsx-runtime: production JSX), exports its components,
  *   and its stylesheet (dist/admin/styles.css) stays scoped to the admin (.ja-…); the other modules
  *   never import React, so an app using kit/access or kit/auth bundles no admin or React code;
@@ -23,6 +23,9 @@ const IMPORTS: Record<string, readonly string[]> = {
   './access': ['jose'],
   './auth': ['better-auth', '@better-auth/passkey'],
   './auth/bun': [],
+  './auth/server': ['better-auth', '@better-auth/passkey'],
+  './auth/cache': [],
+  './auth/redis': [],
   './auth/orpc': ['@orpc/server'],
   './auth/rules': [],
   './auth/expo': [],

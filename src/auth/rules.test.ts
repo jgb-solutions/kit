@@ -2,6 +2,11 @@ import { describe, expect, test } from 'bun:test'
 import {
   ACCOUNT_NOT_LINKED,
   authErrorCode,
+  defineSignInReasons,
+  displayNameProblem,
+  isSafeRedirectPath,
+  safeRedirect,
+  usernameErrorCode,
   avatarInitials,
   GOOGLE_ALREADY_LINKED,
   GOOGLE_EMAIL_NOT_CONFIRMED,
@@ -95,5 +100,66 @@ describe('authErrorCode', () => {
     expect(authErrorCode({ code: 'INVALID_USERNAME_OR_PASSWORD', message: 'x' })).toBe('INVALID_USERNAME_OR_PASSWORD')
     expect(authErrorCode({ code: 'OAUTH_LINK_ERROR', message: 'other' })).toBe('OAUTH_LINK_ERROR')
     expect(authErrorCode(null)).toBe('')
+  })
+})
+
+describe('usernameErrorCode and displayNameProblem', () => {
+  test('username problems become the codes Better Auth answers with', () => {
+    expect(usernameErrorCode('ab')).toBe('USERNAME_TOO_SHORT')
+    expect(usernameErrorCode('a'.repeat(31))).toBe('USERNAME_TOO_LONG')
+    expect(usernameErrorCode('Ana!')).toBe('INVALID_USERNAME')
+    expect(usernameErrorCode('ana.lopez')).toBeNull()
+  })
+
+  test('display names: trimmed, not empty, not too long, no control characters or angle brackets', () => {
+    expect(displayNameProblem('  ')).toBe('empty')
+    expect(displayNameProblem('a'.repeat(51))).toBe('too-long')
+    expect(displayNameProblem('a'.repeat(20), 10)).toBe('too-long')
+    expect(displayNameProblem('Ana\u0000')).toBe('characters')
+    expect(displayNameProblem('<b>Ana</b>')).toBe('characters')
+    expect(displayNameProblem(' Marie-Ève Dupont ')).toBeNull()
+    expect(displayNameProblem('😀'.repeat(50))).toBeNull()
+  })
+})
+
+describe('defineSignInReasons', () => {
+  test('keeps only listed codes', () => {
+    const { REASONS, reasonOf } = defineSignInReasons(['account', 'favorite'])
+    expect(REASONS).toEqual(['account', 'favorite'])
+    expect(reasonOf('favorite')).toBe('favorite')
+    expect(reasonOf('<script>')).toBeUndefined()
+    expect(reasonOf(undefined)).toBeUndefined()
+  })
+})
+
+describe('safe redirects', () => {
+  test('refuses every way of reaching another site', () => {
+    for (const path of [
+      '/\t/evil.example',
+      '/\n/evil.example',
+      '/\r/evil.example',
+      '/\\evil.example',
+      '/\\/evil.example',
+      '/%09/evil.example',
+      '/%0a/evil.example',
+      '/%0D/evil.example',
+      '/%5c/evil.example',
+      '/%2f/evil.example',
+      '/a\u007fb',
+      '//evil.example',
+      'https://evil.example',
+      'evil.example',
+      '/%E0%A4%A',
+      `/${'a'.repeat(500)}`,
+    ])
+      expect(isSafeRedirectPath(path), JSON.stringify(path)).toBe(false)
+  })
+
+  test('keeps ordinary paths on this site', () => {
+    for (const path of ['/', '/account', '/admin/users?q=a%20b', '/fr/compte#top', '/search?q=%C3%A9t%C3%A9'])
+      expect(isSafeRedirectPath(path), path).toBe(true)
+    expect(safeRedirect('/account')).toBe('/account')
+    expect(safeRedirect('//evil.example')).toBeUndefined()
+    expect(safeRedirect(42)).toBeUndefined()
   })
 })

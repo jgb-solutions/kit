@@ -56,7 +56,7 @@ bun add @jgb-solutions/kit better-auth @better-auth/passkey
 import { betterAuth } from 'better-auth'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { authSettings, standardAuthOptions } from '@jgb-solutions/kit/auth'
-import { argon2idHasher } from '@jgb-solutions/kit/auth/bun' // on Bun (Workers keep Better Auth's scrypt); fallbackVerify for older hashes
+import { argon2idHasher } from '@jgb-solutions/kit/auth/bun' // on Bun (Workers keep Better Auth's scrypt); fallbackVerify for older hashes, concurrency to cap hashes at once
 
 export const auth = betterAuth(
   standardAuthOptions({
@@ -114,7 +114,37 @@ const { withUser, requireUser, requireAdmin } = authMiddleware({
 
 #### `kit/auth/rules`: the same rules in the browser
 
-`USERNAME`, `PASSWORD`, `usernameProblem`, `isPlaceholderEmail`, `placeholderEmail`, `defineRoles({ roles, defaultRole, adminPanel })` (`roleOf`, `canOpenAdmin`, `isRole`), the `AuthUser` type, `authErrorCode` with `ACCOUNT_NOT_LINKED`, `GOOGLE_ALREADY_LINKED` and `GOOGLE_EMAIL_NOT_CONFIRMED`, `avatarSrc` (https pictures only, sized) and `avatarInitials`. No dependencies.
+`USERNAME`, `PASSWORD`, `usernameProblem`, `isPlaceholderEmail`, `placeholderEmail`, `defineRoles({ roles, defaultRole, adminPanel })` (`roleOf`, `canOpenAdmin`, `isRole`), the `AuthUser` type, `authErrorCode` with `ACCOUNT_NOT_LINKED`, `GOOGLE_ALREADY_LINKED` and `GOOGLE_EMAIL_NOT_CONFIRMED`, `avatarSrc` (https pictures only, sized) and `avatarInitials`.Also `usernameErrorCode` (a username's problem as Better Auth's code: `USERNAME_TOO_SHORT`, `USERNAME_TOO_LONG`, `INVALID_USERNAME`), `displayNameProblem(name, max = 50)`, `defineSignInReasons(list)` (an allow-list for `?reason=` or `#done=`: `reasonOf(value)` answers a listed code or undefined), and `safeRedirect(value)` / `isSafeRedirectPath(path)` for "back to where you were" after sign-in: a path on this site only, refusing `//host`, backslashes and control characters, also percent-encoded. No dependencies.
+
+#### `kit/auth/server`: accounts on the server, answering codes
+
+Sign-in, sign-up, passwords, passkeys, Google, deleting one's own account and the admin's user management, framework-free. Give it the Better Auth instance and the request's headers; call it from server functions or oRPC procedures. Failures are codes (`{ ok: false, code }`), Better Auth's own or `AUTH_SERVER_CODES`, for the app to word.
+
+```ts
+import { authServer } from '@jgb-solutions/kit/auth/server'
+
+const accounts = authServer({ auth: getAuth, headers: getRequestHeaders, roleOf, canOpenAdmin })
+
+await accounts.viewer() // the signed-in person, or null (also when suspended); { fresh: true } skips the cookie cache
+await accounts.signIn({ login, password }) // username or email; a placeholder address never signs in
+await accounts.signUp({ username, password, email }) // no email: a placeholder address
+await accounts.changePassword({ currentPassword, newPassword }) // signs out the other devices
+await accounts.passkeys() // newest first
+await accounts.googleStartUrl({ redirect, home: '/account', signInPath: '/sign-in' }) // redirect checked with safeRedirect
+await accounts.deleteOwnAccount({ password }) // or { confirmUsername } for an account without a password
+await accounts.admin.listUsers({ page, pageSize: 25, search })
+await accounts.admin.ban({ userId }) // also setRole, unban, resetPassword: never on the admin's own account
+```
+
+Admin calls read the session fresh and go through `toAuthUser`, so a suspended admin is out at once. `authResult(fn)` turns any other Better Auth call into the same `{ ok, code }`.
+
+#### `kit/auth/cache`: per-person pages stay out of shared caches
+
+CDN cache keys ignore cookies, so a signed-in page stored once reaches the next visitor. `hasSession(cookieHeader, sessionCookieNames(prefix))` spots a session by exact cookie name (with Better Auth's `cookiePrefix`, if the app changed it). `privatePaths(['admin', 'account', 'sign-in'])` matches those pages and what's under them, in every language folder (`/fr/account`). `makePrivate(response)` sets `private, no-store` and drops `cdn-cache-control` and `cloudflare-cdn-cache-control`. `authRouteHandler(getAuth, { publicRequest })` serves `/api/auth/*` with every answer private.
+
+#### `kit/auth/redis`: counters in Redis or a compatible store
+
+`redisCounterStore(redis, 'app:')` is a counter store for `counterRateLimit`, with any client that has `incr` and `expire` (Bun's `RedisClient`, ioredis). For oRPC's Redis limiter, `evalWithFallback(() => redis.send('EVAL', …))` answers `RATE_LIMIT_SCRIPT_FALLBACK` (`[1, 0, 0]`: allowed, nothing counted) while the store is away. From oRPC 2.0.0-beta.53 the old `[0, 0]` reads as refused, and every call failed.
 
 #### `kit/auth/expo`: the mobile app
 
@@ -319,7 +349,7 @@ Type: Bricolage Grotesque (700/800) for titles and numbers (`tabular-nums`), Fig
 - **Infrastructure details:** hosts, IP addresses, server names, internal URLs, deploy setup.
 - **Personal data, or real addresses outside `example.com`.**
 
-`bun run check:package` scans every file that would be published, before each publish and in CI. It fails on an Access team domain other than the examples, on a 32- or 64-character hex ID, on an address outside `example.com`, on any file besides `dist/`, the README, the changelog, the license and `package.json`, and on a module importing more than it may (`kit/access` jose alone; `kit/auth/rules`, `kit/auth/expo` and `kit/auth/bun` nothing). `bun run check:install` installs the packed package without the optional peers and checks that `kit/access`, `kit/auth/rules` and `kit/auth/expo` load and type-check there.
+`bun run check:package` scans every file that would be published, before each publish and in CI. It fails on an Access team domain other than the examples, on a 32- or 64-character hex ID, on an address outside `example.com`, on any file besides `dist/`, the README, the changelog, the license and `package.json`, and on a module importing more than it may (`kit/access` jose alone; `kit/auth/rules`, `kit/auth/cache`, `kit/auth/redis`, `kit/auth/expo` and `kit/auth/bun` nothing). `bun run check:install` installs the packed package without the optional peers and checks that `kit/access`, `kit/auth/rules` and `kit/auth/expo` load and type-check there.
 
 ## Developing
 

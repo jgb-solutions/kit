@@ -176,3 +176,79 @@ export function authErrorCode(answer: unknown): string {
   if (code === 'LINKING_NOT_ALLOWED' || code === 'email_not_verified' || code === 'EMAIL_NOT_VERIFIED') return GOOGLE_EMAIL_NOT_CONFIRMED
   return code
 }
+
+// ---------------------------------------------------------------------------------------------
+// Codes, reasons and redirects
+
+/** Better Auth's codes for a username problem, so an app words one set of codes. */
+export const USERNAME_ERROR_CODES = {
+  'too-short': 'USERNAME_TOO_SHORT',
+  'too-long': 'USERNAME_TOO_LONG',
+  characters: 'INVALID_USERNAME',
+} as const
+
+export type UsernameErrorCode = (typeof USERNAME_ERROR_CODES)[keyof typeof USERNAME_ERROR_CODES]
+
+/** The code for a username's problem (the one Better Auth answers with), or null when it's fine. */
+export function usernameErrorCode(username: string): UsernameErrorCode | null {
+  const problem = usernameProblem(username)
+  return problem ? USERNAME_ERROR_CODES[problem] : null
+}
+
+/** Letters and marks people use in names; no control characters, no angle brackets. */
+const NAME_UNSAFE = /[\u0000-\u001f\u007f<>]/
+
+/** Why a display name can't be used (after trimming), or null when it can. The app words the message. */
+export function displayNameProblem(name: string, max = 50): 'empty' | 'too-long' | 'characters' | null {
+  const trimmed = name.trim()
+  if (!trimmed) return 'empty'
+  if ([...trimmed].length > max) return 'too-long'
+  if (NAME_UNSAFE.test(trimmed)) return 'characters'
+  return null
+}
+
+/**
+ * An allow-list of short codes read from a URL, such as why a page sends a visitor to sign in
+ * (`?reason=favorite`) or what to confirm afterwards (`#done=favorite`). Anything else is ignored, so a
+ * link can never make the page say words it doesn't have.
+ *
+ *   export const { REASONS, reasonOf } = defineSignInReasons(['account', 'admin', 'favorite'])
+ */
+export function defineSignInReasons<const R extends readonly [string, ...string[]]>(reasons: R) {
+  type Reason = R[number]
+  return {
+    REASONS: reasons,
+    reasonOf(value: unknown): Reason | undefined {
+      return reasons.find((reason) => reason === value)
+    },
+  }
+}
+
+/**
+ * Control characters (browsers drop tab, CR and LF from URLs, so "/\t/evil.example" becomes
+ * "//evil.example") and backslashes (read as "/").
+ */
+const REDIRECT_UNSAFE = /[\u0000-\u001f\u007f\\]/
+
+/**
+ * True for a path on this site that is safe to send a visitor to after sign-in: it starts with one
+ * "/", has no control characters or backslashes (also once percent-decoded), and still resolves to
+ * this site. At most 500 characters.
+ */
+export function isSafeRedirectPath(path: string): boolean {
+  if (path.length > 500 || !path.startsWith('/') || path.startsWith('//') || REDIRECT_UNSAFE.test(path)) return false
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(path)
+  } catch {
+    return false
+  }
+  if (REDIRECT_UNSAFE.test(decoded) || decoded.startsWith('//')) return false
+  const base = 'https://this-site.invalid'
+  return new URL(path, base).origin === base
+}
+
+/** The value when it's a safe path on this site ({@link isSafeRedirectPath}), else undefined. */
+export function safeRedirect(value: unknown): string | undefined {
+  return typeof value === 'string' && isSafeRedirectPath(value) ? value : undefined
+}

@@ -59,6 +59,17 @@ export function stripLocale(path: string): string {
   return (pathname.slice(segment.length + 1) || '/') + rest
 }
 
+/**
+ * Where an address that spells out English should go: "/en/privacy?x=1" → "/privacy?x=1", "/en" → "/".
+ * English has no prefix, so a site answers /en/… with a 301 to this address. Null for every other
+ * path ("/fr/a", "/english", "/"), which needs no redirect.
+ */
+export function defaultLocaleRedirect(path: string): string | null {
+  const { pathname, rest } = splitPath(path)
+  if (firstSegment(pathname) !== DEFAULT_LOCALE) return null
+  return (pathname.slice(DEFAULT_LOCALE.length + 1) || '/') + rest
+}
+
 /** The path in another language: any prefix is replaced; English has none. Query and hash kept. */
 export function localizedPath(path: string, locale: Locale): string {
   const stripped = stripLocale(path)

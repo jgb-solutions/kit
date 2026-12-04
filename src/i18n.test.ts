@@ -13,6 +13,7 @@ import {
   localizedPath,
   negotiate,
   stripLocale,
+  defaultLocaleRedirect,
   suggestLocale,
   type Catalog,
   type MessageKey,
@@ -55,6 +56,18 @@ describe('paths', () => {
     expect(localeFromPath('/french')).toBe('en')
     expect(localeFromPath('/')).toBe('en')
   })
+  test('defaultLocaleRedirect', () => {
+    expect(defaultLocaleRedirect('/en')).toBe('/')
+    expect(defaultLocaleRedirect('/en/')).toBe('/')
+    expect(defaultLocaleRedirect('/en/privacy')).toBe('/privacy')
+    expect(defaultLocaleRedirect('/en/a/b?x=1#h')).toBe('/a/b?x=1#h')
+    expect(defaultLocaleRedirect('/en?x=1')).toBe('/?x=1')
+    expect(defaultLocaleRedirect('/english')).toBeNull()
+    expect(defaultLocaleRedirect('/fr/privacy')).toBeNull()
+    expect(defaultLocaleRedirect('/')).toBeNull()
+    expect(defaultLocaleRedirect('/privacy/en')).toBeNull()
+  })
+
   test('stripLocale', () => {
     expect(stripLocale('/fr')).toBe('/')
     expect(stripLocale('/fr/')).toBe('/')

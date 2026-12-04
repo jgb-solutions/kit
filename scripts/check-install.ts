@@ -1,6 +1,6 @@
 /**
  * Installs the packed package into empty projects and checks, after `bun run build`, in CI:
- * 1. without any optional peer dependency (no Better Auth, oRPC or React): kit/access (jose alone),
+ * 1. without any optional peer dependency (no Better Auth, oRPC or React): kit/access (jose alone), kit/i18n,
  *    kit/auth/rules and kit/auth/expo load and type-check;
  * 2. tree-shaking: an app bundle that imports kit/access and kit/auth/rules holds no admin or React
  *    code (the namespaces are separate files, nothing shared);
@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const STANDALONE = ['access', 'auth/rules', 'auth/expo'] as const
+const STANDALONE = ['access', 'auth/rules', 'auth/expo', 'i18n'] as const
 
 const run = (cmd: string[], cwd: string) => {
   const result = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' })

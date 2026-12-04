@@ -143,6 +143,49 @@ new RPCLink({ url, headers: auth.authHeaders }) // Bearer on every RPC call
 
 Failures come back as codes (`INVALID_USERNAME_OR_PASSWORD`, `ACCOUNT_NOT_LINKED`, `GOOGLE_ALREADY_LINKED`, `TOO_MANY_REQUESTS`, `NETWORK`, `CANCELLED`…), and the app words them. The module has no dependencies: the app passes in its secure storage and passkey modules.
 
+### `@jgb-solutions/kit/i18n`: four languages, one set of rules
+
+English, French, Spanish and Haitian Creole (`en`, `fr`, `es`, `ht`) for websites and Expo apps. No dependencies and no framework: it runs in browsers, Workers, Bun and Hermes. English has no URL prefix; the others live under `/fr`, `/es` and `/ht`.
+
+```ts
+import {
+  createTranslator,
+  defineCatalog,
+  localizedPath,
+  alternates,
+  negotiate,
+  suggestLocale,
+  LOCALE_COOKIE,
+} from '@jgb-solutions/kit/i18n'
+
+// English is the source: write it `as const`, so keys and {placeholders} are typed.
+export const en = {
+  home: { title: 'Welcome', greeting: 'Hello, {name}!' },
+  items: { count: { one: '{count} item', other: '{count} items' } },
+} as const
+
+// A translation has the same shape. A missing key, or an extra key, is a type error.
+export const fr = defineCatalog<typeof en>()({
+  home: { title: 'Bienvenue', greeting: 'Bonjour, {name} !' },
+  items: { count: { one: '{count} article', other: '{count} articles' } },
+})
+
+const t = createTranslator('fr', fr, en) // en answers when a fr leaf is empty
+t('home.greeting', { name: 'Ana' }) // 'Bonjour, Ana !'
+t('items.count', { count: 1200 }) // '1 200 articles' (plural rules and number format of the locale)
+t('home.greeting') // type error: needs { name }
+
+// SEO: one URL per language, and the hreflang links for <head>.
+localizedPath('/about', 'es') // '/es/about'
+alternates('/about', 'https://example.com') // en, fr, es, ht and x-default
+
+// Suggest, never redirect: Google advises against redirecting by browser language.
+const offer = suggestLocale({ acceptLanguage: request.headers.get('accept-language'), current: 'fr', chosen: cookieValue })
+// null: no bar. 'es': show "View this page in Español?", and on a click set the LOCALE_COOKIE cookie and go to localizedPath(path, 'es').
+```
+
+Also: `localeFromPath`, `stripLocale`, `isLocale`, `negotiate`, `LOCALES`, `LOCALE_NAMES` (each language in its own words). Placeholders are `{name}`; a plural leaf has `one` and `other` (plus `zero`, `two`, `few`, `many` where a language needs them) and takes `count`. Keep the catalogs honest in a test with `checkCatalog(en, fr)`: it lists missing and extra keys, empty strings, plurals without `other`, and placeholders that differ from English.
+
 ### `@jgb-solutions/kit/admin`: the admin panel (React 19)
 
 The admin panel kit for JGB Solutions apps: a React shell, data blocks (sortable tables, rows per page), forms and SVG charts, styled once, accessible (WCAG 2.1 AA), phone-ready, light and dark. Each app builds its own pages from it. It was `@jgb-solutions/admin` until 0.1.5; from kit 0.3.0 it lives here (`import … from '@jgb-solutions/kit/admin'`).

@@ -26,6 +26,7 @@ const IMPORTS: Record<string, readonly string[]> = {
   './auth/orpc': ['@orpc/server'],
   './auth/rules': [],
   './auth/expo': [],
+  './i18n': [],
   './admin': ['react'],
 }
 const OPTIONAL_PEERS = ['better-auth', '@better-auth/passkey', '@orpc/server', 'react', 'react-dom']

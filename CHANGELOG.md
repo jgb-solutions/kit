@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.4.3
+
+- `@jgb-solutions/kit/i18n`: `defaultLocaleRedirect(path)` gives the unprefixed address for a path that spells out English (`/en/privacy?x=1` → `/privacy?x=1`, `/en` → `/`), for the site's 301; null for every other path.
+
 ## 0.4.2
 
 - Dependency update: `jose` 6.2.18 to 6.2.19 (patch).

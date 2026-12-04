@@ -223,6 +223,59 @@ function leafAt(messages: unknown, key: string): string | Record<string, unknown
   return undefined
 }
 
+export type PluralCategory = (typeof PLURAL_CATEGORIES)[number]
+
+/**
+ * The plural rules a language uses. Haitian Creole has no CLDR plural data (Intl answers `other`
+ * for every number, so a catalog's `one` was never used); it counts the French way here.
+ */
+const pluralLanguage = (locale: string) => (locale.toLowerCase().split(/[-_]/)[0] === 'ht' ? 'fr' : locale)
+
+/**
+ * CLDR's cardinal plural category of `count`, without `Intl`: for engines that lack
+ * `Intl.PluralRules` (Hermes on Android, which Expo apps run on). Covers en, fr, es, ht (as fr),
+ * pt (Brazil; pt-PT apart) and ar; other languages get the English rule. Gives the same answers as
+ * `Intl.PluralRules` (default options: up to 3 decimals) for these languages (tested).
+ */
+export function cldrPluralCategory(locale: string, count: number): PluralCategory {
+  if (!Number.isFinite(count)) return 'other'
+  const n = Math.round(Math.abs(count) * 1000) / 1000
+  const whole = Number.isInteger(n)
+  const i = Math.trunc(n)
+  const millions = whole && i !== 0 && i % 1_000_000 === 0
+  const tag = pluralLanguage(locale).toLowerCase()
+  switch (tag.split(/[-_]/)[0]) {
+    case 'fr':
+      return i === 0 || i === 1 ? 'one' : millions ? 'many' : 'other'
+    case 'pt':
+      if (tag === 'pt-pt' || tag === 'pt_pt') return whole && i === 1 ? 'one' : millions ? 'many' : 'other'
+      return i === 0 || i === 1 ? 'one' : millions ? 'many' : 'other'
+    case 'es':
+      return n === 1 ? 'one' : millions ? 'many' : 'other'
+    case 'ar': {
+      if (!whole) return 'other'
+      const h = i % 100
+      if (i === 0) return 'zero'
+      if (i === 1) return 'one'
+      if (i === 2) return 'two'
+      if (h >= 3 && h <= 10) return 'few'
+      return h >= 11 ? 'many' : 'other'
+    }
+    default:
+      return whole && i === 1 ? 'one' : 'other'
+  }
+}
+
+/** `Intl.PluralRules` where the engine has it, else {@link cldrPluralCategory}. */
+function pluralSelector(locale: string): (count: number) => PluralCategory {
+  const language = pluralLanguage(locale)
+  if (typeof Intl !== 'undefined' && typeof Intl.PluralRules === 'function') {
+    const rules = new Intl.PluralRules(language)
+    return (count) => rules.select(count)
+  }
+  return (count) => cldrPluralCategory(language, count)
+}
+
 export function createTranslator<M extends Messages>(locale: Locale, messages: M, fallback?: M): Translator<M>
 /**
  * A translation typed by its source: `createTranslator<typeof en>('fr', fr)` (a website sends only the
@@ -233,20 +286,20 @@ export function createTranslator<M extends Messages>(locale: Locale, messages: C
 // The implementation returns `unknown` on purpose: the overloads above give callers the precise
 // `Translator<M>`, and a plain `(key: string, params?) => string` can't be proven to match that generic type.
 export function createTranslator(locale: Locale, messages: object, fallback?: object): unknown {
-  const rules = new Intl.PluralRules(locale)
-  const numbers = new Intl.NumberFormat(locale)
+  const select = pluralSelector(locale)
+  const numbers = typeof Intl !== 'undefined' && typeof Intl.NumberFormat === 'function' ? new Intl.NumberFormat(locale) : undefined
   const fill = (template: string, params: Values | undefined, formatNumbers: boolean) =>
     template.replace(/\{(\w+)\}/g, (placeholder, name: string) => {
       const value = params?.[name]
       if (value === undefined) return placeholder
-      return typeof value === 'number' && formatNumbers ? numbers.format(value) : String(value)
+      return typeof value === 'number' && formatNumbers && numbers ? numbers.format(value) : String(value)
     })
   return (key: string, params?: Values): string => {
     const leaf = leafAt(messages, key) ?? leafAt(fallback, key)
     if (leaf === undefined) return key
     if (typeof leaf === 'string') return fill(leaf, params, false)
     const count = params?.count
-    const category = typeof count === 'number' ? rules.select(count) : 'other'
+    const category = typeof count === 'number' ? select(count) : 'other'
     const chosen = leaf[category]
     return fill(typeof chosen === 'string' && chosen ? chosen : leaf.other === undefined ? key : String(leaf.other), params, true)
   }

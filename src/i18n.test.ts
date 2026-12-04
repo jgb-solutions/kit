@@ -146,6 +146,12 @@ describe('translator', () => {
     expect(tFr('items.count', { count: 1 })).toBe('1 article')
     expect(tFr('items.count', { count: 2 })).toBe('2 articles')
     expect(tFr('home.greeting', { name: 'Ana' })).toBe('Bonjour, Ana !')
+
+    // Only the active language's catalog, typed by the source (what a website sends to the browser).
+    const tFrOnly = createTranslator<typeof en>('fr', fr)
+    expect(tFrOnly('items.count', { count: 2 })).toBe('2 articles')
+    // @ts-expect-error: the key must exist in the English source
+    tFrOnly('items.nope')
   })
   test('falls back to en for an empty leaf, then to the key', () => {
     const partial: Catalog<typeof en> = { ...fr, home: { title: '', greeting: 'Bonjour, {name} !' } }

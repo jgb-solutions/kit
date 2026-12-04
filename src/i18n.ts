@@ -213,7 +213,12 @@ function leafAt(messages: unknown, key: string): string | Record<string, unknown
 }
 
 export function createTranslator<M extends Messages>(locale: Locale, messages: M, fallback?: M): Translator<M>
-export function createTranslator<M extends Messages>(locale: Locale, messages: Catalog<NoInfer<M>>, fallback: M): Translator<M>
+/**
+ * A translation typed by its source: `createTranslator<typeof en>('fr', fr)` (a website sends only the
+ * active language's catalog, so there may be no English fallback in the browser), or
+ * `createTranslator('fr', fr, en)` with English as the fallback for missing or empty strings.
+ */
+export function createTranslator<M extends Messages>(locale: Locale, messages: Catalog<NoInfer<M>>, fallback?: M): Translator<M>
 // The implementation returns `unknown` on purpose: the overloads above give callers the precise
 // `Translator<M>`, and a plain `(key: string, params?) => string` can't be proven to match that generic type.
 export function createTranslator(locale: Locale, messages: object, fallback?: object): unknown {

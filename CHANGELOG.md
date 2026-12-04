@@ -2,6 +2,16 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.5.0
+
+The account logic every app copied, now in the kit. Nothing existing changes.
+
+- `kit/auth/server` (new): `authServer({ auth, headers, roleOf, canOpenAdmin })`. It covers sign-in by username or email (placeholder addresses refused), sign-up, sign-out, changing a password (other devices signed out), a first password, passkeys, sign-in methods, the Google start and link addresses (redirect checked), and deleting one's own account (password, or the typed username for accounts without one). Admin: the viewer (fresh, through `toAuthUser`, so a suspended admin is out), the user list (placeholder addresses hidden), roles, bans and password resets, never on the admin's own account. Answers are codes, never English. Also `authResult`, `AUTH_SERVER_CODES` and `temporaryPassword`.
+- `kit/auth/cache` (new): `sessionCookieNames(prefix)`, `hasSession`, `privatePaths(paths)` (with the language folder), `PRIVATE_HEADERS`, `makePrivate` (drops CDN caching headers) and `authRouteHandler`.
+- `kit/auth/redis` (new): `redisCounterStore` for `counterRateLimit`, plus `RATE_LIMIT_SCRIPT_FALLBACK` (`[1, 0, 0]`) and `evalWithFallback` for oRPC's Redis limiter (beta.53+ reads `[0, 0]` as refused).
+- `kit/auth/rules`: `safeRedirect` and `isSafeRedirectPath` (control characters, backslashes and percent-encoded tricks refused), `usernameErrorCode`, `displayNameProblem` and `defineSignInReasons`.
+- `kit/auth/bun`: `argon2idHasher({ concurrency })` caps the hashes that run at once; also `concurrencyLimit`.
+
 ## 0.4.4
 
 - `@jgb-solutions/kit/i18n`: `createTranslator` no longer crashes where `Intl.PluralRules` is missing (Hermes on Android, so every Expo app on Android). It then picks plural forms with the new `cldrPluralCategory(locale, count)`, CLDR's rules for en, fr, es, ht, pt (and pt-PT) and ar, tested to give the same answers as `Intl.PluralRules`. Without `Intl.NumberFormat`, numbers print plainly.

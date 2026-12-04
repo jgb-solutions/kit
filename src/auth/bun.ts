@@ -31,15 +31,44 @@ export function argon2idHasher(
     memoryCost?: number
     timeCost?: number
     fallbackVerify?: (input: { hash: string; password: string }) => Promise<boolean>
+    /**
+     * At most this many hashes or checks at once; the rest wait their turn, in order. Each argon2id
+     * run holds `memoryCost` KiB, so a burst of sign-ins on a small server can't add up in memory.
+     * No limit when left out.
+     */
+    concurrency?: number
   } = {},
 ): PasswordHasher {
-  const { fallbackVerify, ...cost } = options
+  const { fallbackVerify, concurrency, ...cost } = options
   const algorithm = { algorithm: 'argon2id' as const, ...cost }
+  const run = concurrency === undefined ? <T>(task: () => Promise<T>) => task() : concurrencyLimit(concurrency)
   return {
-    hash: (password) => Bun.password.hash(password, algorithm),
-    verify: ({ hash, password }) => {
-      if (fallbackVerify && !hash.startsWith('$argon2')) return fallbackVerify({ hash, password }).catch(() => false)
-      return Bun.password.verify(password, hash).catch(() => false)
-    },
+    hash: (password) => run(() => Bun.password.hash(password, algorithm)),
+    verify: ({ hash, password }) =>
+      run(() => {
+        if (fallbackVerify && !hash.startsWith('$argon2')) return fallbackVerify({ hash, password }).catch(() => false)
+        return Bun.password.verify(password, hash).catch(() => false)
+      }),
+  }
+}
+
+/**
+ * Runs at most `limit` tasks at once; the rest wait in order. A finished task hands its place
+ * straight to the next one waiting, so a newcomer can never slip past the limit in between.
+ */
+export function concurrencyLimit(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
+  if (!Number.isInteger(limit) || limit < 1) throw new RangeError('concurrency must be a whole number of at least 1')
+  let running = 0
+  const waiting: (() => void)[] = []
+  return async (task) => {
+    if (running < limit) running++
+    else await new Promise<void>((resolve) => waiting.push(resolve))
+    try {
+      return await task()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
   }
 }

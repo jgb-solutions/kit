@@ -1,6 +1,6 @@
 {
   "name": "@jgb-solutions/kit",
-  "version": "0.4.4",
+  "version": "0.5.0",
   "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth\u2026) and the admin panel kit (kit/admin, React 19). An app bundles only the subpaths it imports.",
   "license": "MIT",
   "author": "JGB Solutions",
@@ -56,6 +56,18 @@
     "./auth/rules": {
       "types": "./dist/auth/rules.d.ts",
       "import": "./dist/auth/rules.js"
+    },
+    "./auth/server": {
+      "types": "./dist/auth/server.d.ts",
+      "import": "./dist/auth/server.js"
+    },
+    "./auth/cache": {
+      "types": "./dist/auth/cache.d.ts",
+      "import": "./dist/auth/cache.js"
+    },
+    "./auth/redis": {
+      "types": "./dist/auth/redis.d.ts",
+      "import": "./dist/auth/redis.js"
     },
     "./auth/expo": {
       "types": "./dist/auth/expo.d.ts",

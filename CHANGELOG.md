@@ -2,9 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## 0.3.1
+## 0.4.1
 
 - `toAuthUser` adds `createdAt` (ISO 8601) when the session's user has it, for a "Member since" line on account screens. Better Auth sends a `Date` on the server and a string once serialized; both are accepted, and an invalid or missing value leaves `createdAt` out. `AuthUser.createdAt` is optional, so code that builds an `AuthUser` by hand keeps compiling.
+
+## 0.4.0
+
+- `@jgb-solutions/kit/i18n`: four languages (`en`, `fr`, `es`, `ht`) with one set of rules, for websites and Expo apps. No dependencies. Locale paths (English unprefixed; `/fr`, `/es`, `/ht`): `localeFromPath`, `stripLocale`, `localizedPath`, `alternates` (hreflang with x-default). Negotiation: `negotiate` (Accept-Language with q-values) and `suggestLocale` for a "view this page in X?" bar, with `LOCALE_COOKIE` remembering the choice (no automatic redirects). Messages: typed nested catalogs (`Catalog`, `defineCatalog`, `MessageKey`, `Params`), `createTranslator` with `{placeholders}`, plurals through `Intl.PluralRules`, fallback to English and then to the key, and `checkCatalog` for tests.
 
 ## 0.3.0
 

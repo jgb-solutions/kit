@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   alternates,
   checkCatalog,
+  cldrPluralCategory,
   createTranslator,
   defineCatalog,
   DEFAULT_LOCALE,
@@ -204,5 +205,65 @@ describe('checkCatalog', () => {
     expect(problems).toContain('cart.owner.odd: unknown plural category')
     expect(checkCatalog(en, { home: en.home, items: en.items })).toContain('cart: missing key')
     expect(checkCatalog(en, { ...en, home: 'flat' })).toContain('home: expected a group of messages, found a string')
+  })
+})
+
+describe('cldrPluralCategory (engines without Intl.PluralRules)', () => {
+  const samples = [
+    ...Array.from({ length: 1201 }, (_, index) => index),
+    ...[0.1, 0.5, 0.999, 1.0001, 1.5, 2.5, 3.25, 10.5, 99.9, 100.01, 1_000_000.5],
+    ...[1_000_000, 2_000_000, 10_000_000, 1_000_001, 999_999, 100_000_000],
+    ...[-1, -2, -3, -11, -1.5],
+  ]
+
+  for (const locale of ['en', 'fr', 'es', 'pt', 'pt-BR', 'pt-PT', 'ar', 'en-US', 'fr-CA']) {
+    test(`matches Intl.PluralRules for ${locale}`, () => {
+      const rules = new Intl.PluralRules(locale)
+      for (const n of samples) expect(`${n}: ${cldrPluralCategory(locale, n)}`).toBe(`${n}: ${rules.select(n)}`)
+    })
+  }
+
+  test('Haitian Creole counts the French way (CLDR has no Creole plural data)', () => {
+    const french = new Intl.PluralRules('fr')
+    for (const n of samples) expect(cldrPluralCategory('ht', n)).toBe(french.select(n))
+  })
+
+  test('not-finite numbers are other', () => {
+    expect(cldrPluralCategory('en', Number.NaN)).toBe('other')
+    expect(cldrPluralCategory('ar', Number.POSITIVE_INFINITY)).toBe('other')
+  })
+})
+
+describe('createTranslator without Intl.PluralRules or Intl.NumberFormat (Hermes on Android)', () => {
+  const catalog = { items: { one: '{count} item', other: '{count} items' } }
+  const french = { items: { one: '{count} élément', other: '{count} éléments', many: '{count} d’éléments' } }
+
+  function withoutIntl<T>(run: () => T): T {
+    const { PluralRules, NumberFormat } = Intl
+    const intl = Intl as { PluralRules?: unknown; NumberFormat?: unknown }
+    delete intl.PluralRules
+    delete intl.NumberFormat
+    try {
+      return run()
+    } finally {
+      Object.assign(Intl, { PluralRules, NumberFormat })
+    }
+  }
+
+  test('picks plural forms with the CLDR fallback and prints plain numbers', () => {
+    const texts = withoutIntl(() => {
+      const en = createTranslator('en', catalog)
+      const fr = createTranslator('fr', french)
+      return [en('items', { count: 1 }), en('items', { count: 2500 }), fr('items', { count: 0 }), fr('items', { count: 1_000_000 })]
+    })
+    expect(texts).toEqual(['1 item', '2500 items', '0 élément', '1000000 d’éléments'])
+    expect(typeof Intl.PluralRules).toBe('function')
+  })
+
+  test('Haitian Creole uses its one form for 1, with or without Intl', () => {
+    const ht = { items: { one: '{count} atik', other: '{count} atik yo' } }
+    expect(createTranslator('ht', ht)('items', { count: 1 })).toBe('1 atik')
+    expect(withoutIntl(() => createTranslator('ht', ht)('items', { count: 1 }))).toBe('1 atik')
+    expect(createTranslator('ht', ht)('items', { count: 2 })).toBe('2 atik yo')
   })
 })

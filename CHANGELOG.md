@@ -2,6 +2,11 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.4.4
+
+- `@jgb-solutions/kit/i18n`: `createTranslator` no longer crashes where `Intl.PluralRules` is missing (Hermes on Android, so every Expo app on Android). It then picks plural forms with the new `cldrPluralCategory(locale, count)`, CLDR's rules for en, fr, es, ht, pt (and pt-PT) and ar, tested to give the same answers as `Intl.PluralRules`. Without `Intl.NumberFormat`, numbers print plainly.
+- Haitian Creole now counts the French way (0 and 1 take `one`), with or without `Intl`. CLDR has no Creole plural data, so `Intl` answered `other` for every number and a catalog's `one` text was never shown.
+
 ## 0.4.3
 
 - `@jgb-solutions/kit/i18n`: `defaultLocaleRedirect(path)` gives the unprefixed address for a path that spells out English (`/en/privacy?x=1` → `/privacy?x=1`, `/en` → `/`), for the site's 301; null for every other path.

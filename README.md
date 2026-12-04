@@ -173,6 +173,7 @@ export const fr = defineCatalog<typeof en>()({
 const t = createTranslator('fr', fr, en) // en answers when a fr leaf is empty
 t('home.greeting', { name: 'Ana' }) // 'Bonjour, Ana !'
 t('items.count', { count: 1200 }) // '1 200 articles' (plural rules and number format of the locale)
+// Without Intl.PluralRules (Hermes on Android), the same plural forms come from cldrPluralCategory.
 t('home.greeting') // type error: needs { name }
 
 // SEO: one URL per language, and the hreflang links for <head>.

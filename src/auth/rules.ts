@@ -116,6 +116,8 @@ export type AuthUser<Role extends string = string> = {
   email: string | null
   image: string | null
   role: Role
+  /** When the account was created (ISO 8601), for "Member since"; absent when the session doesn't say. */
+  createdAt?: string
 }
 
 /**

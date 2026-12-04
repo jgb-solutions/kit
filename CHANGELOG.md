@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.3.1
+
+- `toAuthUser` adds `createdAt` (ISO 8601) when the session's user has it, for a "Member since" line on account screens. Better Auth sends a `Date` on the server and a string once serialized; both are accepted, and an invalid or missing value leaves `createdAt` out. `AuthUser.createdAt` is optional, so code that builds an `AuthUser` by hand keeps compiling.
+
 ## 0.3.0
 
 - `@jgb-solutions/kit/admin`: the admin panel kit, moved in from `@jgb-solutions/admin` 0.1.5 unchanged (the shell, data blocks with sortable columns and rows per page, forms, charts, the light/dark/system theme switch). Its stylesheet is `@jgb-solutions/kit/admin/styles.css`. To move: replace `@jgb-solutions/admin` with `@jgb-solutions/kit/admin` in imports (and `/styles.css`), then remove `@jgb-solutions/admin`.

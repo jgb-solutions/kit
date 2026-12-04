@@ -219,6 +219,16 @@ test('toAuthUser: the display username, no placeholder email, no suspended accou
   expect(toAuthUser(null, roleOf)).toBeNull()
 })
 
+test('toAuthUser: createdAt as ISO 8601 when the session has it (Date or string), absent otherwise', () => {
+  const { roleOf } = defineRoles({ roles: ['user', 'admin'], defaultRole: 'user', adminPanel: ['admin'] })
+  const user = { id: '1', name: 'Ana', email: 'ana@example.com', username: 'ana' }
+  expect(toAuthUser({ ...user, createdAt: new Date('2026-12-04T06:00:00Z') }, roleOf)?.createdAt).toBe('2026-12-04T06:00:00.000Z')
+  expect(toAuthUser({ ...user, createdAt: '2026-11-01T10:30:00.000Z' }, roleOf)?.createdAt).toBe('2026-11-01T10:30:00.000Z')
+  expect(toAuthUser({ ...user, createdAt: 'not a date' }, roleOf)).not.toHaveProperty('createdAt')
+  expect(toAuthUser({ ...user, createdAt: null }, roleOf)).not.toHaveProperty('createdAt')
+  expect(toAuthUser(user, roleOf)).not.toHaveProperty('createdAt')
+})
+
 describe('standardAuthOptions: passkey origins', () => {
   const base = {
     appName: 'Example',

@@ -190,6 +190,21 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
      * with Google (its audience must be one of GOOGLE_CLIENT_ID or GOOGLE_MOBILE_CLIENT_IDS) and signs
      * in, links or creates the account by the server's rules.
      */
+    /**
+     * A single-use nonce from the server (kit's googleIdTokenNonce), for Google's sheet and then
+     * `signInWithGoogle` / `linkGoogle`: a stolen ID token can't be replayed. Null when the server
+     * doesn't issue them (an older server) or can't be reached: go on without one.
+     */
+    async googleNonce(): Promise<string | null> {
+      try {
+        const { response, body } = await call('/google/nonce', { method: 'POST', body: {} })
+        const nonce = response.ok && typeof body === 'object' && body !== null && 'nonce' in body ? body.nonce : null
+        return typeof nonce === 'string' && nonce ? nonce : null
+      } catch {
+        return null
+      }
+    },
+
     signInWithGoogle(idToken: string, options: { nonce?: string } = {}): Promise<AuthResult> {
       return signInWith('/sign-in/social', {
         provider: 'google',
@@ -265,7 +280,7 @@ export type MobileAuth<U> = ReturnType<typeof createMobileAuth<U>>
  * The native Google account sheet: a module with `signIn(serverClientId)` answering Google's ID token
  * (Android's Credential Manager), rejecting with `error.code` ERR_CANCELLED, ERR_NO_ACCOUNT or another.
  */
-export type GoogleCredentialModule = { signIn(serverClientId: string): Promise<{ idToken: string }> }
+export type GoogleCredentialModule = { signIn(serverClientId: string, nonce?: string): Promise<{ idToken: string }> }
 
 export type GoogleTokenResult =
   | { ok: true; idToken: string }
@@ -274,7 +289,13 @@ export type GoogleTokenResult =
   | { ok: false; code: 'GOOGLE_FAILED'; detail: string }
 
 /**
- * Google's ID token from the phone's account sheet, for `signInWithGoogle` or `linkGoogle`. `module`
+ * Google's ID token from the phone's account sheet, for `signInWithGoogle` or `linkGoogle`, with the
+ * nonce from `auth.googleNonce()` when there is one:
+ *
+ *   const nonce = await auth.googleNonce()
+ *   const google = await googleIdToken(GoogleModule, webClientId, nonce)
+ *   if (google.ok) await auth.signInWithGoogle(google.idToken, nonce ? { nonce } : {})
+ * `module`
  * is the app's native module, or null where the installed app lacks it (iOS, older builds):
  * GOOGLE_UNAVAILABLE then, as without `webClientId` (the website's OAuth client, whose tokens Better
  * Auth accepts). CANCELLED means the person closed the sheet: nothing to say.
@@ -282,10 +303,12 @@ export type GoogleTokenResult =
 export async function googleIdToken(
   module: GoogleCredentialModule | null | undefined,
   webClientId: string | null | undefined,
+  nonce?: string | null,
 ): Promise<GoogleTokenResult> {
   if (!module || !webClientId) return { ok: false, code: 'GOOGLE_UNAVAILABLE' }
   try {
-    const { idToken } = await module.signIn(webClientId)
+    // The nonce goes into Google's request (Credential Manager's setNonce), so the token carries it.
+    const { idToken } = await (nonce ? module.signIn(webClientId, nonce) : module.signIn(webClientId))
     if (typeof idToken !== 'string' || !idToken) return { ok: false, code: 'GOOGLE_FAILED', detail: 'NO_TOKEN' }
     return { ok: true, idToken }
   } catch (error) {

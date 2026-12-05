@@ -15,7 +15,7 @@
  */
 import { passkey } from '@better-auth/passkey'
 import type { BetterAuthOptions, BetterAuthPlugin, BetterAuthRateLimitStorage } from 'better-auth'
-import { createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthEndpoint, createAuthMiddleware } from 'better-auth/api'
 import { admin, type AdminOptions } from 'better-auth/plugins/admin'
 import { bearer } from 'better-auth/plugins/bearer'
 import { username } from 'better-auth/plugins/username'
@@ -140,6 +140,7 @@ export const RATE_LIMIT_RULES = {
   '/change-password': { window: 60, max: 5 },
   '/set-password': { window: 60, max: 5 },
   '/delete-user': { window: 60, max: 5 },
+  '/google/nonce': { window: 60, max: 10 },
 } as const
 
 /** A counter store: Redis, Dragonfly, Workers KV with a Durable Object, or anything with an atomic increment. */
@@ -195,6 +196,63 @@ export function counterRateLimit(store: () => CounterStore, now: () => number = 
       return { allowed: false, retryAfter: Math.max(1, Math.ceil(((slot + 1) * windowMs - now()) / 1000)) }
     },
   }
+}
+
+/** How long a Google sign-in nonce stays usable. */
+export const GOOGLE_NONCE_MINUTES = 5
+
+const NONCE_PATHS = new Set(['/sign-in/social', '/link-social'])
+
+/**
+ * Single-use nonces for Google ID tokens (the app's native Google sheet). Better Auth checks a nonce
+ * only when the client sends one, so a stolen ID token could be replayed for its whole hour. With this
+ * plugin the app first asks POST /google/nonce, puts that nonce in Google's request and sends it with
+ * the token; the nonce is spent on first use (INVALID_NONCE for an unknown, spent or expired one) and
+ * Better Auth then checks the token carries it.
+ *
+ * `'optional'` still lets a token without a nonce through, for app builds made before this; switch
+ * to `'required'` once every installed build sends one. The website's Google redirect is untouched.
+ */
+export function googleIdTokenNonce(options: { mode: 'optional' | 'required' }) {
+  return {
+    id: 'google-id-token-nonce',
+    endpoints: {
+      googleNonce: createAuthEndpoint('/google/nonce', { method: 'POST' }, async (ctx) => {
+        const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+        const nonce = btoa(String.fromCharCode(...bytes))
+          .replaceAll('+', '-')
+          .replaceAll('/', '_')
+          .replaceAll('=', '')
+        const stored = await ctx.context.internalAdapter.createVerificationValue({
+          identifier: `google-nonce:${nonce}`,
+          value: '1',
+          expiresAt: new Date(Date.now() + GOOGLE_NONCE_MINUTES * 60_000),
+        })
+        if (!stored) throw APIError.from('INTERNAL_SERVER_ERROR', { code: 'NONCE_NOT_STORED', message: 'The nonce could not be stored' })
+        return ctx.json({ nonce })
+      }),
+    },
+    hooks: {
+      before: [
+        {
+          matcher: (ctx: { path?: string }) => NONCE_PATHS.has(ctx.path ?? ''),
+          handler: createAuthMiddleware(async (ctx) => {
+            const body: unknown = ctx.body
+            const idToken = typeof body === 'object' && body !== null && 'idToken' in body ? body.idToken : undefined
+            if (typeof idToken !== 'object' || idToken === null) return
+            const nonce = 'nonce' in idToken && typeof idToken.nonce === 'string' ? idToken.nonce : ''
+            if (!nonce) {
+              if (options.mode === 'required')
+                throw APIError.from('BAD_REQUEST', { code: 'NONCE_REQUIRED', message: 'A nonce is required' })
+              return
+            }
+            const spent = await ctx.context.internalAdapter.consumeVerificationValue(`google-nonce:${nonce}`)
+            if (!spent) throw APIError.from('BAD_REQUEST', { code: 'INVALID_NONCE', message: 'Unknown, used or expired nonce' })
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin
 }
 
 /**
@@ -428,6 +486,11 @@ export type StandardAuthInput<A extends AdminOptions> = {
   rateLimitStorage?: BetterAuthRateLimitStorage
   /** Bun's argon2id (`@jgb-solutions/kit/auth/bun`); without it, Better Auth's scrypt. */
   password?: PasswordHasher
+  /**
+   * Google ID-token nonces (the app's native sign-in): `'optional'` (the default) or `'required'` once
+   * every installed app build sends one. See `googleIdTokenNonce`.
+   */
+  googleNonce?: 'optional' | 'required'
   /** The name of a readable "signed in" cookie, when cached public pages need one. */
   signedInFlag?: string
   /** Removes the account's own data before it is deleted. Without it, accounts can't delete themselves. */
@@ -525,6 +588,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       }),
       admin(input.admin),
       bearer(),
+      ...(settings.google ? [googleIdTokenNonce({ mode: input.googleNonce ?? 'optional' })] : []),
       ...(input.plugins ?? []),
       ...(input.lastPlugin ? [input.lastPlugin] : []),
     ],

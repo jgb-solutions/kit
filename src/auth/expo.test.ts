@@ -210,7 +210,43 @@ describe('createMobileAuth', () => {
   })
 })
 
+test("googleNonce: the server's nonce, or null from an older server or offline", async () => {
+  const { fetch } = fakeFetch({ '/google/nonce': () => Response.json({ nonce: 'n1' }) })
+  const auth = createMobileAuth<User>({
+    origin: ORIGIN,
+    storage: memoryStorage(),
+    tokenKey: 'k',
+    fetchMe: async () => ({ id: 'u' }),
+    fetch,
+  })
+  expect(await auth.googleNonce()).toBe('n1')
+  const old = createMobileAuth<User>({
+    origin: ORIGIN,
+    storage: memoryStorage(),
+    tokenKey: 'k',
+    fetchMe: async () => ({ id: 'u' }),
+    fetch: fakeFetch({}).fetch,
+  })
+  expect(await old.googleNonce()).toBeNull()
+  const offline = createMobileAuth<User>({
+    origin: ORIGIN,
+    storage: memoryStorage(),
+    tokenKey: 'k',
+    fetchMe: async () => ({ id: 'u' }),
+    fetch: (() => Promise.reject(new TypeError('Network request failed'))) as unknown as typeof fetch,
+  })
+  expect(await offline.googleNonce()).toBeNull()
+})
+
 describe('googleIdToken', () => {
+  test('passes the nonce to the native sheet, and nothing when there is none', async () => {
+    const seen: unknown[][] = []
+    const module = { signIn: async (...args: [string, string?]) => (seen.push(args), { idToken: 't' }) }
+    await googleIdToken(module, 'web', 'n1')
+    await googleIdToken(module, 'web', null)
+    expect(seen).toEqual([['web', 'n1'], ['web']])
+  })
+
   const failing = (code: string, message = 'native') => ({
     signIn: async () => Promise.reject(Object.assign(new Error(message), { code })),
   })

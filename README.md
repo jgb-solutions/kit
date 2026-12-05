@@ -83,7 +83,7 @@ What the preset sets:
 - **Google**, when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. `GOOGLE_MOBILE_CLIENT_IDS` adds the apps' clients, for ID-token sign-in. A new Google address makes a new account with a confirmed address. Joining existing accounts is "merge only confirmed" (see below).
 - **Roles:** Better Auth's admin plugin, with the app's access control. A new account whose address is in `ADMIN_EMAILS` starts as admin when it's created with Google (a confirmed address); a sign-up with that address by email and password starts as an ordinary user, so nobody can claim an admin's address first. Other first admins are promoted from the server (the app's admin script).
 - **The mobile app:** the bearer plugin.
-- **Limits:** 60 requests a minute, tighter on sign-in, sign-up, passkeys and password changes (`RATE_LIMIT_RULES`). Counts go in the database, or in a counter store with `rateLimitStorage: counterRateLimit(() => redis)`, which lets attempts through when the store is down.
+- **Limits:** 60 requests a minute, tighter on sign-in, sign-up, passkeys and password changes (`RATE_LIMIT_RULES`). Counts go in the database, or in a counter store with `rateLimitStorage: counterRateLimit(() => redis)`, which counts in the server's memory while the store is down (`memoryRateLimit()` on its own suits a single server).
 - **Sessions:** 30 days, renewed daily, with a 5-minute cookie cache. The base URL is the request's host only for the site or a local host; anything else falls back to the site.
 
 #### Google and existing accounts: merge only confirmed
@@ -123,7 +123,13 @@ Sign-in, sign-up, passwords, passkeys, Google, deleting one's own account and th
 ```ts
 import { authServer } from '@jgb-solutions/kit/auth/server'
 
-const accounts = authServer({ auth: getAuth, headers: getRequestHeaders, roleOf, canOpenAdmin })
+const accounts = authServer({
+  auth: getAuth,
+  headers: getRequestHeaders,
+  roleOf,
+  canOpenAdmin,
+  rateLimit: { storage: rateLimitStorage }, // required: the store given to standardAuthOptions; 'off' only for E2E
+})
 
 await accounts.viewer() // the signed-in person, or null (also when suspended); { fresh: true } skips the cookie cache
 await accounts.signIn({ login, password }) // username or email; a placeholder address never signs in
@@ -131,10 +137,12 @@ await accounts.signUp({ username, password, email }) // no email: a placeholder 
 await accounts.changePassword({ currentPassword, newPassword }) // signs out the other devices
 await accounts.passkeys() // newest first
 await accounts.googleStartUrl({ redirect, home: '/account', signInPath: '/sign-in' }) // redirect checked with safeRedirect
-await accounts.deleteOwnAccount({ password }) // or { confirmUsername } for an account without a password
+await accounts.deleteOwnAccount({ password }) // without a password (Google): a sign-in from the last 5 minutes, else REAUTH_REQUIRED
 await accounts.admin.listUsers({ page, pageSize: 25, search })
 await accounts.admin.ban({ userId }) // also setRole, unban, resetPassword: never on the admin's own account
 ```
+
+**Rate limits.** Better Auth limits only requests to its own routes (/api/auth/…), never a direct `auth.api` call, so a server function calling it is unthrottled. `authServer` counts each attempt itself, in the same store and under Better Auth's own keys (`<ip>|<path>`, the address read the way the instance reads it), so the two add up; sign-in also counts per account, which holds when the address changes. Over the limit: `TOO_MANY_REQUESTS` with `retryAfter` in seconds.
 
 Admin calls read the session fresh and go through `toAuthUser`, so a suspended admin is out at once. `authResult(fn)` turns any other Better Auth call into the same `{ ok, code }`.
 
@@ -183,13 +191,16 @@ export const auth = createMobileAuth({
 
 const session = useSyncExternalStore(auth.subscribe, auth.getSession)
 await auth.signIn('maria', password) // or an email address
-await auth.signInWithGoogle(idToken) // from the app's Google Sign-In SDK
+const nonce = await auth.googleNonce() // single use, from the server's googleIdTokenNonce; null from an older server
+await auth.signInWithGoogle(idToken, nonce ? { nonce } : {}) // from the app's Google Sign-In SDK, asked with the nonce
 await auth.linkGoogle(idToken) // signed in: connect Google from the account screen
 await auth.signInWithPasskey(Passkeys)
-new RPCLink({ url, headers: auth.authHeaders }) // Bearer on every RPC call
+new RPCLink({ url, headers: auth.authHeaders }) // Bearer on every RPC call; in its error interceptor: auth.handleUnauthorized(error)
 ```
 
-On Android, `googleIdToken(nativeModule, webClientId)` gets the ID token from the phone's Google account sheet (the app's own Credential Manager module: `signIn(serverClientId)` answering `{ idToken }`, rejecting with `ERR_CANCELLED` or `ERR_NO_ACCOUNT`). It answers `{ ok: true, idToken }`, or `CANCELLED`, `NO_GOOGLE_ACCOUNT`, `GOOGLE_UNAVAILABLE` (no module or client ID), or `GOOGLE_FAILED` with a `detail` for the error tracker.
+`restore()` at launch checks the saved token with the server. Offline, the session is `unverified`: never signed in (show signed-out or cached screens) and `restore()` again when back online. Any UNAUTHORIZED answer passed to `handleUnauthorized` forgets the token.
+
+On Android, `googleIdToken(nativeModule, webClientId, nonce)` gets the ID token from the phone's Google account sheet (the app's own Credential Manager module: `signIn(serverClientId)` answering `{ idToken }`, rejecting with `ERR_CANCELLED` or `ERR_NO_ACCOUNT`). It answers `{ ok: true, idToken }`, or `CANCELLED`, `NO_GOOGLE_ACCOUNT`, `GOOGLE_UNAVAILABLE` (no module or client ID), or `GOOGLE_FAILED` with a `detail` for the error tracker.
 
 Failures come back as codes (`INVALID_USERNAME_OR_PASSWORD`, `ACCOUNT_NOT_LINKED`, `GOOGLE_ALREADY_LINKED`, `TOO_MANY_REQUESTS`, `NETWORK`, `CANCELLED`…), and the app words them. The module has no dependencies: the app passes in its secure storage and passkey modules.
 

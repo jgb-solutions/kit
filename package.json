@@ -1,6 +1,6 @@
 {
   "name": "@jgb-solutions/kit",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth…) and the admin panel kit (kit/admin, React 19). An app bundles only the subpaths it imports.",
   "license": "MIT",
   "author": "JGB Solutions",

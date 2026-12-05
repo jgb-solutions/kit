@@ -2,6 +2,19 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.7.0
+
+Security fixes from the 2026-12-04 audit. Breaking changes are marked.
+
+- **Breaking:** `authServer` takes a required `rateLimit: { storage }` (or `'off'` for E2E). Better Auth limits only requests to its own routes, so direct `auth.api` calls from server functions were unthrottled. Each sign-in, sign-up, password change, first password, Google start or link and account deletion now counts per address under Better Auth's own keys (`<ip>|<path>`), and sign-in also per account. Over the limit: `TOO_MANY_REQUESTS` with `retryAfter`.
+- **Breaking:** `deleteOwnAccount` for an account without a password no longer takes `confirmUsername` (a public username proved nothing). It needs a sign-in from the last `REAUTH_MINUTES` (5), else `REAUTH_REQUIRED`. `AUTH_SERVER_CODES.confirmUsername` becomes `reauthRequired`.
+- **Breaking:** `MobileSession` has a new `{ status: 'unverified' }`. When the server can't be reached at launch, `restore()` sets it instead of `out` with the token still sent. New `handleUnauthorized(error)` forgets the token on any UNAUTHORIZED answer.
+- `googleIdTokenNonce({ mode })` (new Better Auth plugin, added by `standardAuthOptions` when Google is on; `googleNonce: 'optional'` by default). POST /google/nonce issues a single-use nonce (5 minutes), and a Google ID-token sign-in or link spends it, so a stolen token can't be replayed. Expo: `auth.googleNonce()`, and `googleIdToken(module, webClientId, nonce)` passes it to the native sheet.
+- `counterRateLimit` counts in memory while its store is down, instead of letting every attempt through. New `memoryRateLimit()`.
+- `kit/auth/orpc`: `authMiddleware({ freshViewer })` makes `requireAdmin` re-read the session fresh, so a ban or a lost role counts at once. `withUser` marks any answer for a signed-in person `private, no-store`.
+- `concurrencyLimit(limit, maxQueue)` refuses new tasks past `maxQueue` waiting.
+- `createTranslator` reads own properties only, so `{constructor}` in a message or key never prints a built-in.
+
 ## 0.6.0
 
 - `kit/auth/browser` (new, no dependencies):

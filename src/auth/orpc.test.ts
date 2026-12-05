@@ -34,6 +34,35 @@ describe('authMiddleware', () => {
     expect(resHeaders.get('cache-control')).toBeNull()
   })
 
+  test('withUser marks an answer for a signed-in person private, even on a public procedure', async () => {
+    const resHeaders = new Headers()
+    expect(await call(procedures({ id: 'u1', role: 'user' }).whoami, undefined, { context: { resHeaders } })).toBe('u1')
+    expect(resHeaders.get('cache-control')).toBe('private, no-store')
+  })
+
+  test('requireAdmin re-checks with freshViewer: a role taken away counts before the cookie cache ends', async () => {
+    const { withUser, requireAdmin } = authMiddleware<User>({
+      viewer: async () => ({ id: 'a1', role: 'admin' }),
+      freshViewer: async () => ({ id: 'a1', role: 'user' }),
+      canOpenAdmin: (role) => role === 'admin',
+    })
+    const admin = os
+      .use(withUser)
+      .use(requireAdmin)
+      .handler(({ context }) => context.user.id)
+    expect(await codeOf(call(admin, undefined, { context: {} }))).toBe('FORBIDDEN')
+    const banned = authMiddleware<User>({
+      viewer: async () => ({ id: 'a1', role: 'admin' }),
+      freshViewer: async () => null,
+      canOpenAdmin: () => true,
+    })
+    const gone = os
+      .use(banned.withUser)
+      .use(banned.requireAdmin)
+      .handler(() => 'in')
+    expect(await codeOf(call(gone, undefined, { context: {} }))).toBe('UNAUTHORIZED')
+  })
+
   test('requireUser: UNAUTHORIZED when signed out, private no-store when signed in', async () => {
     expect(await codeOf(call(procedures(null).me, undefined, { context: {} }))).toBe('UNAUTHORIZED')
     const resHeaders = new Headers()

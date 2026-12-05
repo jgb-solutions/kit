@@ -131,7 +131,10 @@ export function createPendingAction<Kind extends string>() {
   }
 }
 
-/** Where to go after signing in: `next`, with `#done=<kind>` when something was done. */
+/**
+ * Where to go after signing in: `next`, with `#done=<kind>` when something was done. `next` must
+ * already be a path checked with `safeRedirect` (kit/auth/rules): this adds the flash, it checks nothing.
+ */
 export function afterSignIn(next: string, done: string | undefined): string {
   return done ? `${next.split('#')[0]}#done=${encodeURIComponent(done)}` : next
 }

@@ -15,7 +15,7 @@
  */
 import { passkey } from '@better-auth/passkey'
 import type { BetterAuthOptions, BetterAuthPlugin, BetterAuthRateLimitStorage } from 'better-auth'
-import { createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthEndpoint, createAuthMiddleware } from 'better-auth/api'
 import { admin, type AdminOptions } from 'better-auth/plugins/admin'
 import { bearer } from 'better-auth/plugins/bearer'
 import { username } from 'better-auth/plugins/username'
@@ -140,6 +140,7 @@ export const RATE_LIMIT_RULES = {
   '/change-password': { window: 60, max: 5 },
   '/set-password': { window: 60, max: 5 },
   '/delete-user': { window: 60, max: 5 },
+  '/google/nonce': { window: 60, max: 10 },
 } as const
 
 /** A counter store: Redis, Dragonfly, Workers KV with a Durable Object, or anything with an atomic increment. */
@@ -149,11 +150,37 @@ export type CounterStore = {
 }
 
 /**
+ * Rate-limit counts in this process's memory: a fixed window per key, at most `maxKeys` keys (the
+ * oldest dropped first). The floor when the shared store is down, and enough for a single server.
+ */
+export function memoryRateLimit(now: () => number = Date.now, maxKeys = 100_000): BetterAuthRateLimitStorage {
+  const counts = new Map<string, { slot: number; count: number }>()
+  return {
+    async consume(key, rule) {
+      const windowMs = rule.window * 1000
+      const slot = Math.floor(now() / windowMs)
+      const entry = counts.get(key)
+      const count = entry && entry.slot === slot ? entry.count + 1 : 1
+      counts.delete(key)
+      counts.set(key, { slot, count })
+      if (counts.size > maxKeys) {
+        const oldest = counts.keys().next().value
+        if (oldest !== undefined) counts.delete(oldest)
+      }
+      if (count <= rule.max) return { allowed: true, retryAfter: null }
+      return { allowed: false, retryAfter: Math.max(1, Math.ceil(((slot + 1) * windowMs - now()) / 1000)) }
+    },
+  }
+}
+
+/**
  * Rate-limit counts in a counter store (one increment per attempt, on a key per fixed window), never
- * as a database row per attempt. When the store can't answer, the attempt is let through and logged:
- * the password hash's cost still slows guessing, and sign-in never goes down with the cache.
+ * as a database row per attempt. When the store can't answer, this process counts in memory instead
+ * (and logs it): the limit holds per server until the store is back, and sign-in never goes down with
+ * the cache.
  */
 export function counterRateLimit(store: () => CounterStore, now: () => number = Date.now): BetterAuthRateLimitStorage {
+  const fallback = memoryRateLimit(now)
   return {
     async consume(key, rule) {
       const windowMs = rule.window * 1000
@@ -162,13 +189,123 @@ export function counterRateLimit(store: () => CounterStore, now: () => number = 
       try {
         count = await store().incr(`auth-limit:${key}:${slot}`, rule.window)
       } catch (error) {
-        console.warn('auth rate limit: store unavailable, letting the attempt through', error)
-        return { allowed: true, retryAfter: null }
+        console.warn('auth rate limit: store unavailable, counting in memory', error)
+        return fallback.consume(key, rule)
       }
       if (count <= rule.max) return { allowed: true, retryAfter: null }
       return { allowed: false, retryAfter: Math.max(1, Math.ceil(((slot + 1) * windowMs - now()) / 1000)) }
     },
   }
+}
+
+/**
+ * Sign-in attempts with one login (a username or an address), from any address: enough for a person
+ * who mistypes, too few to guess a password. Someone who knows a username can use it up and keep its
+ * owner out of password sign-in for a while (the price of any per-account limit); a passkey or Google
+ * still works meanwhile. An account with an email has two logins, so two counts.
+ */
+export const ACCOUNT_SIGN_IN_RULE = { window: 15 * 60, max: 30 } as const
+
+const SIGN_IN_FIELDS: Record<string, 'email' | 'username'> = { '/sign-in/email': 'email', '/sign-in/username': 'username' }
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Counts every password sign-in per login, before the password is checked: through /api/auth and
+ * through direct `auth.api` calls alike (a hook runs for both), so changing address doesn't reset it.
+ * The key is a hash, never the login itself. Over the limit: 429 TOO_MANY_REQUESTS.
+ */
+export function accountSignInLimit(storage: BetterAuthRateLimitStorage) {
+  return {
+    id: 'account-sign-in-limit',
+    hooks: {
+      before: [
+        {
+          matcher: (ctx: { path?: string }) => Object.hasOwn(SIGN_IN_FIELDS, ctx.path ?? ''),
+          handler: createAuthMiddleware(async (ctx) => {
+            const field = SIGN_IN_FIELDS[ctx.path]
+            const body: unknown = ctx.body
+            const login =
+              field && typeof body === 'object' && body !== null && field in body ? (body as Record<string, unknown>)[field] : undefined
+            if (typeof login !== 'string' || !login.trim()) return
+            const key = `login:${await sha256Hex(login.trim().toLowerCase())}|/sign-in`
+            const answer = await storage.consume(key, ACCOUNT_SIGN_IN_RULE)
+            if (!answer.allowed)
+              throw APIError.from('TOO_MANY_REQUESTS', { code: 'TOO_MANY_REQUESTS', message: 'Too many sign-in attempts for this account' })
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin
+}
+
+/** How long a Google sign-in nonce stays usable. */
+export const GOOGLE_NONCE_MINUTES = 5
+
+const NONCE_PATHS = new Set(['/sign-in/social', '/link-social'])
+
+/**
+ * Single-use nonces for Google ID tokens (the app's native Google sheet). Better Auth checks a nonce
+ * only when the client sends one, so a stolen ID token could be replayed for its whole hour. With this
+ * plugin the app first asks POST /google/nonce, puts that nonce in Google's request and sends it with
+ * the token; the nonce is spent on first use (INVALID_NONCE for an unknown, spent or expired one) and
+ * Better Auth then checks the token carries it.
+ *
+ * `'optional'` still lets a token without a nonce through, for app builds made before this; switch
+ * to `'required'` once every installed build sends one. The website's Google redirect is untouched.
+ */
+export function googleIdTokenNonce(options: { mode: 'optional' | 'required' }) {
+  return {
+    id: 'google-id-token-nonce',
+    endpoints: {
+      googleNonce: createAuthEndpoint('/google/nonce', { method: 'POST' }, async (ctx) => {
+        const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+        const nonce = btoa(String.fromCharCode(...bytes))
+          .replaceAll('+', '-')
+          .replaceAll('/', '_')
+          .replaceAll('=', '')
+        const stored = await ctx.context.internalAdapter.createVerificationValue({
+          identifier: `google-nonce:${nonce}`,
+          value: '1',
+          expiresAt: new Date(Date.now() + GOOGLE_NONCE_MINUTES * 60_000),
+        })
+        if (!stored) throw APIError.from('INTERNAL_SERVER_ERROR', { code: 'NONCE_NOT_STORED', message: 'The nonce could not be stored' })
+        // Better Auth removes an expired row only when the same identifier is read again, which never
+        // happens for an unused nonce: sweep expired verification rows here so they can't pile up.
+        await ctx.context.runInBackgroundOrAwait(
+          ctx.context.adapter
+            .deleteMany({ model: 'verification', where: [{ field: 'expiresAt', operator: 'lt', value: new Date() }] })
+            .then(() => undefined)
+            .catch((error: unknown) => ctx.context.logger.error('google nonce: expired rows not swept', error)),
+        )
+        ctx.setHeader('cache-control', 'no-store')
+        return ctx.json({ nonce })
+      }),
+    },
+    hooks: {
+      before: [
+        {
+          matcher: (ctx: { path?: string }) => NONCE_PATHS.has(ctx.path ?? ''),
+          handler: createAuthMiddleware(async (ctx) => {
+            const body: unknown = ctx.body
+            const idToken = typeof body === 'object' && body !== null && 'idToken' in body ? body.idToken : undefined
+            if (typeof idToken !== 'object' || idToken === null) return
+            const nonce = 'nonce' in idToken && typeof idToken.nonce === 'string' ? idToken.nonce : ''
+            if (!nonce) {
+              if (options.mode === 'required')
+                throw APIError.from('BAD_REQUEST', { code: 'NONCE_REQUIRED', message: 'A nonce is required' })
+              return
+            }
+            const spent = await ctx.context.internalAdapter.consumeVerificationValue(`google-nonce:${nonce}`)
+            if (!spent) throw APIError.from('BAD_REQUEST', { code: 'INVALID_NONCE', message: 'Unknown, used or expired nonce' })
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin
 }
 
 /**
@@ -402,6 +539,11 @@ export type StandardAuthInput<A extends AdminOptions> = {
   rateLimitStorage?: BetterAuthRateLimitStorage
   /** Bun's argon2id (`@jgb-solutions/kit/auth/bun`); without it, Better Auth's scrypt. */
   password?: PasswordHasher
+  /**
+   * Google ID-token nonces (the app's native sign-in): `'optional'` (the default) or `'required'` once
+   * every installed app build sends one. See `googleIdTokenNonce`.
+   */
+  googleNonce?: 'optional' | 'required'
   /** The name of a readable "signed in" cookie, when cached public pages need one. */
   signedInFlag?: string
   /** Removes the account's own data before it is deleted. Without it, accounts can't delete themselves. */
@@ -499,6 +641,9 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       }),
       admin(input.admin),
       bearer(),
+      // Per-login sign-in counts, in the same store as the other limits (in memory with the database store).
+      ...(settings.rateLimit ? [accountSignInLimit(input.rateLimitStorage ?? memoryRateLimit())] : []),
+      ...(settings.google ? [googleIdTokenNonce({ mode: input.googleNonce ?? 'optional' })] : []),
       ...(input.plugins ?? []),
       ...(input.lastPlugin ? [input.lastPlugin] : []),
     ],

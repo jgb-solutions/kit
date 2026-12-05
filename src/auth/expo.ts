@@ -34,7 +34,12 @@ export type PasskeysModule = {
   create(request: unknown): Promise<unknown>
 }
 
-export type MobileSession<U> = { status: 'loading' } | { status: 'out' } | { status: 'in'; user: U }
+/**
+ * The app's session. `unverified`: a saved token the server couldn't check (offline at launch). It
+ * is never signed in: show signed-out or cached screens and call `restore()` again when back online.
+ * The token is kept for that retry, and dropped as soon as the server says it is dead.
+ */
+export type MobileSession<U> = { status: 'loading' } | { status: 'out' } | { status: 'unverified' } | { status: 'in'; user: U }
 
 export type AuthResult = { ok: true } | { ok: false; code: string }
 
@@ -134,7 +139,10 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
     getSession: (): MobileSession<U> => session,
     authHeaders,
 
-    /** At launch: the saved token, checked with the server. A dead token is dropped; offline, the app shows signed out. */
+    /**
+     * At launch, and again when back online: the saved token, checked with the server. A dead token
+     * is dropped; when the server can't be reached the session is `unverified`, never signed in.
+     */
     async restore(): Promise<void> {
       token = await config.storage.getItemAsync(config.tokenKey).catch(() => null)
       if (!token) return set({ status: 'out' })
@@ -143,8 +151,18 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
         void config.onSignedIn?.(false).catch(() => {})
       } catch (error) {
         if (isUnauthorized(error)) return forget()
-        set({ status: 'out' })
+        set({ status: 'unverified' })
       }
+    },
+
+    /**
+     * For the app's RPC client's error interceptor: an UNAUTHORIZED answer to any call means the
+     * token is dead (expired, revoked, account deleted), so it is forgotten at once. True when it was.
+     */
+    async handleUnauthorized(error: unknown): Promise<boolean> {
+      if (!isUnauthorized(error) || !token) return false
+      await forget()
+      return true
     },
 
     /** A username or an email address, and the password. */
@@ -172,6 +190,26 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
      * with Google (its audience must be one of GOOGLE_CLIENT_ID or GOOGLE_MOBILE_CLIENT_IDS) and signs
      * in, links or creates the account by the server's rules.
      */
+    /**
+     * A single-use nonce from the server (kit's googleIdTokenNonce), for Google's sheet and then
+     * `signInWithGoogle` / `linkGoogle`: a stolen ID token can't be replayed. Without one the answer
+     * says why, for the app's error tracker: NONCE_UNAVAILABLE (a server without the plugin), NETWORK,
+     * TOO_MANY_REQUESTS or the server's code. While the server's mode is 'optional' the app may go on
+     * without a nonce; once it is 'required' that sign-in will be refused.
+     */
+    async googleNonce(): Promise<{ ok: true; nonce: string } | { ok: false; code: string }> {
+      try {
+        const { response, body } = await call('/google/nonce', { method: 'POST', body: {} })
+        if (response.status === 404) return { ok: false, code: 'NONCE_UNAVAILABLE' }
+        if (response.status === 429) return { ok: false, code: 'TOO_MANY_REQUESTS' }
+        const nonce = response.ok && typeof body === 'object' && body !== null && 'nonce' in body ? body.nonce : null
+        if (typeof nonce === 'string' && nonce) return { ok: true, nonce }
+        return { ok: false, code: codeOf(body, response.ok ? 'NO_NONCE' : String(response.status)) }
+      } catch {
+        return { ok: false, code: 'NETWORK' }
+      }
+    },
+
     signInWithGoogle(idToken: string, options: { nonce?: string } = {}): Promise<AuthResult> {
       return signInWith('/sign-in/social', {
         provider: 'google',
@@ -247,7 +285,7 @@ export type MobileAuth<U> = ReturnType<typeof createMobileAuth<U>>
  * The native Google account sheet: a module with `signIn(serverClientId)` answering Google's ID token
  * (Android's Credential Manager), rejecting with `error.code` ERR_CANCELLED, ERR_NO_ACCOUNT or another.
  */
-export type GoogleCredentialModule = { signIn(serverClientId: string): Promise<{ idToken: string }> }
+export type GoogleCredentialModule = { signIn(serverClientId: string, nonce?: string): Promise<{ idToken: string }> }
 
 export type GoogleTokenResult =
   | { ok: true; idToken: string }
@@ -256,7 +294,13 @@ export type GoogleTokenResult =
   | { ok: false; code: 'GOOGLE_FAILED'; detail: string }
 
 /**
- * Google's ID token from the phone's account sheet, for `signInWithGoogle` or `linkGoogle`. `module`
+ * Google's ID token from the phone's account sheet, for `signInWithGoogle` or `linkGoogle`, with the
+ * nonce from `auth.googleNonce()` when there is one:
+ *
+ *   const nonce = await auth.googleNonce() // report a failure's code to the error tracker
+ *   const google = await googleIdToken(GoogleModule, webClientId, nonce.ok ? nonce.nonce : null)
+ *   if (google.ok) await auth.signInWithGoogle(google.idToken, nonce.ok ? { nonce: nonce.nonce } : {})
+ * `module`
  * is the app's native module, or null where the installed app lacks it (iOS, older builds):
  * GOOGLE_UNAVAILABLE then, as without `webClientId` (the website's OAuth client, whose tokens Better
  * Auth accepts). CANCELLED means the person closed the sheet: nothing to say.
@@ -264,10 +308,12 @@ export type GoogleTokenResult =
 export async function googleIdToken(
   module: GoogleCredentialModule | null | undefined,
   webClientId: string | null | undefined,
+  nonce?: string | null,
 ): Promise<GoogleTokenResult> {
   if (!module || !webClientId) return { ok: false, code: 'GOOGLE_UNAVAILABLE' }
   try {
-    const { idToken } = await module.signIn(webClientId)
+    // The nonce goes into Google's request (Credential Manager's setNonce), so the token carries it.
+    const { idToken } = await (nonce ? module.signIn(webClientId, nonce) : module.signIn(webClientId))
     if (typeof idToken !== 'string' || !idToken) return { ok: false, code: 'GOOGLE_FAILED', detail: 'NO_TOKEN' }
     return { ok: true, idToken }
   } catch (error) {

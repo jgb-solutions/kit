@@ -58,6 +58,33 @@ describe('createMobileAuth', () => {
     expect(storage.data.has('k')).toBe(false)
   })
 
+  test('restore offline: unverified, never signed in; a later 401 anywhere forgets the token', async () => {
+    const storage = memoryStorage({ k: 't1' })
+    let online = false
+    const auth = createMobileAuth<User>({
+      origin: ORIGIN,
+      storage,
+      tokenKey: 'k',
+      fetchMe: async () => {
+        if (!online) throw new TypeError('Network request failed')
+        return { id: 'u1' }
+      },
+    })
+    await auth.restore()
+    expect(auth.getSession()).toEqual({ status: 'unverified' })
+    expect(storage.data.get('k')).toBe('t1')
+    online = true
+    await auth.restore()
+    expect(auth.getSession()).toEqual({ status: 'in', user: { id: 'u1' } })
+
+    expect(await auth.handleUnauthorized(new Error('boom'))).toBe(false)
+    expect(auth.getSession().status).toBe('in')
+    expect(await auth.handleUnauthorized({ code: 'UNAUTHORIZED' })).toBe(true)
+    expect(auth.getSession()).toEqual({ status: 'out' })
+    expect(auth.authHeaders()).toEqual({})
+    expect(storage.data.has('k')).toBe(false)
+  })
+
   test('signIn by username or email, keeps the token, tells subscribers', async () => {
     const { fetch, calls } = fakeFetch({ '/sign-in/username': () => withToken('t2'), '/sign-in/email': () => withToken('t3') })
     const storage = memoryStorage()
@@ -183,7 +210,31 @@ describe('createMobileAuth', () => {
   })
 })
 
+test('googleNonce: the nonce, or a code saying why not', async () => {
+  const make = (fetch: typeof globalThis.fetch) =>
+    createMobileAuth<User>({ origin: ORIGIN, storage: memoryStorage(), tokenKey: 'k', fetchMe: async () => ({ id: 'u' }), fetch })
+  expect(await make(fakeFetch({ '/google/nonce': () => Response.json({ nonce: 'n1' }) }).fetch).googleNonce()).toEqual({
+    ok: true,
+    nonce: 'n1',
+  })
+  expect(await make(fakeFetch({}).fetch).googleNonce()).toEqual({ ok: false, code: 'NONCE_UNAVAILABLE' })
+  expect(await make(fakeFetch({ '/google/nonce': () => new Response('{}', { status: 429 }) }).fetch).googleNonce()).toEqual({
+    ok: false,
+    code: 'TOO_MANY_REQUESTS',
+  })
+  const offline = (() => Promise.reject(new TypeError('Network request failed'))) as unknown as typeof fetch
+  expect(await make(offline).googleNonce()).toEqual({ ok: false, code: 'NETWORK' })
+})
+
 describe('googleIdToken', () => {
+  test('passes the nonce to the native sheet, and nothing when there is none', async () => {
+    const seen: unknown[][] = []
+    const module = { signIn: async (...args: [string, string?]) => (seen.push(args), { idToken: 't' }) }
+    await googleIdToken(module, 'web', 'n1')
+    await googleIdToken(module, 'web', null)
+    expect(seen).toEqual([['web', 'n1'], ['web']])
+  })
+
   const failing = (code: string, message = 'native') => ({
     signIn: async () => Promise.reject(Object.assign(new Error(message), { code })),
   })

@@ -53,3 +53,14 @@ test('argon2idHasher with a concurrency limit still hashes and verifies', async 
   const hashes = await Promise.all(['one long password', 'two long password'].map((p) => hasher.hash(p)))
   expect(await hasher.verify({ hash: hashes[1] ?? '', password: 'two long password' })).toBe(true)
 })
+
+test('past maxQueue waiting tasks, a new one is refused at once', async () => {
+  const run = concurrencyLimit(1, 1)
+  let release = () => {}
+  const first = run(() => new Promise<void>((resolve) => (release = resolve)))
+  const second = run(async () => 'second')
+  await expect(run(async () => 'third')).rejects.toThrow('queue is full')
+  release()
+  await first
+  expect(await second).toBe('second')
+})

@@ -6,7 +6,8 @@
   gap: var(--space-1) var(--space-3);
   padding: var(--space-3) var(--space-4);
   border: 1px solid color-mix(in oklab, var(--alert-tone) 30%, var(--card));
-  border-radius: var(--radius-control);
+  /* A message can run to several lines, so it never takes a pill's corners. */
+  border-radius: min(var(--radius-control), var(--radius-card));
   background: color-mix(in oklab, var(--alert-tone) 16%, var(--card));
   color: var(--card-foreground);
   font-family: var(--font-body);

@@ -40,6 +40,10 @@
 :where([data-slot='field'][data-orientation='horizontal']) > :where([data-slot='field-label']) {
   font-weight: 500;
 }
+/* A legend isn't laid out by its fieldset's gap, so it brings the same space itself. */
+:where([data-slot='field-set']) > :where([data-slot='field-legend']) {
+  margin-block-end: var(--space-3);
+}
 :where([data-slot='field'][data-disabled]) > :where([data-slot='field-label']) {
   opacity: 0.6;
 }
@@ -77,9 +81,11 @@
     border-color var(--duration-base) var(--easing-out),
     background-color var(--duration-base) var(--easing-out);
 }
+/* Several lines never take a pill's corners: an app with pill buttons still gets a box here. */
 :where([data-slot='textarea']) {
   min-height: calc(var(--control-md) * 2.5);
   padding-block: var(--space-2);
+  border-radius: min(var(--radius-control), var(--radius-card));
   resize: vertical;
 }
 :where([data-slot='input'], [data-slot='textarea'])::placeholder {

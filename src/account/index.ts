@@ -6,7 +6,7 @@
  * code with the app's text, and never shows a raw error.
  */
 export { AccountRoot, accountTheme, type AccountRootProps, type AccountScheme, type AccountTheme } from './theme'
-export { accountTextEn, errorText, type AccountText } from './text'
+export { accountTextEn, errorText, passwordWords, type AccountText, type PasswordWords } from './text'
 export {
   AccountAvatar,
   AccountButton,

@@ -2,6 +2,18 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.8.1
+
+The fixes from the 2026-12-05 design review of the 0.8.0 sign-in and account screens. No breaking changes.
+
+- Danger is an outline in the error colour (solid on hover), never the brand's solid look, so on a red app "Delete my account" no longer reads as the main action. Web and Expo. Deleting still needs the password, or a fresh Google sign-in and a second press.
+- One shape for every button: the Google button now takes `--jac-radius-button` too (12px by default; an app may choose pills with `radiusButton: '999px'`).
+- Sign in: a wrong password shows its error right above the username field (`role="alert"`) and the focus goes back to the password. Google's and the passkey's errors stay at the top.
+- Password fields have a show/hide button (web and Expo) and, on the web, a "Caps Lock is on." hint. New optional words in `AccountText.fields` (`showPassword`, `hidePassword`, `capsLock`), English when left out; `passwordWords(fields)` reads them.
+- Sign in links to sign-up once: the reason notice drops its "New here?" link (the footer's "Create one" stays). `signIn.newHere` is optional and unused.
+- A forgotten password is no dead end: the words now say a passkey signs you in, or the site's team sets a new password (`signIn.forgot`, `signUp.recovery`, `page.noPasskey`, `page.passkeysIntro`, `page.welcome`).
+- Expo: the passkey block has a heading, "Delete account" has the danger style, and the switch link reads as a question in the muted colour with only its action in the accent colour.
+
 ## 0.8.0
 
 - `kit/account` (new): the sign-in, sign-up and account pages every app shares, one layout chosen by the owner (2026-12-04), on CSS variables so each app changes only colours, fonts and radius. `SignInPanel`, `SignUpPanel`, `SignedInPanel`, `AccountPage` and its sections, `AccountRoot` and `accountTheme`, and the words in a typed `AccountText` (English: `accountTextEn`). Stylesheet: `@jgb-solutions/kit/account/styles.css`, scoped to `.jac-root`. Actions answer `kit/auth/server`'s `AuthResult`; deleting a Google-only account uses its `REAUTH_REQUIRED` window.

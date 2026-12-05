@@ -24,7 +24,7 @@ for (const theme of ['nightcast', 'tidepool'] as const) {
       // A refusal, as the person sees it.
       await page.goto(`/account?theme=${theme}&view=sign-in`)
       await page.getByLabel('Username or email').fill('ada')
-      await page.getByLabel('Password').fill('wrong password')
+      await page.getByLabel('Password', { exact: true }).fill('wrong password')
       await page.getByRole('button', { name: 'Sign in', exact: true }).click()
       await page.getByRole('alert').waitFor()
       await page.screenshot({ path: `${DIR}/web-sign-in-error-${label}-${theme}.png`, fullPage: true })

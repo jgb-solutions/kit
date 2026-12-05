@@ -11,6 +11,7 @@ import {
   SignOutIcon,
   TrashIcon,
   attempt,
+  passwordWords,
   plainAccountLink,
   type AccountLink,
   type AccountResult,
@@ -388,6 +389,7 @@ export function PasswordSection({
       hint={text.fields.passwordHint(passwordMin)}
       name="newPassword"
       type="password"
+      password={passwordWords(text.fields)}
       autoComplete="new-password"
       minLength={passwordMin}
       maxLength={passwordMax}
@@ -422,7 +424,14 @@ export function PasswordSection({
       {message && <FormMessage kind={message.kind}>{message.text}</FormMessage>}
       <form noValidate onSubmit={submit}>
         {hasPassword && (
-          <AuthField label={text.fields.currentPassword} name="currentPassword" type="password" autoComplete="current-password" required />
+          <AuthField
+            label={text.fields.currentPassword}
+            name="currentPassword"
+            type="password"
+            password={passwordWords(text.fields)}
+            autoComplete="current-password"
+            required
+          />
         )}
         {newPassword}
         <AccountButton type="submit" variant="quiet" disabled={busy}>
@@ -483,7 +492,14 @@ export function DangerSection({ text, confirm, onDelete }: DangerSectionProps) {
             void run(() => onDelete({ password }))
           }}
         >
-          <AuthField label={t.dangerConfirm} name="deletePassword" type="password" autoComplete="current-password" required />
+          <AuthField
+            label={t.dangerConfirm}
+            name="deletePassword"
+            type="password"
+            password={passwordWords(text.fields)}
+            autoComplete="current-password"
+            required
+          />
           {deleteButton({ type: 'submit' })}
         </form>
       ) : !confirm.fresh ? (

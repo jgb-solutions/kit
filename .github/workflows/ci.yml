@@ -30,9 +30,18 @@ jobs:
       # The namespaces installed without their optional peers (kit/access, kit/auth/rules, kit/auth/expo),
       # an app bundle using them holds no admin or React code, and kit/admin renders with React alone.
       - run: bun run check:install
-      # kit/admin in a real browser: axe (WCAG 2.1 AA) in light and dark, desktop and phone, and each component's behaviour.
+      # kit/admin and kit/account in a real browser: axe (WCAG 2.1 AA) in light and dark, desktop and phone, and each component's behaviour.
       - run: bunx playwright install --with-deps chromium
       - run: bun run test:e2e
+      # kit/account's review screenshots (both themes, desktop and phone, web and Expo) for the owner's UI review.
+      - run: bun run screenshots:account
+        if: github.event_name == 'pull_request'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: account-screenshots
+          path: .screenshots/account/
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:

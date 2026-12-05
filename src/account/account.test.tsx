@@ -1,0 +1,213 @@
+import { describe, expect, test } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { contrastRatio } from '../admin/contrast'
+import { AccountPage, type AccountPageProps } from './AccountPage'
+import { SignInPanel, SignUpPanel } from './SignIn'
+import { accountTextEn, errorText } from './text'
+import { AccountRoot, accountTheme } from './theme'
+
+const ok = async () => ({ ok: true }) as const
+
+describe('kit/account text', () => {
+  test('words a known code, and anything else as the fallback', () => {
+    expect(errorText(accountTextEn, 'TOO_MANY_REQUESTS')).toBe(accountTextEn.errors.TOO_MANY_REQUESTS!)
+    expect(errorText(accountTextEn, 'REAUTH_REQUIRED')).toContain('Google again')
+    expect(errorText(accountTextEn, 'whatever')).toBe(accountTextEn.errors.fallback)
+    expect(errorText(accountTextEn, undefined)).toBe(accountTextEn.errors.fallback)
+    // Own keys only: a code can't reach Object.prototype.
+    expect(errorText(accountTextEn, 'toString')).toBe(accountTextEn.errors.fallback)
+    expect(errorText(accountTextEn, '__proto__')).toBe(accountTextEn.errors.fallback)
+  })
+
+  test('dates print the same on the server and in the browser (UTC), and a bad one prints nothing', () => {
+    expect(accountTextEn.date('2026-12-05T23:30:00Z')).toBe('Dec 5, 2026')
+    expect(accountTextEn.date('not a date')).toBe('')
+  })
+})
+
+describe('kit/account theme', () => {
+  test('turns the theme into CSS variables, and picks a readable text colour for the brand', () => {
+    expect(accountTheme({ brand: '#d42320', radiusButton: '999px' })).toEqual({
+      '--jac-brand': '#d42320',
+      '--jac-radius-button': '999px',
+      '--jac-brand-ink': '#ffffff',
+    } as never)
+    expect(accountTheme({ brand: '#ffd84a' })).toMatchObject({ '--jac-brand-ink': '#17171c' })
+    expect(accountTheme({ brand: '#ffd84a', brandInk: '#000' })).toMatchObject({ '--jac-brand-ink': '#000' })
+  })
+
+  test('drops a value that could break out of the declaration, and unknown keys', () => {
+    expect(accountTheme({ brand: 'red; } body { display: none' })).toEqual({})
+    expect(accountTheme({ ink: '</style>' })).toEqual({})
+    for (const hostile of [
+      'url(https://example.com/x)',
+      'image-set("a.png" 1x)',
+      'red !important',
+      'red /* x */',
+      'red\\;',
+      'red\nblue',
+      '@import x',
+    ])
+      expect(accountTheme({ brand: hostile }), hostile).toEqual({})
+    expect(accountTheme({ fontBody: "'Figtree', system-ui, sans-serif", brand: 'oklch(56% 0.21 28)' })).toEqual({
+      '--jac-font-body': "'Figtree', system-ui, sans-serif",
+      '--jac-brand': 'oklch(56% 0.21 28)',
+    } as never)
+    expect(accountTheme({ nope: 'x' } as never)).toEqual({})
+  })
+
+  test("the kit's own colours meet WCAG AA, light and dark", () => {
+    const LIGHT = {
+      surface: '#ffffff',
+      page: '#f4f4f6',
+      ink: '#17171c',
+      muted: '#5b5b66',
+      bad: '#b42318',
+      good: '#146c43',
+      warn: '#845400',
+      info: '#1d5c9e',
+      brandText: '#2a4bb3',
+    }
+    const DARK = {
+      surface: '#15151a',
+      page: '#0b0b0e',
+      ink: '#eeeef1',
+      muted: '#aaaab2',
+      bad: '#ff7a6b',
+      good: '#4cc38a',
+      warn: '#f0b429',
+      info: '#7cc4fa',
+      brandText: '#9db0f2',
+    }
+    for (const [name, t] of Object.entries({ LIGHT, DARK }))
+      for (const surface of [t.surface, t.page])
+        for (const color of [t.ink, t.muted, t.bad, t.good, t.warn, t.info, t.brandText])
+          expect(contrastRatio(color, surface), `${name}: ${color} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio('#ffffff', '#2f54c8')).toBeGreaterThanOrEqual(4.5) // the default brand button
+    expect(contrastRatio('#ffffff', '#b42318')).toBeGreaterThanOrEqual(4.5) // danger, light
+    expect(contrastRatio('#ffffff', '#d42320')).toBeGreaterThanOrEqual(4.5) // danger, dark
+    expect(contrastRatio('#1f1f1f', '#ffffff')).toBeGreaterThanOrEqual(4.5) // Google's button
+  })
+
+  test('AccountRoot sets the scheme only when fixed', () => {
+    expect(renderToStaticMarkup(<AccountRoot>x</AccountRoot>)).toBe('<div class="jac-root">x</div>')
+    expect(
+      renderToStaticMarkup(
+        <AccountRoot scheme="dark" fill>
+          x
+        </AccountRoot>,
+      ),
+    ).toContain('data-theme="dark" data-fill=""')
+  })
+})
+
+/** The text of the page in reading order, one line per heading, field label or button. */
+function outline(html: string): string[] {
+  return [...html.matchAll(/<(h1|h2|label|button)[^>]*>([\s\S]*?)<\/\1>/g)].map(
+    ([, tag, inner]) => `${tag}: ${inner!.replace(/<[^>]+>/g, '').trim()}`,
+  )
+}
+
+describe('kit/account panels keep the fixed order', () => {
+  test('sign in: reason, Google, passkey, or, login, password, submit', () => {
+    const html = renderToStaticMarkup(
+      <SignInPanel text={accountTextEn} reason="Sign in to save it." google={ok} passkey={ok} onSignIn={ok} signUpHref="/sign-up" />,
+    )
+    expect(outline(html)).toEqual([
+      'h1: Sign in',
+      'button: Continue with Google',
+      'button: Sign in with a passkey',
+      'label: Username or email',
+      'label: Password',
+      'button: Sign in',
+    ])
+    expect(html).toContain('role="status"') // the reason: calm, not an alert
+    expect(html).toContain('autoComplete="username webauthn"')
+    expect(html.indexOf('Sign in to save it.')).toBeLessThan(html.indexOf('Continue with Google'))
+    expect(html).toContain('href="/sign-up"')
+  })
+
+  test('sign in without Google or passkeys has no "or"', () => {
+    const html = renderToStaticMarkup(<SignInPanel text={accountTextEn} onSignIn={ok} signUpHref="/sign-up" />)
+    expect(html).not.toContain('jac-or')
+  })
+
+  test('sign up: Google, or, username, email, password, the no-email warning, submit', () => {
+    const html = renderToStaticMarkup(<SignUpPanel text={accountTextEn} google={ok} onSignUp={ok} signInHref="/sign-in" />)
+    expect(outline(html)).toEqual([
+      'h1: Create an account',
+      'button: Continue with Google',
+      'label: Username',
+      'label: Email (optional)',
+      'label: Password',
+      'button: Create my account',
+    ])
+    expect(html).toContain('autoComplete="new-password"')
+    expect(html).toContain('minLength="12"')
+    expect(html.indexOf(accountTextEn.signUp.recovery.slice(0, 20))).toBeLessThan(html.indexOf('Create my account</button>'))
+  })
+
+  test('an error from the URL shows at once, as an alert', () => {
+    const html = renderToStaticMarkup(
+      <SignInPanel text={accountTextEn} initialError="ACCOUNT_NOT_LINKED" onSignIn={ok} signUpHref="/sign-up" />,
+    )
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('connect Google from your account page')
+  })
+
+  const page: AccountPageProps = {
+    text: accountTextEn,
+    user: { name: 'Ada Lovelace', username: 'ada', email: 'ada@example.com' },
+    onSignOut: () => {},
+    profile: { onSaveName: ok, onSaveUsername: ok, adminHref: '/admin' },
+    passkeys: { passkeys: [{ id: 'p1', name: null, createdAt: '2026-12-01T10:00:00Z' }], onAdd: ok, onRemove: ok },
+    google: { connected: false, onConnect: ok },
+    password: { hasPassword: true, onChange: ok, onSet: ok },
+    danger: { confirm: { mode: 'password' }, onDelete: ok },
+    afterProfile: <section className="app-card">Notifications</section>,
+  }
+
+  test('account page: header, Profile, the app’s cards, Passkeys, Google, Password, Delete', () => {
+    const html = renderToStaticMarkup(<AccountPage {...page} />)
+    expect(outline(html).filter((line) => line.startsWith('h'))).toEqual([
+      'h1: Your account',
+      'h2: Profile',
+      'h2: Passkeys',
+      'h2: Google',
+      'h2: Change password',
+      'h2: Delete account',
+    ])
+    expect(html.indexOf('app-card')).toBeGreaterThan(html.indexOf('Profile'))
+    expect(html.indexOf('app-card')).toBeLessThan(html.indexOf('Passkeys'))
+    expect(html).toContain('aria-label="Remove Passkey 1"')
+    expect(html).toContain('Added Dec 1, 2026')
+    expect(html).toContain('href="/admin"')
+  })
+
+  test('an account made with Google: Set a password, and deletion through a fresh Google sign-in', () => {
+    const html = renderToStaticMarkup(
+      <AccountPage
+        {...page}
+        password={{ hasPassword: false, onChange: ok, onSet: ok }}
+        danger={{ confirm: { mode: 'reauth', fresh: false, onReauth: ok }, onDelete: ok }}
+      />,
+    )
+    expect(html).toContain('h2 id')
+    expect(html).toContain('Set a password')
+    expect(html).toContain(accountTextEn.page.passkeysIntroGoogle)
+    expect(html).toContain('Sign in with Google again')
+    expect(html).not.toContain('Type your password to confirm')
+    const fresh = renderToStaticMarkup(
+      <AccountPage {...page} danger={{ confirm: { mode: 'reauth', fresh: true, onReauth: ok }, onDelete: ok }} />,
+    )
+    expect(fresh).toContain('Delete my account')
+    expect(fresh).not.toContain('Sign in with Google again')
+  })
+
+  test('the welcome note shows only until the first passkey', () => {
+    expect(renderToStaticMarkup(<AccountPage {...page} welcome />)).not.toContain(accountTextEn.page.welcome.slice(0, 20))
+    expect(renderToStaticMarkup(<AccountPage {...page} welcome passkeys={{ ...page.passkeys, passkeys: [] }} />)).toContain(
+      accountTextEn.page.welcome.slice(0, 20),
+    )
+  })
+})

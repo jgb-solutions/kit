@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>kit/account playground</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../src/account/styles/00-tokens.css" />
+    <link rel="stylesheet" href="../src/account/styles/10-ui.css" />
+    <link rel="stylesheet" href="../src/account/styles/20-page.css" />
+    <style>
+      html,
+      body,
+      #root {
+        margin: 0;
+        min-height: 100%;
+      }
+      #root > .jac-root {
+        min-height: 100vh;
+      }
+      .demo-main {
+        padding: 16px;
+      }
+      .demo-bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--jac-line);
+        font-weight: 800;
+        font-family: var(--jac-font-display);
+      }
+      .demo-bar span {
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: var(--jac-brand);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./account.tsx"></script>
+  </body>
+</html>

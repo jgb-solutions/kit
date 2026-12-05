@@ -1,0 +1,172 @@
+/* kit/account: the account page: a column of cards, in a fixed order. */
+.jac-page {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.jac-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.jac-page-title {
+  font-family: var(--jac-font-display);
+  font-size: 1.875rem;
+  line-height: 1.2;
+  font-weight: 900;
+}
+.jac-section {
+  border: 1px solid var(--jac-line);
+  border-radius: var(--jac-radius-card);
+  background: var(--jac-surface);
+  padding: 1.25rem;
+}
+.jac-section[data-tone='danger'] {
+  border-color: color-mix(in oklab, var(--jac-bad) 45%, transparent);
+}
+.jac-h2 {
+  margin-bottom: 1rem;
+  font-family: var(--jac-font-display);
+  font-size: 1.125rem;
+  line-height: 1.3;
+  font-weight: 700;
+}
+.jac-text {
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+  color: var(--jac-muted);
+}
+.jac-text:last-child {
+  margin-bottom: 0;
+}
+@media (min-width: 640px) {
+  .jac-section {
+    padding: 1.5rem;
+  }
+}
+
+/* Profile: the person, then label | value | Change rows. */
+.jac-person {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.jac-person-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.jac-rows {
+  border-block: 1px solid var(--jac-line);
+  font-size: 0.875rem;
+}
+.jac-rows > * + * {
+  border-top: 1px solid var(--jac-line);
+}
+.jac-row {
+  padding-block: 0.75rem;
+}
+.jac-row-line {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.25rem;
+}
+.jac-row-label {
+  width: 6rem;
+  flex-shrink: 0;
+  color: var(--jac-muted);
+}
+.jac-row-value {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.jac-row-value[data-strong] {
+  font-weight: 600;
+}
+.jac-row-edit {
+  min-height: 2.25rem;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.jac-row-edit:hover {
+  background: var(--jac-raised);
+}
+.jac-row-note {
+  margin-top: 0.25rem;
+  padding-left: 7rem;
+  font-size: 0.75rem;
+  color: var(--jac-muted);
+}
+.jac-row .jac-message {
+  margin-bottom: 0.5rem;
+}
+.jac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.jac-admin-link {
+  display: inline-block;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
+
+/* Passkeys: one line each, with a remove button. */
+.jac-list {
+  margin-bottom: 1rem;
+  list-style: none;
+  border: 1px solid var(--jac-line);
+  border-radius: var(--jac-radius-control);
+}
+.jac-list > li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+.jac-list > li + li {
+  border-top: 1px solid var(--jac-line);
+}
+.jac-list > li > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--jac-muted);
+}
+.jac-list-main {
+  min-width: 0;
+  flex: 1;
+}
+.jac-list-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.jac-list-meta {
+  font-size: 0.75rem;
+  color: var(--jac-muted);
+}
+.jac-narrow {
+  max-width: 20rem;
+}

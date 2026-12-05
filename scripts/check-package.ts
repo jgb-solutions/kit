@@ -3,6 +3,8 @@
  * - every subpath export's JavaScript and types exist, and each module loads with its named exports;
  * - each module imports only what it may (IMPORTS below): `access` jose alone, `auth/rules`, `auth/browser`, `auth/versions`,
  *   `auth/cache`, `auth/redis` and `auth/expo` nothing, so an app using only those never needs Better Auth or oRPC installed;
+ * - kit/account imports React alone, kit/account/native React, React Native and react-native-svg; its
+ *   stylesheet stays scoped to .jac-…;
  * - kit/admin imports React alone (react, react/jsx-runtime: production JSX), exports its components,
  *   and its stylesheet (dist/admin/styles.css) stays scoped to the admin (.ja-…); the other modules
  *   never import React, so an app using kit/access or kit/auth bundles no admin or React code;
@@ -33,8 +35,12 @@ const IMPORTS: Record<string, readonly string[]> = {
   './auth/expo': [],
   './i18n': [],
   './admin': ['react'],
+  './account': ['react'],
+  './account/native': ['react', 'react-native', 'react-native-svg'],
 }
-const OPTIONAL_PEERS = ['better-auth', '@better-auth/passkey', '@orpc/server', 'react', 'react-dom']
+const OPTIONAL_PEERS = ['better-auth', '@better-auth/passkey', '@orpc/server', 'react', 'react-dom', 'react-native', 'react-native-svg']
+/** Modules that only load inside their platform: React Native's own code doesn't run in Bun, so they're checked by their imports alone. */
+const NOT_LOADED_HERE = ['./account/native']
 
 const packageOf = (specifier: string) =>
   specifier
@@ -68,6 +74,10 @@ for (const entry of entrypoints()) {
     if (specifier.startsWith('.')) problems.push(`${entry.subpath}: imports the file ${specifier} (should be bundled)`)
     else if (!allowed?.includes(packageOf(specifier))) problems.push(`${entry.subpath}: imports ${specifier}, which it may not`)
   }
+  if (NOT_LOADED_HERE.includes(entry.subpath)) {
+    if (!/export\s*\{[^}]*\bSignInOrUp\b/.test(code)) problems.push(`${entry.subpath}: doesn't export SignInOrUp`)
+    continue
+  }
   const module = (await import(`../${entry.js}`)) as Record<string, unknown>
   if (Object.keys(module).length === 0) problems.push(`${entry.subpath}: ${entry.js} exports nothing`)
 }
@@ -81,13 +91,32 @@ if (existsSync('dist/admin.js')) {
   for (const name of ['AdminShell', 'Sidebar', 'Dock', 'PageHeader', 'Button', 'DataTable', 'PageSize', 'ThemeToggle', 'icons'])
     if (!(name in admin)) problems.push(`./admin doesn't export ${name}`)
 }
-if (!existsSync('dist/admin/styles.css')) problems.push('dist/admin/styles.css is missing (bun run build)')
-else {
-  const css = readFileSync('dist/admin/styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  // Every rule stays inside the admin: tokens on .ja-root, classes prefixed ja-, nothing global.
+// kit/account: the production JSX runtime, and the components every app's pages are built from.
+if (existsSync('dist/account.js')) {
+  for (const file of ['dist/account.js', 'dist/account/native.js'])
+    if (existsSync(file) && readFileSync(file, 'utf8').includes('react/jsx-dev-runtime'))
+      problems.push(`${file} uses the development JSX runtime`)
+  const accountJs = '../dist/account.js'
+  const account = (await import(accountJs)) as Record<string, unknown>
+  for (const name of ['AccountRoot', 'SignInPanel', 'SignUpPanel', 'AccountPage', 'accountTextEn'])
+    if (!(name in account)) problems.push(`./account doesn't export ${name}`)
+}
+
+// Each stylesheet stays inside its module: tokens on its root, classes with its prefix, nothing global.
+for (const [module, prefix] of [
+  ['admin', 'ja'],
+  ['account', 'jac'],
+] as const) {
+  const path = `dist/${module}/styles.css`
+  if (!existsSync(path)) {
+    problems.push(`${path} is missing (bun run build)`)
+    continue
+  }
+  const css = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const scoped = new RegExp(`(\\.${prefix}-|^from$|^to$|^\\d+%$)`)
   for (const [, selector] of css.matchAll(/(?:^|[{};])\s*([^\s{};@][^{};]*)\{/g))
     for (const part of topLevelParts(selector!))
-      if (part && !/(\.ja-|^from$|^to$|^\d+%$)/.test(part)) problems.push(`admin/styles.css: "${part}" isn't scoped to the admin (.ja-…)`)
+      if (part && !scoped.test(part)) problems.push(`${module}/styles.css: "${part}" isn't scoped to ${module} (.${prefix}-…)`)
 }
 
 /** A selector list's parts, split on commas outside parentheses (":where(a, b)" stays whole). */
@@ -123,7 +152,8 @@ const pack = Bun.spawnSync(['bun', 'pm', 'pack', '--dry-run', '--ignore-scripts'
 if (pack.exitCode !== 0) problems.push(`bun pm pack failed: ${pack.stderr.toString().trim()}`)
 const files = [...pack.stdout.toString().matchAll(/^packed\s+\S+\s+(\S+)$/gm)].map((match) => match[1]!)
 if (files.length === 0) problems.push('bun pm pack listed no files')
-const publishable = /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/admin\/styles\.css|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+const publishable =
+  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
 for (const file of files) if (!publishable.test(file)) problems.push(`the tarball would include ${file}`)
 
 const forbidden: [RegExp, string][] = [

@@ -2,6 +2,12 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.8.0
+
+- `kit/account` (new): the sign-in, sign-up and account pages every app shares, one layout chosen by the owner (2026-12-04), on CSS variables so each app changes only colours, fonts and radius. `SignInPanel`, `SignUpPanel`, `SignedInPanel`, `AccountPage` and its sections, `AccountRoot` and `accountTheme`, and the words in a typed `AccountText` (English: `accountTextEn`). Stylesheet: `@jgb-solutions/kit/account/styles.css`, scoped to `.jac-root`. Actions answer `kit/auth/server`'s `AuthResult`; deleting a Google-only account uses its `REAUTH_REQUIRED` window.
+- `kit/account/native` (new): the same screen for Expo apps (`SignInOrUp`, `AccountProfile` and their pieces). `react-native` and `react-native-svg` are new optional peer dependencies, needed only by this module.
+- Nothing else changes: no breaking changes from 0.7.0.
+
 ## 0.7.0
 
 Security fixes from the 2026-12-04 audit. Breaking changes are marked; see "Upgrading" at the end of this section.

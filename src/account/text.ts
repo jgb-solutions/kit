@@ -15,9 +15,9 @@ export type AccountText = {
     or: string
     noAccount: string
     createOne: string
-    /** In the reason notice, above the form: most visitors sent here are new. */
-    newHere: string
-    /** No emails are sent, so there is no reset link: a passkey is the way back in. */
+    /** @deprecated Unused since 0.8.1: the footer's "Create one" is the only link to sign-up. */
+    newHere?: string | undefined
+    /** No emails are sent, so there is no reset link: a passkey, or the site's team, is the way back in. */
     forgot: string
   }
   signUp: {
@@ -39,6 +39,11 @@ export type AccountText = {
     currentPassword: string
     newPassword: string
     passwordHint: (min: number) => string
+    /** The eye button on password fields (optional: English when left out). */
+    showPassword?: string | undefined
+    hidePassword?: string | undefined
+    /** Shown under a password field while Caps Lock is on. */
+    capsLock?: string | undefined
   }
   page: {
     title: string
@@ -101,6 +106,22 @@ export type AccountText = {
 
 const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' })
 
+/** The words of a password field's eye button and Caps Lock hint. */
+export type PasswordWords = { show: string; hide: string; capsLock: string }
+
+/** The app's words for password fields, English where its translation leaves them out. */
+export function passwordWords(fields: {
+  showPassword?: string | undefined
+  hidePassword?: string | undefined
+  capsLock?: string | undefined
+}): PasswordWords {
+  return {
+    show: fields.showPassword ?? 'Show password',
+    hide: fields.hidePassword ?? 'Hide password',
+    capsLock: fields.capsLock ?? 'Caps Lock is on.',
+  }
+}
+
 export const accountTextEn: AccountText = {
   signIn: {
     title: 'Sign in',
@@ -110,8 +131,7 @@ export const accountTextEn: AccountText = {
     or: 'or',
     noAccount: 'No account yet?',
     createOne: 'Create one',
-    newHere: 'New here? Create a free account',
-    forgot: 'Forgot your password? Sign in with a passkey: it is the only way back in.',
+    forgot: 'Forgot your password? Sign in with a passkey, or ask the site’s team to set a new one.',
   },
   signUp: {
     title: 'Create an account',
@@ -120,7 +140,7 @@ export const accountTextEn: AccountText = {
     haveAccount: 'Already have an account?',
     signIn: 'Sign in',
     recovery:
-      'We never send email, so we can’t reset a forgotten password. Add a passkey once your account is ready: it’s the only way back in.',
+      'We never send email, so there is no reset link. Add a passkey once your account is ready: it signs you in if you forget your password.',
   },
   signedIn: { title: 'Signed in', body: 'Taking you back…' },
   fields: {
@@ -132,12 +152,15 @@ export const accountTextEn: AccountText = {
     password: 'Password',
     currentPassword: 'Current password',
     newPassword: 'New password',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+    capsLock: 'Caps Lock is on.',
     passwordHint: (min) => `At least ${min} characters.`,
   },
   page: {
     title: 'Your account',
     signOut: 'Sign out',
-    welcome: 'Your account is ready. Add a passkey now: it’s the only way back in if you forget your password.',
+    welcome: 'Your account is ready. Add a passkey now: it signs you in if you forget your password.',
     profile: 'Profile',
     displayName: 'Name',
     displayNameHint: 'Shown on your account. Change it any time.',
@@ -156,10 +179,9 @@ export const accountTextEn: AccountText = {
     usernameWait: (date) => `You changed your username recently. You can change it again on ${date}.`,
     admin: 'Open the admin panel',
     passkeys: 'Passkeys',
-    passkeysIntro:
-      'A passkey signs you in with your fingerprint, face or device PIN, and it is the only way back in if you forget your password.',
+    passkeysIntro: 'A passkey signs you in with your fingerprint, face or device PIN, and it signs you in if you forget your password.',
     passkeysIntroGoogle: 'A passkey signs you in with your fingerprint, face or device PIN, without going through Google.',
-    noPasskey: 'No passkey yet. Without one, a forgotten password means a lost account.',
+    noPasskey: 'No passkey yet. Without one, only the site’s team can set a new password if you forget yours.',
     noPasskeyGoogle: 'No passkey yet. You sign in with Google; a passkey is a quicker way in on this device.',
     addPasskey: 'Add a passkey',
     passkeyAdded: 'Passkey added.',

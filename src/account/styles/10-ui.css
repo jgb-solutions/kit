@@ -109,6 +109,37 @@
 .jac-input[aria-invalid='true'] {
   border-color: var(--jac-bad);
 }
+/* A password field: the eye button sits inside the input's right edge, 44px square. */
+.jac-input-wrap {
+  position: relative;
+}
+.jac-input-wrap > .jac-input {
+  padding-inline-end: 3rem;
+}
+.jac-reveal {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  border: 0;
+  border-radius: var(--jac-radius-control);
+  background: transparent;
+  color: var(--jac-muted);
+  cursor: pointer;
+}
+.jac-reveal:hover {
+  color: var(--jac-ink);
+}
+.jac-reveal > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.jac-hint[data-kind='warning'] {
+  color: var(--jac-warn);
+  font-weight: 600;
+}
 .jac-field-error {
   margin-top: 0.375rem;
   font-size: 0.875rem;
@@ -194,7 +225,15 @@
   filter: none;
   background: var(--jac-raised);
 }
+/* Danger is an outline, never the brand's solid look: on a red app it must not read as the main action. */
 .jac-button[data-variant='danger'] {
+  border-color: var(--jac-bad);
+  background: transparent;
+  color: var(--jac-bad);
+}
+.jac-button[data-variant='danger']:hover:not(:disabled) {
+  filter: none;
+  border-color: var(--jac-bad-fill);
   background: var(--jac-bad-fill);
   color: var(--jac-bad-ink);
 }
@@ -219,7 +258,8 @@
   width: 100%;
   min-height: 2.75rem;
   border: 1px solid #dadce0;
-  border-radius: 999px;
+  /* The same shape as every other button (one token); Google's rules allow rounded or pill. */
+  border-radius: var(--jac-radius-button);
   background: #ffffff;
   color: #1f1f1f;
   padding-inline: 1rem;

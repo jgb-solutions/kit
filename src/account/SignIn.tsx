@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PASSWORD, USERNAME } from '../auth/rules'
 import { errorText, type AccountText } from './text'
 import {
@@ -11,6 +11,7 @@ import {
   Notice,
   OrDivider,
   attempt,
+  passwordWords,
   plainAccountLink,
   type AccountLink,
   type AccountResult,
@@ -36,15 +37,18 @@ type Shared = {
 function usePanel(text: AccountText, initialError: string | undefined) {
   const [error, setError] = useState<string | null>(initialError ? errorText(text, initialError) : null)
   const [busy, setBusy] = useState(false)
+  // Bumped on every failure, so a form can move the focus back even when the words are the same.
+  const [failures, setFailures] = useState(0)
   async function run(action: () => Promise<AccountResult>) {
     setBusy(true)
     setError(null)
     const result = await attempt(action)
     if (result.ok) return
     setError(errorText(text, result.code))
+    setFailures((n) => n + 1)
     setBusy(false)
   }
-  return { error, busy, run }
+  return { error, busy, run, failures }
 }
 
 export type SignInPanelProps = Shared & {
@@ -68,11 +72,19 @@ export function SignInPanel({
   signUpHref,
   renderLink = plainAccountLink,
 }: SignInPanelProps) {
-  const { error, busy, run } = usePanel(text, initialError)
+  const { error, busy, run, failures } = usePanel(text, initialError)
   const t = text.signIn
+  // After a wrong password, the focus stays in the password field, ready for another try.
+  const passwordRef = useRef<HTMLInputElement>(null)
+  // Where the last try came from: the form's errors show above its fields, the others' at the top.
+  const [fromForm, setFromForm] = useState(false)
+  useEffect(() => {
+    if (failures > 0 && fromForm) passwordRef.current?.focus()
+  }, [failures, fromForm])
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    setFromForm(true)
     void run(() => onSignIn({ login: String(form.get('login') ?? '').trim(), password: String(form.get('password') ?? '') }))
   }
   return (
@@ -84,18 +96,38 @@ export function SignInPanel({
         </>
       }
     >
-      {reason && <Notice action={renderLink({ href: signUpHref, className: 'jac-link', children: t.newHere })}>{reason}</Notice>}
-      {error && <FormMessage kind="error">{error}</FormMessage>}
+      {reason && <Notice>{reason}</Notice>}
+      {/* Google's and the passkey's errors show here; the form's show right above its fields. */}
+      {error && !fromForm && <FormMessage kind="error">{error}</FormMessage>}
       <div className="jac-stack-sm">
-        {google && <GoogleButton label={t.google} disabled={busy} onClick={() => void run(google)} />}
+        {google && (
+          <GoogleButton
+            label={t.google}
+            disabled={busy}
+            onClick={() => {
+              setFromForm(false)
+              void run(google)
+            }}
+          />
+        )}
         {passkey && (
-          <AccountButton variant="quiet" block icon={<KeyIcon />} disabled={busy} onClick={() => void run(passkey)}>
+          <AccountButton
+            variant="quiet"
+            block
+            icon={<KeyIcon />}
+            disabled={busy}
+            onClick={() => {
+              setFromForm(false)
+              void run(passkey)
+            }}
+          >
             {t.passkey}
           </AccountButton>
         )}
       </div>
       {(google || passkey) && <OrDivider label={t.or} />}
       <form onSubmit={submit} noValidate>
+        {error && fromForm && <FormMessage kind="error">{error}</FormMessage>}
         <AuthField
           label={text.fields.login}
           name="login"
@@ -110,6 +142,8 @@ export function SignInPanel({
           type="password"
           autoComplete="current-password"
           maxLength={PASSWORD.max}
+          password={passwordWords(text.fields)}
+          inputRef={passwordRef}
           required
         />
         <AccountButton type="submit" block disabled={busy}>
@@ -202,6 +236,7 @@ export function SignUpPanel({
           hint={text.fields.passwordHint(rules.passwordMin)}
           name="password"
           type="password"
+          password={passwordWords(text.fields)}
           autoComplete="new-password"
           minLength={rules.passwordMin}
           maxLength={rules.passwordMax}

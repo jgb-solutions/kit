@@ -1,9 +1,10 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { avatarInitials, avatarSrc } from '../auth/rules'
 
 import { attempt, type AccountResult } from './result'
+import { passwordWords, type PasswordWords } from './text'
 
-export { attempt, type AccountResult }
+export { attempt, passwordWords, type AccountResult, type PasswordWords }
 
 /**
  * How links are drawn, so any router works: TanStack's <Link>, or a plain <a> (the default).
@@ -16,7 +17,7 @@ export const plainAccountLink: AccountLink = ({ href, className, children }) => 
   </a>
 )
 
-// Lucide's icons (ISC licence): key-round, log-out, trash-2, info. Decorative: the button names itself.
+// Lucide's icons (ISC licence): key-round, log-out, trash-2, eye, eye-off, info. Decorative: the button names itself.
 function Svg({ children }: { children: ReactNode }) {
   return (
     <svg
@@ -53,6 +54,20 @@ export const TrashIcon = () => (
     <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
     <path d="M10 11v6" />
     <path d="M14 11v6" />
+  </Svg>
+)
+export const EyeIcon = () => (
+  <Svg>
+    <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+    <circle cx="12" cy="12" r="3" />
+  </Svg>
+)
+export const EyeOffIcon = () => (
+  <Svg>
+    <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+    <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+    <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+    <path d="m2 2 20 20" />
   </Svg>
 )
 export const InfoIcon = () => (
@@ -117,25 +132,75 @@ export type AuthFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   hint?: string | undefined
   /** Shown under the input, announced, and describing it. */
   error?: string | null | undefined
+  /** On a password field: an eye button to show what was typed, and a hint while Caps Lock is on. */
+  password?: PasswordWords | undefined
+  inputRef?: Ref<HTMLInputElement> | undefined
 }
 
 /** A labelled input; its error and hint describe it (aria-describedby). */
-export function AuthField({ label, hint, error, id, ...input }: AuthFieldProps) {
+export function AuthField({ label, hint, error, id, password, inputRef, type, onKeyDown, onKeyUp, onBlur, ...input }: AuthFieldProps) {
   const auto = useId()
   const fieldId = id ?? `jac-${auto}`
-  const describedBy = [error ? `${fieldId}-error` : '', hint ? `${fieldId}-hint` : ''].filter(Boolean).join(' ')
+  const [shown, setShown] = useState(false)
+  const [capsLock, setCapsLock] = useState(false)
+  const reveal = password && type === 'password'
+  const describedBy = [error ? `${fieldId}-error` : '', capsLock ? `${fieldId}-caps` : '', hint ? `${fieldId}-hint` : '']
+    .filter(Boolean)
+    .join(' ')
+  // getModifierState is the only way to read Caps Lock; phones' keyboards show it themselves.
+  const readCaps = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (reveal) setCapsLock(event.getModifierState('CapsLock'))
+  }
+  const field = (
+    <input
+      id={fieldId}
+      ref={inputRef}
+      className="jac-input"
+      type={reveal && shown ? 'text' : type}
+      aria-describedby={describedBy || undefined}
+      aria-invalid={error ? true : undefined}
+      onKeyDown={(event) => {
+        readCaps(event)
+        onKeyDown?.(event)
+      }}
+      onKeyUp={(event) => {
+        readCaps(event)
+        onKeyUp?.(event)
+      }}
+      onBlur={(event) => {
+        setCapsLock(false)
+        onBlur?.(event)
+      }}
+      {...input}
+    />
+  )
   return (
     <div className="jac-field">
       <label htmlFor={fieldId} className="jac-label">
         {label}
       </label>
-      <input
-        id={fieldId}
-        className="jac-input"
-        aria-describedby={describedBy || undefined}
-        aria-invalid={error ? true : undefined}
-        {...input}
-      />
+      {reveal ? (
+        <div className="jac-input-wrap">
+          {field}
+          <button
+            type="button"
+            className="jac-reveal"
+            aria-label={shown ? password.hide : password.show}
+            aria-pressed={shown}
+            aria-controls={fieldId}
+            onClick={() => setShown(!shown)}
+          >
+            {shown ? <EyeOffIcon /> : <EyeIcon />}
+          </button>
+        </div>
+      ) : (
+        field
+      )}
+      {capsLock && reveal && (
+        <p id={`${fieldId}-caps`} className="jac-hint" data-kind="warning">
+          {password.capsLock}
+        </p>
+      )}
       {error && (
         <p id={`${fieldId}-error`} role="alert" className="jac-field-error">
           {error}

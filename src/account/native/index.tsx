@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from 'reac
 import Svg, { Path } from 'react-native-svg'
 import { avatarInitials, avatarSrc, displayNameProblem, PASSWORD, USERNAME, usernameErrorCode } from '../../auth/rules'
 import { attempt, type AccountResult } from '../result'
-import { errorText, type AccountText } from '../text'
+import { errorText, passwordWords, type AccountText } from '../text'
 
 /**
  * kit/account/native: the same account screen for Expo apps: one column, sign in or
@@ -81,6 +81,8 @@ export type NativeFieldProps = Themed & {
   value: string
   onChangeText: (value: string) => void
   secure?: boolean | undefined
+  /** On a secure field: the words of the Show/Hide button (kit/account's passwordWords). */
+  reveal?: { show: string; hide: string } | undefined
   autoComplete?: 'username' | 'email' | 'current-password' | 'new-password' | 'name' | 'off' | undefined
   keyboardType?: 'default' | 'email-address' | undefined
   /** Names start with capitals; usernames, emails and passwords never. */
@@ -96,41 +98,59 @@ export function NativeField({
   value,
   onChangeText,
   secure,
+  reveal,
   autoComplete,
   keyboardType = 'default',
   capitalize = 'none',
   maxLength,
 }: NativeFieldProps) {
   const c = theme.colors
+  const [shown, setShown] = useState(false)
   return (
     <View style={{ gap: 6 }}>
       <Text style={[{ color: c.text, fontSize: 15, fontWeight: '600' }, font(theme, 'body')]}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        accessibilityHint={hint}
-        value={value}
-        onChangeText={onChangeText}
-        secureTextEntry={secure}
-        autoComplete={autoComplete}
-        keyboardType={keyboardType}
-        autoCapitalize={capitalize}
-        autoCorrect={false}
-        maxLength={maxLength}
-        placeholderTextColor={c.muted}
-        style={[
-          {
-            minHeight: 48,
-            borderRadius: theme.radius.control,
-            borderWidth: 1,
-            borderColor: c.border,
-            backgroundColor: c.surface,
-            color: c.text,
-            paddingHorizontal: 14,
-            fontSize: 16,
-          },
-          font(theme, 'body'),
-        ]}
-      />
+      <View style={{ justifyContent: 'center' }}>
+        <TextInput
+          accessibilityLabel={label}
+          accessibilityHint={hint}
+          value={value}
+          onChangeText={onChangeText}
+          secureTextEntry={secure && !shown}
+          autoComplete={autoComplete}
+          keyboardType={keyboardType}
+          autoCapitalize={capitalize}
+          autoCorrect={false}
+          maxLength={maxLength}
+          placeholderTextColor={c.muted}
+          style={[
+            {
+              minHeight: 48,
+              borderRadius: theme.radius.control,
+              borderWidth: 1,
+              borderColor: c.border,
+              backgroundColor: c.surface,
+              color: c.text,
+              paddingHorizontal: 14,
+              paddingRight: secure && reveal ? 72 : 14,
+              fontSize: 16,
+            },
+            font(theme, 'body'),
+          ]}
+        />
+        {secure && reveal ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={shown ? reveal.hide : reveal.show}
+            onPress={() => setShown(!shown)}
+            hitSlop={4}
+            style={{ position: 'absolute', right: 0, minWidth: 64, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Text style={[{ color: c.muted, fontSize: 14, fontWeight: '700' }, font(theme, 'body')]}>
+              {shown ? reveal.hide : reveal.show}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       {hint ? <Text style={[{ color: c.muted, fontSize: 13 }, font(theme, 'body')]}>{hint}</Text> : null}
     </View>
   )
@@ -146,7 +166,10 @@ export type NativeButtonProps = Themed & {
   accessibilityLabel?: string | undefined
 }
 
-/** A pill button, at least 44 points tall (Apple's and Google's touch size). */
+/**
+ * A button at least 44 points tall (Apple's and Google's touch size), shaped by theme.radius.button.
+ * Danger is an outline in the error colour, so it never looks like the brand's main action.
+ */
 export function NativeButton({
   theme,
   label,
@@ -158,7 +181,11 @@ export function NativeButton({
 }: NativeButtonProps) {
   const c = theme.colors
   const [background, ink, border] =
-    variant === 'primary' ? [c.brand, c.brandInk, c.brand] : variant === 'danger' ? [c.bad, c.badInk, c.bad] : [c.raised, c.text, c.border]
+    variant === 'primary'
+      ? [c.brand, c.brandInk, c.brand]
+      : variant === 'danger'
+        ? ['transparent', c.bad, c.bad]
+        : [c.raised, c.text, c.border]
   return (
     <Pressable
       accessibilityRole="button"
@@ -384,6 +411,7 @@ export function SignInOrUp({
         value={password}
         onChangeText={setPassword}
         secure
+        reveal={passwordWords(text.fields)}
         autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
         maxLength={rules.passwordMax}
       />
@@ -406,8 +434,9 @@ export function SignInOrUp({
         }}
         style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}
       >
-        <Text style={[{ color: c.accent, fontSize: 15, fontWeight: '700' }, font(theme, 'body')]}>
-          {mode === 'in' ? `${text.signIn.noAccount} ${text.signIn.createOne}` : `${text.signUp.haveAccount} ${text.signUp.signIn}`}
+        <Text style={[{ color: c.muted, fontSize: 15 }, font(theme, 'body')]}>
+          {mode === 'in' ? text.signIn.noAccount : text.signUp.haveAccount}{' '}
+          <Text style={{ color: c.accent, fontWeight: '700' }}>{mode === 'in' ? text.signIn.createOne : text.signUp.signIn}</Text>
         </Text>
       </Pressable>
     </View>
@@ -645,6 +674,9 @@ export function AccountProfile({
       </View>
       {onAddPasskey ? (
         <View style={{ gap: 8 }}>
+          <Heading theme={theme} size={17}>
+            {t.passkeys}
+          </Heading>
           <Muted theme={theme}>{googleOnly ? t.passkeysIntroGoogle : t.passkeysIntro}</Muted>
           <NativeButton
             theme={theme}
@@ -703,7 +735,7 @@ export function AccountProfile({
         </Heading>
         <Muted theme={theme}>{t.dangerIntro}</Muted>
         {!deleting ? (
-          <NativeButton theme={theme} label={t.danger} onPress={() => setDeleting(true)} />
+          <NativeButton theme={theme} variant="danger" label={t.danger} onPress={() => setDeleting(true)} />
         ) : deleteConfirm.mode === 'reauth' && !deleteConfirm.fresh ? (
           <>
             <Muted theme={theme}>{t.dangerReauth(deleteConfirm.minutes ?? 5)}</Muted>
@@ -719,6 +751,7 @@ export function AccountProfile({
                 value={password}
                 onChangeText={setPassword}
                 secure
+                reveal={passwordWords(text.fields)}
                 autoComplete="current-password"
               />
             ) : (

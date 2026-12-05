@@ -101,10 +101,10 @@ describe('kit/account theme', () => {
   })
 })
 
-/** The text of the page in reading order, one line per heading, field label or button. */
+/** The text of the page in reading order, one line per heading, field label or button (its aria-label when it has no text). */
 function outline(html: string): string[] {
-  return [...html.matchAll(/<(h1|h2|label|button)[^>]*>([\s\S]*?)<\/\1>/g)].map(
-    ([, tag, inner]) => `${tag}: ${inner!.replace(/<[^>]+>/g, '').trim()}`,
+  return [...html.matchAll(/<(h1|h2|label|button)([^>]*)>([\s\S]*?)<\/\1>/g)].map(
+    ([, tag, attrs, inner]) => `${tag}: ${inner!.replace(/<[^>]+>/g, '').trim() || (attrs!.match(/aria-label="([^"]*)"/)?.[1] ?? '')}`,
   )
 }
 
@@ -119,6 +119,7 @@ describe('kit/account panels keep the fixed order', () => {
       'button: Sign in with a passkey',
       'label: Username or email',
       'label: Password',
+      'button: Show password',
       'button: Sign in',
     ])
     expect(html).toContain('role="status"') // the reason: calm, not an alert
@@ -140,6 +141,7 @@ describe('kit/account panels keep the fixed order', () => {
       'label: Username',
       'label: Email (optional)',
       'label: Password',
+      'button: Show password',
       'button: Create my account',
     ])
     expect(html).toContain('autoComplete="new-password"')
@@ -209,5 +211,50 @@ describe('kit/account panels keep the fixed order', () => {
     expect(renderToStaticMarkup(<AccountPage {...page} welcome passkeys={{ ...page.passkeys, passkeys: [] }} />)).toContain(
       accountTextEn.page.welcome.slice(0, 20),
     )
+  })
+})
+
+describe('kit/account design review (2026-12-05)', () => {
+  const css = async (name: string) => Bun.file(new URL(`./styles/${name}`, import.meta.url)).text()
+  const rule = (sheet: string, selector: string) => {
+    const start = sheet.indexOf(`${selector} {`)
+    return start < 0 ? '' : sheet.slice(start, sheet.indexOf('}', start))
+  }
+
+  test('danger never looks like the brand: an outline in the error colour, and a different default colour', async () => {
+    const ui = await css('10-ui.css')
+    const danger = rule(ui, ".jac-button[data-variant='danger']")
+    expect(danger).toContain('background: transparent')
+    expect(danger).toContain('border-color: var(--jac-bad)')
+    expect(danger).not.toContain('--jac-brand')
+    const tokens = await css('00-tokens.css')
+    const value = (name: string) => tokens.match(new RegExp(`${name}: (#[0-9a-f]+);`))?.[1]
+    expect(value('--jac-brand')).toBeDefined()
+    expect(value('--jac-brand')).not.toBe(value('--jac-bad-fill'))
+  })
+
+  test('every button, Google included, takes its corners from one token', async () => {
+    const ui = await css('10-ui.css')
+    for (const selector of ['.jac-button', '.jac-google'])
+      expect(rule(ui, selector), selector).toContain('border-radius: var(--jac-radius-button)')
+  })
+
+  test('sign in links to sign-up once, and a forgotten password has a way out', () => {
+    const html = renderToStaticMarkup(<SignInPanel text={accountTextEn} reason="Sign in to save it." onSignIn={ok} signUpHref="/sign-up" />)
+    expect(html.split('href="/sign-up"').length - 1).toBe(1)
+    expect(accountTextEn.signIn.forgot).toContain('team')
+    expect(JSON.stringify(accountTextEn)).not.toContain('only way back in')
+  })
+
+  test('every password field has a show button; other fields do not', () => {
+    const signIn = renderToStaticMarkup(<SignInPanel text={accountTextEn} onSignIn={ok} signUpHref="/sign-up" />)
+    expect(signIn.match(/aria-label="Show password"/g)).toHaveLength(1)
+    expect(signIn).toContain('aria-pressed="false"')
+    const signUp = renderToStaticMarkup(<SignUpPanel text={accountTextEn} onSignUp={ok} signInHref="/sign-in" />)
+    expect(signUp.match(/aria-label="Show password"/g)).toHaveLength(1)
+    // A translation without the new words still gets English ones.
+    const { showPassword: _, ...fields } = accountTextEn.fields
+    const old = renderToStaticMarkup(<SignInPanel text={{ ...accountTextEn, fields }} onSignIn={ok} signUpHref="/sign-up" />)
+    expect(old).toContain('aria-label="Show password"')
   })
 })

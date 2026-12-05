@@ -1,0 +1,78 @@
+/*
+ * kit/account: design tokens. One layout for every app's sign-in, sign-up and account pages (the
+ * owner's rule, 2026-12-04); each app changes only these tokens (colours, fonts,
+ * radius), through <AccountRoot theme={…}> or its own CSS on .jac-root.
+ *
+ * Everything lives under .jac-root, so the account pages never restyle the rest of the app.
+ * Light by default; dark with data-theme="dark", or with the system's dark mode while the scheme is
+ * "system" (no data-theme).
+ */
+.jac-root {
+  --jac-brand: #2f54c8;
+  --jac-brand-ink: #ffffff;
+  /* Brand-coloured text (links, a field's error) on the page and on cards. */
+  --jac-brand-text: #2a4bb3;
+  --jac-page: #f4f4f6;
+  --jac-surface: #ffffff;
+  --jac-raised: #ececf0;
+  --jac-line: #dcdce3;
+  --jac-field-line: #a9a9b4;
+  --jac-ink: #17171c;
+  --jac-muted: #5b5b66;
+  --jac-good: #146c43;
+  --jac-warn: #845400;
+  --jac-bad: #b42318;
+  --jac-info: #1d5c9e;
+  --jac-bad-fill: #b42318;
+  --jac-bad-ink: #ffffff;
+  --jac-focus: var(--jac-brand);
+
+  --jac-radius-card: 16px;
+  --jac-radius-control: 12px;
+  --jac-radius-button: 12px;
+
+  --jac-font-display: ui-sans-serif, system-ui, sans-serif;
+  --jac-font-body: ui-sans-serif, system-ui, sans-serif;
+
+  color-scheme: light;
+}
+
+.jac-root[data-theme='dark'] {
+  --jac-brand-text: color-mix(in oklab, var(--jac-brand) 45%, white);
+  --jac-page: #0b0b0e;
+  --jac-surface: #15151a;
+  --jac-raised: #212127;
+  --jac-line: #2d2d34;
+  --jac-field-line: #55555e;
+  --jac-ink: #eeeef1;
+  --jac-muted: #aaaab2;
+  --jac-good: #4cc38a;
+  --jac-warn: #f0b429;
+  --jac-bad: #ff7a6b;
+  --jac-info: #7cc4fa;
+  --jac-bad-fill: #d42320;
+  --jac-bad-ink: #ffffff;
+  --jac-focus: color-mix(in oklab, var(--jac-brand) 55%, white);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .jac-root:not([data-theme]) {
+    --jac-brand-text: color-mix(in oklab, var(--jac-brand) 45%, white);
+    --jac-page: #0b0b0e;
+    --jac-surface: #15151a;
+    --jac-raised: #212127;
+    --jac-line: #2d2d34;
+    --jac-field-line: #55555e;
+    --jac-ink: #eeeef1;
+    --jac-muted: #aaaab2;
+    --jac-good: #4cc38a;
+    --jac-warn: #f0b429;
+    --jac-bad: #ff7a6b;
+    --jac-info: #7cc4fa;
+    --jac-bad-fill: #d42320;
+    --jac-bad-ink: #ffffff;
+    --jac-focus: color-mix(in oklab, var(--jac-brand) 55%, white);
+    color-scheme: dark;
+  }
+}

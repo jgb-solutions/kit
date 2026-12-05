@@ -1,0 +1,305 @@
+/* kit/account: the pieces (card, field, messages, buttons), on the tokens. */
+.jac-root {
+  font-family: var(--jac-font-body);
+  color: var(--jac-ink);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.jac-root[data-fill] {
+  background: var(--jac-page);
+  min-height: 100%;
+}
+.jac-root *,
+.jac-root *::before,
+.jac-root *::after {
+  box-sizing: border-box;
+}
+.jac-root :where(h1, h2, p, ul) {
+  margin: 0;
+  padding: 0;
+}
+.jac-root :where(button, input) {
+  font: inherit;
+  color: inherit;
+}
+.jac-root :where(a, button, input):focus-visible {
+  outline: 2px solid var(--jac-focus);
+  outline-offset: 2px;
+}
+
+/* The sign-in frame: one centred card, the app's header and footer around it. */
+.jac-auth {
+  width: 100%;
+  max-width: 28rem;
+  margin-inline: auto;
+  padding-block: 1rem;
+}
+.jac-card {
+  border: 1px solid var(--jac-line);
+  border-radius: var(--jac-radius-card);
+  background: var(--jac-surface);
+  padding: 1.5rem;
+}
+.jac-title {
+  font-family: var(--jac-font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 900;
+}
+.jac-intro {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--jac-muted);
+}
+.jac-card-body {
+  margin-top: 1.5rem;
+}
+.jac-footer {
+  margin-top: 1.5rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--jac-muted);
+}
+.jac-note {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--jac-muted);
+}
+.jac-link {
+  font-weight: 600;
+  color: var(--jac-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  border-radius: 4px;
+}
+.jac-notice .jac-link {
+  display: inline-block;
+  margin-top: 0.25rem;
+}
+@media (min-width: 640px) {
+  .jac-auth {
+    padding-block: 2rem;
+  }
+  .jac-card {
+    padding: 2rem;
+  }
+}
+
+/* A labelled field: its error (announced) and hint under it. */
+.jac-field {
+  margin-bottom: 1rem;
+}
+.jac-label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.jac-input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid var(--jac-field-line);
+  border-radius: var(--jac-radius-control);
+  background: var(--jac-surface);
+  padding: 0.625rem 0.875rem;
+  font-size: 1rem;
+}
+.jac-input[aria-invalid='true'] {
+  border-color: var(--jac-bad);
+}
+.jac-field-error {
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--jac-bad);
+}
+.jac-hint {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--jac-muted);
+}
+
+/* Messages: an error (alert), a success or a warning (status). */
+.jac-message {
+  margin-bottom: 1rem;
+  border: 1px solid;
+  border-radius: var(--jac-radius-control);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+}
+.jac-message[data-kind='error'] {
+  border-color: color-mix(in oklab, var(--jac-bad) 50%, transparent);
+  background: color-mix(in oklab, var(--jac-bad) 10%, var(--jac-surface));
+}
+.jac-message[data-kind='success'] {
+  border-color: color-mix(in oklab, var(--jac-good) 50%, transparent);
+  background: color-mix(in oklab, var(--jac-good) 10%, var(--jac-surface));
+}
+.jac-message[data-kind='warning'] {
+  border-color: color-mix(in oklab, var(--jac-warn) 50%, transparent);
+  background: color-mix(in oklab, var(--jac-warn) 10%, var(--jac-surface));
+}
+/* Why the visitor is here: calm, not an error. */
+.jac-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid color-mix(in oklab, var(--jac-info) 40%, transparent);
+  border-radius: var(--jac-radius-control);
+  background: color-mix(in oklab, var(--jac-info) 10%, var(--jac-surface));
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+}
+.jac-notice > svg {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.125rem;
+  color: var(--jac-info);
+}
+
+/* Buttons: primary (the brand), quiet, danger. */
+.jac-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--jac-radius-button);
+  background: var(--jac-brand);
+  color: var(--jac-brand-ink);
+  padding: 0.625rem 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    filter 150ms,
+    background-color 150ms;
+}
+.jac-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.jac-button[data-variant='quiet'] {
+  border-color: var(--jac-line);
+  background: var(--jac-surface);
+  color: var(--jac-ink);
+  padding-inline: 1rem;
+  font-weight: 500;
+}
+.jac-button[data-variant='quiet']:hover:not(:disabled) {
+  filter: none;
+  background: var(--jac-raised);
+}
+.jac-button[data-variant='danger'] {
+  background: var(--jac-bad-fill);
+  color: var(--jac-bad-ink);
+}
+.jac-button[data-block] {
+  width: 100%;
+}
+.jac-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.jac-button > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+/* Google's button: its own colours, whatever the app's theme (Google's sign-in branding). */
+.jac-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid #dadce0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f1f1f;
+  padding-inline: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+.jac-google:hover:not(:disabled) {
+  background: #f8f9fa;
+}
+.jac-google:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.jac-google > svg {
+  width: 18px;
+  height: 18px;
+}
+.jac-stack-sm > * + * {
+  margin-top: 0.75rem;
+}
+.jac-or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 1.25rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--jac-muted);
+}
+.jac-or::before,
+.jac-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--jac-line);
+}
+.jac-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--jac-muted);
+  cursor: pointer;
+}
+.jac-icon-button:hover:not(:disabled) {
+  background: var(--jac-raised);
+  color: var(--jac-ink);
+}
+.jac-icon-button > svg {
+  width: 1rem;
+  height: 1rem;
+}
+.jac-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--jac-raised);
+  color: var(--jac-ink);
+  font-weight: 700;
+}
+.jac-avatar > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jac-button,
+  .jac-google {
+    transition: none;
+  }
+}

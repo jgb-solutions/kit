@@ -1,6 +1,6 @@
 # @jgb-solutions/kit
 
-One package for JGB Solutions apps, in tree-shakable namespaces: the generic plumbing web apps need (Cloudflare Access, Better Auth) and the admin panel kit (`kit/admin`). An app bundles only the subpaths it imports: one using `kit/access` never ships admin or React code (`bun run check:install` proves it). ESM with TypeScript types, one subpath per module, MIT licensed. The modules run anywhere with Web Crypto and `fetch`: Bun, Node and Cloudflare Workers (`kit/auth/bun` on Bun only, `kit/auth/expo` in React Native, `kit/admin` in React 19 apps).
+One package for JGB Solutions apps, in tree-shakable namespaces: the generic plumbing web apps need (Cloudflare Access, Better Auth) and the admin panel kit (`kit/admin`) and the shared sign-in and account pages (`kit/account`). An app bundles only the subpaths it imports: one using `kit/access` never ships admin or React code (`bun run check:install` proves it). ESM with TypeScript types, one subpath per module, MIT licensed. The modules run anywhere with Web Crypto and `fetch`: Bun, Node and Cloudflare Workers (`kit/auth/bun` on Bun only, `kit/auth/expo` in React Native, `kit/admin` and `kit/account` in React 19 apps, `kit/account/native` in Expo).
 
 ```bash
 bun add @jgb-solutions/kit
@@ -363,6 +363,61 @@ CSS custom properties on `.ja-root`, light by default, dark with `data-theme="da
 Every text pair meets WCAG AA; `src/contrast.test.ts` checks them, and the E2E tests run axe in light and dark. Two values differ slightly from the approved mockup for that reason: `--muted` (`#6d6987` was 4.39:1 on the canvas) and `--good` (`#18915a` was 3.7:1 on rows).
 
 Type: Bricolage Grotesque (700/800) for titles and numbers (`tabular-nums`), Figtree (400/500/600) for the rest. Sentence case everywhere. Shape: tiles 24 px (20 on phones), controls 12 px, pills. Motion only in answer to an action, and none with `prefers-reduced-motion`.
+
+### `@jgb-solutions/kit/account`: the sign-in and account pages (React 19, and Expo)
+
+One sign-in, sign-up and account layout for every app, chosen by the owner (2026-12-04): the same field order, buttons, links and wording rules everywhere, on the web and in Expo. Each app changes only the look (colours, fonts, radius) and the words.
+
+- **In:** the sign-in, sign-up and "signed in" cards, and the account page (Profile, the app's own cards, Passkeys, Google, Password, Delete account), in a fixed order.
+- **Not in:** sign-in itself. Every button calls the app's action, which answers `{ ok: true } | { ok: false, code }` (`kit/auth/server`'s `AuthResult`). The kit words the code with the app's `AccountText` (`errorText`), and never shows a raw error. On success the app goes where it wants; the panel stays busy until it does.
+
+```tsx
+import '@jgb-solutions/kit/account/styles.css'
+import { AccountRoot, SignInPanel, accountTextEn } from '@jgb-solutions/kit/account'
+
+export function SignInPage() {
+  return (
+    <AccountRoot scheme="dark" theme={{ brand: '#d42320', radiusButton: '12px' }}>
+      <SignInPanel
+        text={accountTextEn}
+        reason={reasonText} // "Sign in to save it to your favorites", or undefined
+        initialError={search.error} // Google's ?error= code
+        google={() => startGoogleSignIn({ data: { redirect } })} // leave out when Google is off
+        passkey={signInWithPasskey}
+        onSignIn={(input) => signIn({ data: input })}
+        signUpHref="/sign-up"
+        renderLink={({ href, className, children }) => (
+          <Link to={href} className={className}>
+            {children}
+          </Link>
+        )}
+      />
+    </AccountRoot>
+  )
+}
+```
+
+`SignUpPanel` and `SignedInPanel` work the same way. `AccountPage` takes the person, the passkeys, and one action per change; `afterProfile` holds the app's own cards (notifications, a callout). Deleting an account asks for the password, or, for an account made with Google, a Google sign-in from the last 5 minutes (`confirm: { mode: 'reauth', fresh, onReauth }`, matching `authServer`'s `REAUTH_REQUIRED`). The sections (`ProfileSection`, `PasskeysSection`, `GoogleSection`, `PasswordSection`, `DangerSection`) are exported for a page that needs them apart.
+
+**Words:** `AccountText` holds every string; words with a number or a name are functions. Pass a translation, or `{ ...accountTextEn, … }` with a few lines changed. Dates print in UTC, so the server and the browser print the same.
+
+**Look:** `AccountRoot`'s `theme` sets these tokens (CSS variables on `.jac-root`; every class is prefixed `jac-`, so nothing outside changes). Light by default, dark with `scheme="dark"` or the system's dark mode (dark by default is a near-black grey). `brandInk` is picked for contrast when the brand is a hex colour.
+
+| Theme key                                       | Token                                        | Light default                     | Dark default                      |
+| ----------------------------------------------- | -------------------------------------------- | --------------------------------- | --------------------------------- |
+| `brand` / `brandInk` / `brandText`              | `--jac-brand` / `-brand-ink` / `-brand-text` | `#2f54c8` / white / `#2a4bb3`     | same / same / brand mixed light   |
+| `page` / `surface` / `raised`                   | `--jac-page` / `-surface` / `-raised`        | `#f4f4f6` / `#ffffff` / `#ececf0` | `#0b0b0e` / `#15151a` / `#212127` |
+| `line` / `fieldLine`                            | `--jac-line` / `-field-line`                 | `#dcdce3` / `#a9a9b4`             | `#2d2d34` / `#55555e`             |
+| `ink` / `muted`                                 | `--jac-ink` / `-muted`                       | `#17171c` / `#5b5b66`             | `#eeeef1` / `#aaaab2`             |
+| `good` / `warn` / `bad` / `info`                | `--jac-good` / `-warn` / `-bad` / `-info`    | AA on cards                       | AA on cards                       |
+| `radiusCard` / `radiusControl` / `radiusButton` | `--jac-radius-card` / `-control` / `-button` | 16px / 12px / 12px                | same                              |
+| `fontDisplay` / `fontBody`                      | `--jac-font-display` / `-body`               | the system's sans                 | same                              |
+
+Google's button keeps Google's own white style and mark in every theme (its branding rules).
+
+#### `kit/account/native`: the same screen in Expo
+
+`SignInOrUp` (sign-in and sign-up on one screen, with the mode link), `AccountProfile` (the profile, passkeys, Google, the app's `links`, Sign out, and Delete account behind a second step) and the pieces (`NativeField`, `NativeButton`, `NativeGoogleButton`, `NativeNotice`, `NativeError`, `NativeAvatar`). Same `AccountText`, same actions; the theme is a plain object (`accountNativeDark` or `accountNativeLight`, with your colours, radius and fonts). Needs `react-native` and `react-native-svg` (Google's mark), both optional peer dependencies.
 
 ## What goes in, and what never goes in
 

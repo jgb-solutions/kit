@@ -1,7 +1,7 @@
 /**
  * Builds the package: one ESM file per subpath export (dist/<name>.js), their type declarations
- * (tsc, tsconfig.build.json), and kit/admin's stylesheet (dist/admin/styles.css, from
- * src/admin/styles/*.css in name order). Dependencies stay external, so the app's bundler dedupes them.
+ * (tsc, tsconfig.build.json), and the stylesheets of kit/admin and kit/account (dist/<module>/styles.css,
+ * from src/<module>/styles/*.css in name order). Dependencies stay external, so the app's bundler dedupes them.
  */
 import { readdirSync, rmSync } from 'node:fs'
 import { entrypoints } from './entrypoints'
@@ -27,11 +27,15 @@ if (!result.success) {
   process.exit(1)
 }
 
-// kit/admin's one stylesheet: 00-tokens.css first. The app imports it once ('@jgb-solutions/kit/admin/styles.css').
-const sheets = readdirSync('src/admin/styles')
-  .filter((name) => name.endsWith('.css'))
-  .sort()
-await Bun.write('dist/admin/styles.css', (await Promise.all(sheets.map((name) => Bun.file(`src/admin/styles/${name}`).text()))).join('\n'))
+// One stylesheet each for kit/admin and kit/account, their sheets in name order (00-tokens.css first).
+// The app imports it once ('@jgb-solutions/kit/admin/styles.css', '@jgb-solutions/kit/account/styles.css').
+for (const module of ['admin', 'account']) {
+  const dir = `src/${module}/styles`
+  const sheets = readdirSync(dir)
+    .filter((name) => name.endsWith('.css'))
+    .sort()
+  await Bun.write(`dist/${module}/styles.css`, (await Promise.all(sheets.map((name) => Bun.file(`${dir}/${name}`).text()))).join('\n'))
+}
 
 const types = Bun.spawnSync(['bunx', 'tsc', '-p', 'tsconfig.build.json'], { stdout: 'inherit', stderr: 'inherit' })
 if (types.exitCode !== 0) process.exit(types.exitCode ?? 1)

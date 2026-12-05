@@ -1,7 +1,7 @@
 {
   "name": "@jgb-solutions/kit",
-  "version": "0.7.0",
-  "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth…) and the admin panel kit (kit/admin, React 19). An app bundles only the subpaths it imports.",
+  "version": "0.8.0",
+  "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth…) the admin panel kit (kit/admin, React 19) and the shared sign-in and account pages (kit/account, web and Expo). An app bundles only the subpaths it imports.",
   "license": "MIT",
   "author": "JGB Solutions",
   "repository": {
@@ -24,7 +24,9 @@
     "dashboard",
     "react",
     "design-system",
-    "accessible"
+    "accessible",
+    "sign-in",
+    "react-native"
   ],
   "type": "module",
   "sideEffects": [
@@ -90,6 +92,15 @@
       "import": "./dist/admin.js"
     },
     "./admin/styles.css": "./dist/admin/styles.css",
+    "./account": {
+      "types": "./dist/account.d.ts",
+      "import": "./dist/account.js"
+    },
+    "./account/styles.css": "./dist/account/styles.css",
+    "./account/native": {
+      "types": "./dist/account/native.d.ts",
+      "import": "./dist/account/native.js"
+    },
     "./package.json": "./package.json"
   },
   "engines": {
@@ -111,7 +122,8 @@
     "check:install": "bun scripts/check-install.ts",
     "test:e2e": "bun --bun playwright test",
     "playground": "bun playground/serve.ts",
-    "screenshots": "bun --bun playwright test e2e/screenshots.spec.ts"
+    "screenshots": "bun --bun playwright test e2e/screenshots.spec.ts",
+    "screenshots:account": "bun --bun playwright test e2e/account-screenshots.spec.ts"
   },
   "dependencies": {
     "jose": "6.2.19"
@@ -121,7 +133,9 @@
     "@better-auth/passkey": ">=1.7.22 <2",
     "@orpc/server": ">=2.0.0-beta.52 <3",
     "react": ">=19 <20",
-    "react-dom": ">=19 <20"
+    "react-dom": ">=19 <20",
+    "react-native": ">=0.79 <1",
+    "react-native-svg": ">=15 <16"
   },
   "peerDependenciesMeta": {
     "better-auth": {
@@ -138,6 +152,12 @@
     },
     "react-dom": {
       "optional": true
+    },
+    "react-native": {
+      "optional": true
+    },
+    "react-native-svg": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -152,6 +172,9 @@
     "better-auth": "1.7.29",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-native": "0.88.1",
+    "react-native-svg": "15.16.0",
+    "react-native-web": "0.21.4",
     "typescript": "6.0.3"
   }
 }

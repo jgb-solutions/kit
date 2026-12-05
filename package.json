@@ -73,6 +73,10 @@
       "types": "./dist/auth/browser.d.ts",
       "import": "./dist/auth/browser.js"
     },
+    "./auth/versions": {
+      "types": "./dist/auth/versions.d.ts",
+      "import": "./dist/auth/versions.js"
+    },
     "./auth/expo": {
       "types": "./dist/auth/expo.d.ts",
       "import": "./dist/auth/expo.js"

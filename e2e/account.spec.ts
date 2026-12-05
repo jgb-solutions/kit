@@ -21,12 +21,24 @@ for (const theme of ['nightcast', 'tidepool'] as const) {
 test('sign-in shows the app’s words for a refusal, as an alert, and lets the person try again', async ({ page }) => {
   await openAccount(page, 'nightcast', 'sign-in')
   await page.getByLabel('Username or email').fill('ada')
-  await page.getByLabel('Password').fill('wrong')
+  await page.getByLabel('Password', { exact: true }).fill('wrong')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('Wrong username, email or password.')
   // The fields keep what was typed (no form action reset).
   await expect(page.getByLabel('Username or email')).toHaveValue('ada')
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+  // The error sits right above the fields, and the focus is back in the password field.
+  const alertBox = await page.getByRole('alert').boundingBox()
+  const loginBox = await page.getByLabel('Username or email').boundingBox()
+  expect(alertBox!.y).toBeLessThan(loginBox!.y)
+  expect(loginBox!.y - (alertBox!.y + alertBox!.height)).toBeLessThan(80)
+  await expect(page.getByLabel('Password', { exact: true })).toBeFocused()
+  // The eye button shows what was typed, and hides it again.
+  const eye = page.getByRole('button', { name: 'Show password' })
+  await eye.click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Hide password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password')
 })
 
 test('the sign-up link keeps the theme, and sign-up words its refusals', async ({ page }) => {
@@ -34,7 +46,7 @@ test('the sign-up link keeps the theme, and sign-up words its refusals', async (
   await page.getByRole('link', { name: 'Create one' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Create an account' })).toBeVisible()
   await page.getByLabel('Username').fill('ada')
-  await page.getByLabel('Password').fill('a long enough password')
+  await page.getByLabel('Password', { exact: true }).fill('a long enough password')
   await page.getByRole('button', { name: 'Create my account' }).click()
   await expect(page.getByRole('alert')).toHaveText('That username is taken. Try another one.')
 })
@@ -77,13 +89,13 @@ test('deleting: a password account types it; a Google account signs in with Goog
   const danger = page.getByRole('region', { name: 'Delete account' })
   await danger.getByRole('button', { name: 'Delete my account' }).click()
   await expect(danger.getByRole('alert')).toHaveText('That password is wrong.')
-  await danger.getByLabel('Type your password to confirm').fill('nope')
+  await danger.getByLabel('Type your password to confirm', { exact: true }).fill('nope')
   await danger.getByRole('button', { name: 'Delete my account' }).click()
   await expect(danger.getByRole('alert')).toHaveText('That password is wrong.')
 
   await openAccount(page, 'nightcast', 'account-google')
   const google = page.getByRole('region', { name: 'Delete account' })
-  await expect(google.getByLabel('Type your password to confirm')).toHaveCount(0)
+  await expect(google.getByLabel('Type your password to confirm', { exact: true })).toHaveCount(0)
   await expect(google.getByRole('button', { name: 'Sign in with Google again' })).toBeVisible()
 })
 

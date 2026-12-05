@@ -142,7 +142,7 @@ await accounts.admin.listUsers({ page, pageSize: 25, search })
 await accounts.admin.ban({ userId }) // also setRole, unban, resetPassword: never on the admin's own account
 ```
 
-**Rate limits.** Better Auth limits only requests to its own routes (/api/auth/…), never a direct `auth.api` call, so a server function calling it is unthrottled. `authServer` counts each attempt itself, in the same store and under Better Auth's own keys (`<ip>|<path>`, the address read the way the instance reads it), so the two add up; sign-in also counts per account, which holds when the address changes. Over the limit: `TOO_MANY_REQUESTS` with `retryAfter` in seconds.
+**Rate limits.** The client's address comes from `ipAddressHeaders` (`cf-connecting-ip` by default): that header is trustworthy only when every request comes through Cloudflare. A server reachable directly must list the header its own proxy sets, or anyone can pick a new address per request. Better Auth limits only requests to its own routes (/api/auth/…), never a direct `auth.api` call, so a server function calling it is unthrottled. `authServer` counts each attempt itself, in the same store and under Better Auth's own keys (`<ip>|<path>`, the address read the way the instance reads it), so the two add up; sign-in also counts per account (`ACCOUNT_SIGN_IN_RULE`, 30 in 15 minutes per login, its username and its address each, keyed by a hash), which holds when the address changes. Over the limit: `TOO_MANY_REQUESTS` with `retryAfter` in seconds.
 
 Admin calls read the session fresh and go through `toAuthUser`, so a suspended admin is out at once. `authResult(fn)` turns any other Better Auth call into the same `{ ok, code }`.
 

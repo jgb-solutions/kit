@@ -229,6 +229,15 @@ export function googleIdTokenNonce(options: { mode: 'optional' | 'required' }) {
           expiresAt: new Date(Date.now() + GOOGLE_NONCE_MINUTES * 60_000),
         })
         if (!stored) throw APIError.from('INTERNAL_SERVER_ERROR', { code: 'NONCE_NOT_STORED', message: 'The nonce could not be stored' })
+        // Better Auth removes an expired row only when the same identifier is read again, which never
+        // happens for an unused nonce: sweep expired verification rows here so they can't pile up.
+        await ctx.context.runInBackgroundOrAwait(
+          ctx.context.adapter
+            .deleteMany({ model: 'verification', where: [{ field: 'expiresAt', operator: 'lt', value: new Date() }] })
+            .then(() => undefined)
+            .catch((error: unknown) => ctx.context.logger.error('google nonce: expired rows not swept', error)),
+        )
+        ctx.setHeader('cache-control', 'no-store')
         return ctx.json({ nonce })
       }),
     },

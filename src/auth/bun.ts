@@ -41,7 +41,8 @@ export function argon2idHasher(
 ): PasswordHasher {
   const { fallbackVerify, concurrency, ...cost } = options
   const algorithm = { algorithm: 'argon2id' as const, ...cost }
-  const run = concurrency === undefined ? <T>(task: () => Promise<T>) => task() : concurrencyLimit(concurrency)
+  // Past 100 waiting per running hash, refuse at once (an error, a failed sign-in) rather than queue without end.
+  const run = concurrency === undefined ? <T>(task: () => Promise<T>) => task() : concurrencyLimit(concurrency, concurrency * 100)
   return {
     hash: (password) => run(() => Bun.password.hash(password, algorithm)),
     verify: ({ hash, password }) =>

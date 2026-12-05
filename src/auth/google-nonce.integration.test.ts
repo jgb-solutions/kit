@@ -54,6 +54,21 @@ describe('googleIdTokenNonce', () => {
     expect((await signIn({ token: 'fake', nonce: issued })).body?.code).toBe('INVALID_NONCE')
   })
 
+  test('issuing a nonce sweeps expired ones, and the answer is never cached', async () => {
+    const { auth, nonce } = await setup()
+    const context = await auth.$context
+    await context.internalAdapter.createVerificationValue({
+      identifier: 'google-nonce:old',
+      value: '1',
+      expiresAt: new Date(Date.now() - 1000),
+    })
+    const response = await auth.handler(new Request(`${SITE}/api/auth/google/nonce`, { method: 'POST', headers: { origin: SITE } }))
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    await nonce()
+    const left = await context.adapter.findMany({ model: 'verification', where: [{ field: 'identifier', value: 'google-nonce:old' }] })
+    expect(left).toEqual([])
+  })
+
   test("'optional' lets a token without a nonce reach Google's check; 'required' refuses it", async () => {
     const optional = await setup()
     expect((await optional.signIn({ token: 'fake' })).body?.code).not.toBe('NONCE_REQUIRED')

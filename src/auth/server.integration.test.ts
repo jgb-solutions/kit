@@ -166,18 +166,16 @@ describe('authServer', () => {
 describe('authServer rate limits (Better Auth skips them on direct auth.api calls)', () => {
   const tooMany = { ok: false, code: AUTH_SERVER_CODES.tooManyRequests }
 
-  test('the 11th sign-in on one account is refused, from any address, even with the right password', async () => {
+  test('the 31st sign-in with one login in 15 minutes is refused, from any address and however it is written', async () => {
     const { accounts, from } = await setup()
-    await accounts.signUp({ username: 'ana', password: PASSWORD })
-    for (let i = 0; i < 10; i++) {
+    await accounts.signUp({ username: 'ana', password: PASSWORD, email: 'ana@example.com' })
+    for (let i = 0; i < 30; i++) {
       from(`198.51.100.${i}`)
-      expect(await accounts.signIn({ login: 'ana', password: 'wrong password here' })).toMatchObject({
-        ok: false,
-        code: 'INVALID_USERNAME_OR_PASSWORD',
-      })
+      const login = i % 2 ? 'ana@example.com' : ' ANA@Example.com '
+      expect(await accounts.signIn({ login, password: 'wrong password here' })).toMatchObject({ ok: false })
     }
     from('203.0.113.9')
-    const refused = await accounts.signIn({ login: 'ANA', password: PASSWORD })
+    const refused = await accounts.signIn({ login: 'ana@example.com', password: PASSWORD })
     expect(refused).toMatchObject(tooMany)
     expect(refused.ok ? 0 : refused.retryAfter).toBeGreaterThan(0)
   })
@@ -220,12 +218,11 @@ describe('authServer rate limits (Better Auth skips them on direct auth.api call
     from('198.51.100.7')
     await accounts.signIn({ login: 'Ana', password: PASSWORD })
     await accounts.signIn({ login: 'ana@example.com', password: PASSWORD })
-    expect(keys).toEqual([
-      '198.51.100.7|/sign-in/username',
-      'login:ana|/sign-in/username',
-      '198.51.100.7|/sign-in/email',
-      'login:ana@example.com|/sign-in/email',
-    ])
+    expect(keys.filter((key) => !key.startsWith('login:'))).toEqual(['198.51.100.7|/sign-in/username', '198.51.100.7|/sign-in/email'])
+    const accountKeys = keys.filter((key) => key.startsWith('login:'))
+    expect(accountKeys).toHaveLength(2)
+    expect(accountKeys[0]).toMatch(/^login:[0-9a-f]{32}\|\/sign-in$/)
+    expect(accountKeys.join()).not.toContain('ana')
   })
 
   test("'off' counts nothing (E2E runs)", async () => {

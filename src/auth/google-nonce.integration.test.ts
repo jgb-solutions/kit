@@ -69,6 +69,17 @@ describe('googleIdTokenNonce', () => {
     expect(left).toEqual([])
   })
 
+  test('an expired nonce is refused', async () => {
+    const { auth, signIn } = await setup()
+    const context = await auth.$context
+    await context.internalAdapter.createVerificationValue({
+      identifier: 'google-nonce:stale',
+      value: '1',
+      expiresAt: new Date(Date.now() - 1000),
+    })
+    expect((await signIn({ token: 'fake', nonce: 'stale' })).body?.code).toBe('INVALID_NONCE')
+  })
+
   test("'optional' lets a token without a nonce reach Google's check; 'required' refuses it", async () => {
     const optional = await setup()
     expect((await optional.signIn({ token: 'fake' })).body?.code).not.toBe('NONCE_REQUIRED')

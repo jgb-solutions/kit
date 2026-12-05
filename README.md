@@ -142,7 +142,7 @@ await accounts.admin.listUsers({ page, pageSize: 25, search })
 await accounts.admin.ban({ userId }) // also setRole, unban, resetPassword: never on the admin's own account
 ```
 
-**Rate limits.** The client's address comes from `ipAddressHeaders` (`cf-connecting-ip` by default): that header is trustworthy only when every request comes through Cloudflare. A server reachable directly must list the header its own proxy sets, or anyone can pick a new address per request. Better Auth limits only requests to its own routes (/api/auth/…), never a direct `auth.api` call, so a server function calling it is unthrottled. `authServer` counts each attempt itself, in the same store and under Better Auth's own keys (`<ip>|<path>`, the address read the way the instance reads it), so the two add up; sign-in also counts per account (`ACCOUNT_SIGN_IN_RULE`, 30 in 15 minutes per login, its username and its address each, keyed by a hash), which holds when the address changes. Over the limit: `TOO_MANY_REQUESTS` with `retryAfter` in seconds.
+**Rate limits.** The client's address comes from `ipAddressHeaders` (`cf-connecting-ip` by default): that header is trustworthy only when every request comes through Cloudflare. A server reachable directly must list the header its own proxy sets, or anyone can pick a new address per request. Better Auth limits only requests to its own routes (/api/auth/…), never a direct `auth.api` call, so a server function calling it is unthrottled. `authServer` counts each attempt itself, in the same store and under Better Auth's own keys (`<ip>|<path>`, the address read the way the instance reads it), so the two add up. Password sign-in also counts per login, through either door: `standardAuthOptions` adds `accountSignInLimit` (`ACCOUNT_SIGN_IN_RULE`, 30 in 15 minutes per login, its username and its address each, keyed by a hash), a Better Auth hook that runs for /api/auth requests and direct calls alike, so a new address per attempt doesn't reset it. It uses `rateLimitStorage` (in memory with the database store). `rateLimit: 'off'` throws on a production server unless E2E=1. Over the limit: `TOO_MANY_REQUESTS` with `retryAfter` in seconds.
 
 Admin calls read the session fresh and go through `toAuthUser`, so a suspended admin is out at once. `authResult(fn)` turns any other Better Auth call into the same `{ ok, code }`.
 
@@ -191,8 +191,8 @@ export const auth = createMobileAuth({
 
 const session = useSyncExternalStore(auth.subscribe, auth.getSession)
 await auth.signIn('maria', password) // or an email address
-const nonce = await auth.googleNonce() // single use, from the server's googleIdTokenNonce; null from an older server
-await auth.signInWithGoogle(idToken, nonce ? { nonce } : {}) // from the app's Google Sign-In SDK, asked with the nonce
+const nonce = await auth.googleNonce() // { ok: true, nonce } (single use) or { ok: false, code }: report the code
+await auth.signInWithGoogle(idToken, nonce.ok ? { nonce: nonce.nonce } : {}) // from the app's Google Sign-In SDK, asked with the nonce
 await auth.linkGoogle(idToken) // signed in: connect Google from the account screen
 await auth.signInWithPasskey(Passkeys)
 new RPCLink({ url, headers: auth.authHeaders }) // Bearer on every RPC call; in its error interceptor: auth.handleUnauthorized(error)

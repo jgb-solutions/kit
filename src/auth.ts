@@ -198,6 +198,50 @@ export function counterRateLimit(store: () => CounterStore, now: () => number = 
   }
 }
 
+/**
+ * Sign-in attempts with one login (a username or an address), from any address: enough for a person
+ * who mistypes, too few to guess a password. Someone who knows a username can use it up and keep its
+ * owner out of password sign-in for a while (the price of any per-account limit); a passkey or Google
+ * still works meanwhile. An account with an email has two logins, so two counts.
+ */
+export const ACCOUNT_SIGN_IN_RULE = { window: 15 * 60, max: 30 } as const
+
+const SIGN_IN_FIELDS: Record<string, 'email' | 'username'> = { '/sign-in/email': 'email', '/sign-in/username': 'username' }
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Counts every password sign-in per login, before the password is checked: through /api/auth and
+ * through direct `auth.api` calls alike (a hook runs for both), so changing address doesn't reset it.
+ * The key is a hash, never the login itself. Over the limit: 429 TOO_MANY_REQUESTS.
+ */
+export function accountSignInLimit(storage: BetterAuthRateLimitStorage) {
+  return {
+    id: 'account-sign-in-limit',
+    hooks: {
+      before: [
+        {
+          matcher: (ctx: { path?: string }) => Object.hasOwn(SIGN_IN_FIELDS, ctx.path ?? ''),
+          handler: createAuthMiddleware(async (ctx) => {
+            const field = SIGN_IN_FIELDS[ctx.path]
+            const body: unknown = ctx.body
+            const login =
+              field && typeof body === 'object' && body !== null && field in body ? (body as Record<string, unknown>)[field] : undefined
+            if (typeof login !== 'string' || !login.trim()) return
+            const key = `login:${await sha256Hex(login.trim().toLowerCase())}|/sign-in`
+            const answer = await storage.consume(key, ACCOUNT_SIGN_IN_RULE)
+            if (!answer.allowed)
+              throw APIError.from('TOO_MANY_REQUESTS', { code: 'TOO_MANY_REQUESTS', message: 'Too many sign-in attempts for this account' })
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin
+}
+
 /** How long a Google sign-in nonce stays usable. */
 export const GOOGLE_NONCE_MINUTES = 5
 
@@ -597,6 +641,8 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       }),
       admin(input.admin),
       bearer(),
+      // Per-login sign-in counts, in the same store as the other limits (in memory with the database store).
+      ...(settings.rateLimit ? [accountSignInLimit(input.rateLimitStorage ?? memoryRateLimit())] : []),
       ...(settings.google ? [googleIdTokenNonce({ mode: input.googleNonce ?? 'optional' })] : []),
       ...(input.plugins ?? []),
       ...(input.lastPlugin ? [input.lastPlugin] : []),

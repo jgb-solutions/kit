@@ -192,16 +192,21 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
      */
     /**
      * A single-use nonce from the server (kit's googleIdTokenNonce), for Google's sheet and then
-     * `signInWithGoogle` / `linkGoogle`: a stolen ID token can't be replayed. Null when the server
-     * doesn't issue them (an older server) or can't be reached: go on without one.
+     * `signInWithGoogle` / `linkGoogle`: a stolen ID token can't be replayed. Without one the answer
+     * says why, for the app's error tracker: NONCE_UNAVAILABLE (a server without the plugin), NETWORK,
+     * TOO_MANY_REQUESTS or the server's code. While the server's mode is 'optional' the app may go on
+     * without a nonce; once it is 'required' that sign-in will be refused.
      */
-    async googleNonce(): Promise<string | null> {
+    async googleNonce(): Promise<{ ok: true; nonce: string } | { ok: false; code: string }> {
       try {
         const { response, body } = await call('/google/nonce', { method: 'POST', body: {} })
+        if (response.status === 404) return { ok: false, code: 'NONCE_UNAVAILABLE' }
+        if (response.status === 429) return { ok: false, code: 'TOO_MANY_REQUESTS' }
         const nonce = response.ok && typeof body === 'object' && body !== null && 'nonce' in body ? body.nonce : null
-        return typeof nonce === 'string' && nonce ? nonce : null
+        if (typeof nonce === 'string' && nonce) return { ok: true, nonce }
+        return { ok: false, code: codeOf(body, response.ok ? 'NO_NONCE' : String(response.status)) }
       } catch {
-        return null
+        return { ok: false, code: 'NETWORK' }
       }
     },
 
@@ -292,9 +297,9 @@ export type GoogleTokenResult =
  * Google's ID token from the phone's account sheet, for `signInWithGoogle` or `linkGoogle`, with the
  * nonce from `auth.googleNonce()` when there is one:
  *
- *   const nonce = await auth.googleNonce()
- *   const google = await googleIdToken(GoogleModule, webClientId, nonce)
- *   if (google.ok) await auth.signInWithGoogle(google.idToken, nonce ? { nonce } : {})
+ *   const nonce = await auth.googleNonce() // report a failure's code to the error tracker
+ *   const google = await googleIdToken(GoogleModule, webClientId, nonce.ok ? nonce.nonce : null)
+ *   if (google.ok) await auth.signInWithGoogle(google.idToken, nonce.ok ? { nonce: nonce.nonce } : {})
  * `module`
  * is the app's native module, or null where the installed app lacks it (iOS, older builds):
  * GOOGLE_UNAVAILABLE then, as without `webClientId` (the website's OAuth client, whose tokens Better

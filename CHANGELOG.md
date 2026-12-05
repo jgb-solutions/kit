@@ -4,17 +4,35 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## 0.7.0
 
-Security fixes from the 2026-12-04 audit. Breaking changes are marked.
+Security fixes from the 2026-12-04 audit. Breaking changes are marked; see "Upgrading" at the end of this section.
 
-- **Breaking:** `authServer` takes a required `rateLimit: { storage }` (or `'off'` for E2E). Better Auth limits only requests to its own routes, so direct `auth.api` calls from server functions were unthrottled. Each sign-in, sign-up, password change, first password, Google start or link and account deletion now counts per address under Better Auth's own keys (`<ip>|<path>`), and sign-in also per login (`ACCOUNT_SIGN_IN_RULE`, 30 in 15 minutes, keyed by a hash). Over the limit: `TOO_MANY_REQUESTS` with `retryAfter`.
+- **Breaking:** `authServer` takes a required `rateLimit: { storage }`, or `'off'` for E2E (it throws on a production server unless E2E=1). Better Auth limits only requests to its own routes, so direct `auth.api` calls from server functions were unthrottled. Each sign-in, sign-up, password change, first password, Google start or link and account deletion now counts per address under Better Auth's own keys (`<ip>|<path>`). Over the limit: `TOO_MANY_REQUESTS`.
+- Password sign-in also counts per login, through /api/auth and direct calls alike: `accountSignInLimit(storage)`, a Better Auth hook that `standardAuthOptions` adds when rate limits are on (`ACCOUNT_SIGN_IN_RULE`, 30 in 15 minutes, keyed by a hash), so a new address per attempt doesn't reset it.
+- **Breaking:** `AuthResult`'s failure has an optional `retryAfter`; code that rebuilds the type or matches it exactly must allow it.
+- **Breaking:** `AuthInstance` (and so `authServer`'s `auth`) needs `options` as well as `api` (the Better Auth instance has both; a hand-made stub needs `options: {}`), and `AuthApi.getSession` must answer `session.createdAt`.
 - **Breaking:** `deleteOwnAccount` for an account without a password no longer takes `confirmUsername` (a public username proved nothing). It needs a sign-in from the last `REAUTH_MINUTES` (5), else `REAUTH_REQUIRED`. `AUTH_SERVER_CODES.confirmUsername` becomes `reauthRequired`.
 - **Breaking:** `MobileSession` has a new `{ status: 'unverified' }`. When the server can't be reached at launch, `restore()` sets it instead of `out` with the token still sent. New `handleUnauthorized(error)` forgets the token on any UNAUTHORIZED answer.
-- `googleIdTokenNonce({ mode })` (new Better Auth plugin, added by `standardAuthOptions` when Google is on; `googleNonce: 'optional'` by default). POST /google/nonce issues a single-use nonce (5 minutes, never cached; expired ones are swept), and a Google ID-token sign-in or link spends it, so a stolen token can't be replayed. Expo: `auth.googleNonce()`, and `googleIdToken(module, webClientId, nonce)` passes it to the native sheet.
+- **Breaking (trust):** the client's address comes from `ipAddressHeaders` (`cf-connecting-ip` by default), which only Cloudflare sets reliably. A server reachable without Cloudflare must list its own proxy's header, or every per-address limit can be dodged.
+- `googleIdTokenNonce({ mode })` (new Better Auth plugin, added by `standardAuthOptions` when Google is on; `googleNonce: 'optional'` by default). POST /google/nonce issues a single-use nonce (5 minutes, never cached; expired ones are swept), and a Google ID-token sign-in or link spends it, so a stolen token can't be replayed. **Plan:** `'required'` becomes the default in 0.9.0 (planned for January 2027), once every app's mobile build sends a nonce; until then a token sent without one still skips the check. Apps can set `googleNonce: 'required'` sooner.
+- Expo: `auth.googleNonce()` answers `{ ok: true, nonce }` or `{ ok: false, code }` (NONCE_UNAVAILABLE, NETWORK, TOO_MANY_REQUESTS…) for the app's error tracker. **Breaking:** `googleIdToken(module, webClientId, nonce)` passes the nonce to the native module's `signIn(serverClientId, nonce)`, so the module must accept and use it (Credential Manager's `setNonce`).
 - `kit/auth/versions` (new, no imports): `AUTH_VERSIONS`, the better-auth, passkey and jose versions this release is tested with, and `authVersionProblems(dependencies)` for an app's CI check, so the auth set moves in every app together.
 - `counterRateLimit` counts in memory while its store is down, instead of letting every attempt through. New `memoryRateLimit()`.
 - `kit/auth/orpc`: `authMiddleware({ freshViewer })` makes `requireAdmin` re-read the session fresh, so a ban or a lost role counts at once. `withUser` marks any answer for a signed-in person `private, no-store`.
 - `concurrencyLimit(limit, maxQueue)` refuses new tasks past `maxQueue` waiting; `argon2idHasher({ concurrency })` caps its queue at 100 per running hash.
 - `createTranslator` reads own properties only, so `{constructor}` in a message or key never prints a built-in.
+
+### Upgrading
+
+From 0.4.x:
+
+1. Pin `better-auth` and `@better-auth/passkey` to `AUTH_VERSIONS` (1.7.29).
+2. Pass `rateLimit: { storage }` to `authServer`, the same store as `standardAuthOptions`' `rateLimitStorage` (`counterRateLimit(…)`, or `memoryRateLimit()` on one server); `'off'` only on the E2E server.
+3. Check `ipAddressHeaders` names a header your proxy sets.
+4. Deleting an account without a password: drop the username field; offer "sign in with Google again" on `REAUTH_REQUIRED`, then delete.
+5. Mobile: handle `unverified` wherever the session status is switched on, call `handleUnauthorized` from the RPC client's error interceptor, fetch `googleNonce()` before Google's sheet, and update the native module's `signIn` to take the nonce.
+6. Word the new codes: `TOO_MANY_REQUESTS`, `REAUTH_REQUIRED`, `INVALID_NONCE`, `NONCE_REQUIRED`.
+
+From 0.3.x, also take 0.4.x's and 0.5.0's changes: move the app's own account code onto `kit/auth/server` (0.5.0) and `kit/auth/browser` (0.6.0), and its caching headers onto `kit/auth/cache`, then follow the steps above.
 
 ## 0.6.0
 

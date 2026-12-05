@@ -19,12 +19,14 @@ const ac = createAccessControl({ ...defaultStatements })
 const roles = { user: ac.newRole({ ...userAc.statements }), admin: ac.newRole({ ...adminAc.statements }) }
 const PASSWORD = 'correct horse battery'
 
-async function setup(rateLimit: AuthServerRateLimit = { storage: memoryRateLimit() }) {
+async function setup(rateLimit: AuthServerRateLimit = { storage: memoryRateLimit() }, limits: 'e2e' | 'production-like' = 'e2e') {
   const db = new Database(':memory:')
   const options = standardAuthOptions({
     appName: 'Example',
     siteUrl: SITE,
-    settings: authSettings({ E2E: '1' }),
+    // 'production-like': rate limits on, as in production (E2E=1 turns Better Auth's own off).
+    settings: authSettings(limits === 'e2e' ? { E2E: '1' } : { BETTER_AUTH_SECRET: 'test-secret-'.padEnd(40, 'x') }),
+    ...(limits === 'production-like' && rateLimit !== 'off' ? { rateLimitStorage: rateLimit.storage } : {}),
     database: db,
     admin: { ac, roles, defaultRole: 'user', adminRoles: ['admin'] },
     takenUsernames: async () => new Set<string>(),
@@ -56,7 +58,16 @@ async function setup(rateLimit: AuthServerRateLimit = { storage: memoryRateLimit
   const from = (ip: string) => {
     current = new Headers({ origin: SITE, 'cf-connecting-ip': ip })
   }
-  return { db, accounts, as, anonymous, from }
+  /** A request to Better Auth's own route, from `ip`. */
+  const http = (path: string, body: unknown, ip: string) =>
+    auth.handler(
+      new Request(`${SITE}/api/auth${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: SITE, 'cf-connecting-ip': ip },
+        body: JSON.stringify(body),
+      }),
+    )
+  return { db, accounts, as, anonymous, from, http }
 }
 
 describe('authServer', () => {
@@ -105,8 +116,9 @@ describe('authServer', () => {
   })
 
   test('an account without a password (made with Google) deletes itself only right after signing in', async () => {
-    const { accounts, as, db } = await setup()
+    const { accounts, as, db, anonymous } = await setup()
     await accounts.signUp({ username: 'gil', password: PASSWORD })
+    expect(await accounts.deleteOwnAccount({})).toEqual({ ok: false, code: AUTH_SERVER_CODES.unauthorized })
     await as('gil')
     // Google-only from here on: no password account row.
     db.run("delete from account where providerId = 'credential'")
@@ -116,6 +128,8 @@ describe('authServer', () => {
     db.run('update session set createdAt = ?', [Date.now() - 60_000])
     expect(await accounts.deleteOwnAccount({})).toEqual({ ok: true })
     expect(db.query("select count(*) as n from user where username = 'gil'").get()).toEqual({ n: 0 })
+    anonymous()
+    expect(await accounts.deleteOwnAccount({ password: PASSWORD })).toEqual({ ok: false, code: AUTH_SERVER_CODES.unauthorized })
   })
 
   test("admin: list, roles, bans and password resets, never on the admin's own account", async () => {
@@ -166,18 +180,23 @@ describe('authServer', () => {
 describe('authServer rate limits (Better Auth skips them on direct auth.api calls)', () => {
   const tooMany = { ok: false, code: AUTH_SERVER_CODES.tooManyRequests }
 
-  test('the 31st sign-in with one login in 15 minutes is refused, from any address and however it is written', async () => {
-    const { accounts, from } = await setup()
+  test('the 31st sign-in with one login in 15 minutes is refused, from any address and through either door', async () => {
+    const { accounts, from, http } = await setup(undefined, 'production-like')
     await accounts.signUp({ username: 'ana', password: PASSWORD, email: 'ana@example.com' })
     for (let i = 0; i < 30; i++) {
       from(`198.51.100.${i}`)
-      const login = i % 2 ? 'ana@example.com' : ' ANA@Example.com '
-      expect(await accounts.signIn({ login, password: 'wrong password here' })).toMatchObject({ ok: false })
+      // Half through /api/auth (another address each time), half through the server functions.
+      if (i % 2)
+        expect(
+          await (await http('/sign-in/email', { email: 'ANA@Example.com', password: 'wrong password here' }, `203.0.113.${i}`)).json(),
+        ).toMatchObject({ code: 'INVALID_EMAIL_OR_PASSWORD' })
+      else expect(await accounts.signIn({ login: 'ana@example.com', password: 'wrong password here' })).toMatchObject({ ok: false })
     }
-    from('203.0.113.9')
-    const refused = await accounts.signIn({ login: 'ana@example.com', password: PASSWORD })
-    expect(refused).toMatchObject(tooMany)
-    expect(refused.ok ? 0 : refused.retryAfter).toBeGreaterThan(0)
+    from('192.0.2.1')
+    expect(await accounts.signIn({ login: 'ana@example.com', password: PASSWORD })).toMatchObject({ ok: false, code: 'TOO_MANY_REQUESTS' })
+    expect((await http('/sign-in/email', { email: 'ana@example.com', password: PASSWORD }, '192.0.2.2')).status).toBe(429)
+    // The username is another login, with its own count.
+    expect(await accounts.signIn({ login: 'ana', password: PASSWORD })).toEqual({ ok: true })
   })
 
   test('the 11th sign-in from one address is refused, whatever the account', async () => {
@@ -218,15 +237,22 @@ describe('authServer rate limits (Better Auth skips them on direct auth.api call
     from('198.51.100.7')
     await accounts.signIn({ login: 'Ana', password: PASSWORD })
     await accounts.signIn({ login: 'ana@example.com', password: PASSWORD })
-    expect(keys.filter((key) => !key.startsWith('login:'))).toEqual(['198.51.100.7|/sign-in/username', '198.51.100.7|/sign-in/email'])
-    const accountKeys = keys.filter((key) => key.startsWith('login:'))
-    expect(accountKeys).toHaveLength(2)
-    expect(accountKeys[0]).toMatch(/^login:[0-9a-f]{32}\|\/sign-in$/)
-    expect(accountKeys.join()).not.toContain('ana')
+    expect(keys).toEqual(['198.51.100.7|/sign-in/username', '198.51.100.7|/sign-in/email'])
   })
 
-  test("'off' counts nothing (E2E runs)", async () => {
-    const { accounts, from } = await setup('off')
+  test("'off' counts nothing (E2E runs), and is refused on a production server", async () => {
+    const env = process.env
+    process.env = { ...env, NODE_ENV: 'production' }
+    try {
+      expect(() =>
+        authServer({ auth: { api: {} as never, options: {} }, headers: () => new Headers(), roleOf, canOpenAdmin, rateLimit: 'off' }),
+      ).toThrow('E2E runs only')
+    } finally {
+      process.env = env
+    }
+    const warn = console.warn
+    console.warn = () => {}
+    const { accounts, from } = await setup('off').finally(() => (console.warn = warn))
     from('198.51.100.7')
     for (let i = 0; i < 12; i++)
       expect(await accounts.signIn({ login: 'nobody', password: PASSWORD })).toMatchObject({

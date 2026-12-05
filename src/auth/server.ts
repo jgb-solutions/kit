@@ -101,7 +101,7 @@ export type AuthInstance<Role extends string = string> = { api: AuthApi<Role>; o
  * Rate limits for the account functions. Better Auth limits only requests to its own routes, never a
  * direct `auth.api` call, so these functions count each attempt themselves, in the same store and under
  * the same keys (`<ip>|<path>`, the client's address read the way the instance reads it), so attempts
- * through /api/auth and through these functions add up. Sign-in also counts per account, which holds
+ * through /api/auth and through these functions add up. Sign-in also counts per login (standardAuthOptions' accountSignInLimit hook), which holds
  * when the address changes. `'off'` only for E2E runs.
  */
 export type AuthServerRateLimit = { storage: BetterAuthRateLimitStorage } | 'off'
@@ -135,18 +135,6 @@ export type AdminUserRow<Role extends string = string> = {
   createdAt: string
 }
 
-/**
- * Sign-in attempts on one account, from any address: enough for a person who mistypes, too few to
- * guess a password. Someone who knows a username can still use it up and keep its owner out for a
- * while (the price of any per-account limit); a passkey or Google sign-in still works meanwhile.
- */
-export const ACCOUNT_SIGN_IN_RULE = { window: 15 * 60, max: 30 } as const
-
-async function sha256(text: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
 /** How recent a sign-in must be to delete an account that has no password. */
 export const REAUTH_MINUTES = 5
 
@@ -162,6 +150,12 @@ const iso = (value: Date | string) => new Date(value).toISOString()
 
 /** The account functions for one app. Every function reads the current request's headers itself. */
 export function authServer<Role extends string>(config: AuthServerConfig<Role>) {
+  if (config.rateLimit === 'off') {
+    const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}
+    if (env.NODE_ENV === 'production' && env.E2E !== '1')
+      throw new Error("authServer: rateLimit 'off' on a production server. It is for E2E runs only (E2E=1).")
+    console.warn("authServer: rate limits are off (rateLimit: 'off'). Only E2E runs may do this.")
+  }
   const instance = async (): Promise<AuthInstance<Role>> => (typeof config.auth === 'function' ? await config.auth() : config.auth)
   const api = async (): Promise<AuthApi<Role>> => (await instance()).api
 
@@ -173,15 +167,11 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
   async function limited(
     path: keyof typeof RATE_LIMIT_RULES,
     also: readonly string[] = [],
-    account?: string,
   ): Promise<{ ok: false; code: string; retryAfter: number } | null> {
     if (config.rateLimit === 'off') return null
     const rule = RATE_LIMIT_RULES[path]
     const ip = getIP(config.headers(), (await instance()).options)
     const keys = [...(ip ? [`${ip}|${path}`] : []), ...also.map((key) => `${key}|${path}`)]
-    // The login's own count (whichever path it came through), never in plain text. An account with an
-    // email has two logins, so two counts: the user id isn't known before the password is checked.
-    if (account) keys.push(`login:${await sha256(account.toLowerCase())}|/sign-in`)
     if (!ip && !warnedNoIp) {
       warnedNoIp = true
       console.warn("auth rate limit: no client address in this request's headers; check Better Auth's advanced.ipAddress.ipAddressHeaders")
@@ -190,7 +180,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     if (keys.length === 0) keys.push(`unknown|${path}`)
     let retryAfter = 0
     for (const key of keys) {
-      const answer = await config.rateLimit.storage.consume(key, key.startsWith('login:') ? ACCOUNT_SIGN_IN_RULE : rule)
+      const answer = await config.rateLimit.storage.consume(key, rule)
       if (!answer.allowed) retryAfter = Math.max(retryAfter, answer.retryAfter ?? rule.window)
     }
     return retryAfter ? { ok: false, code: AUTH_SERVER_CODES.tooManyRequests, retryAfter } : null
@@ -260,7 +250,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
       const login = input.login.trim()
       // A placeholder address isn't the person's: it never signs in.
       if (login.includes('@') && isPlaceholderEmail(login)) return { ok: false, code: AUTH_SERVER_CODES.invalidLogin }
-      const refused = await limited(login.includes('@') ? '/sign-in/email' : '/sign-in/username', [], login)
+      const refused = await limited(login.includes('@') ? '/sign-in/email' : '/sign-in/username', [])
       if (refused) return refused
       const auth = await api()
       const headers = config.headers()

@@ -104,6 +104,20 @@ describe('authServer', () => {
     expect(await accounts.signIn({ login: 'ana', password: 'another long password' })).toMatchObject({ ok: false })
   })
 
+  test('an account without a password (made with Google) deletes itself only right after signing in', async () => {
+    const { accounts, as, db } = await setup()
+    await accounts.signUp({ username: 'gil', password: PASSWORD })
+    await as('gil')
+    // Google-only from here on: no password account row.
+    db.run("delete from account where providerId = 'credential'")
+    expect(await accounts.signInMethods()).toEqual({ password: false, google: false })
+    db.run('update session set createdAt = ?', [Date.now() - 10 * 60_000])
+    expect(await accounts.deleteOwnAccount({})).toEqual({ ok: false, code: AUTH_SERVER_CODES.reauthRequired })
+    db.run('update session set createdAt = ?', [Date.now() - 60_000])
+    expect(await accounts.deleteOwnAccount({})).toEqual({ ok: true })
+    expect(db.query("select count(*) as n from user where username = 'gil'").get()).toEqual({ n: 0 })
+  })
+
   test("admin: list, roles, bans and password resets, never on the admin's own account", async () => {
     const { accounts, as, db } = await setup()
     await accounts.signUp({ username: 'boss', password: PASSWORD, email: 'boss@example.com' })

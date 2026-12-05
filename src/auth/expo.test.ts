@@ -58,6 +58,33 @@ describe('createMobileAuth', () => {
     expect(storage.data.has('k')).toBe(false)
   })
 
+  test('restore offline: unverified, never signed in; a later 401 anywhere forgets the token', async () => {
+    const storage = memoryStorage({ k: 't1' })
+    let online = false
+    const auth = createMobileAuth<User>({
+      origin: ORIGIN,
+      storage,
+      tokenKey: 'k',
+      fetchMe: async () => {
+        if (!online) throw new TypeError('Network request failed')
+        return { id: 'u1' }
+      },
+    })
+    await auth.restore()
+    expect(auth.getSession()).toEqual({ status: 'unverified' })
+    expect(storage.data.get('k')).toBe('t1')
+    online = true
+    await auth.restore()
+    expect(auth.getSession()).toEqual({ status: 'in', user: { id: 'u1' } })
+
+    expect(await auth.handleUnauthorized(new Error('boom'))).toBe(false)
+    expect(auth.getSession().status).toBe('in')
+    expect(await auth.handleUnauthorized({ code: 'UNAUTHORIZED' })).toBe(true)
+    expect(auth.getSession()).toEqual({ status: 'out' })
+    expect(auth.authHeaders()).toEqual({})
+    expect(storage.data.has('k')).toBe(false)
+  })
+
   test('signIn by username or email, keeps the token, tells subscribers', async () => {
     const { fetch, calls } = fakeFetch({ '/sign-in/username': () => withToken('t2'), '/sign-in/email': () => withToken('t3') })
     const storage = memoryStorage()

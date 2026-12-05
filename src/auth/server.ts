@@ -34,8 +34,11 @@ export const AUTH_SERVER_CODES = {
   unauthorized: 'UNAUTHORIZED',
   /** Deleting an account with a password, without giving it. */
   passwordRequired: 'INVALID_PASSWORD',
-  /** Deleting an account without a password: the typed username didn't match. */
-  confirmUsername: 'CONFIRM_USERNAME',
+  /**
+   * Deleting an account without a password (made with Google) needs a sign-in from the last
+   * `REAUTH_MINUTES`: sign in with Google again, then delete.
+   */
+  reauthRequired: 'REAUTH_REQUIRED',
   /** Sign-in with an account's placeholder address (it isn't a real one). */
   invalidLogin: 'INVALID_EMAIL_OR_PASSWORD',
   /** Better Auth answered a Google start without an address to go to. */
@@ -54,7 +57,10 @@ type Call<Body> = { body: Body; headers: Headers_ }
  * passkey, admin, bearer). Declared here so any app's instance fits, whatever its roles and options.
  */
 export type AuthApi<Role extends string = string> = {
-  getSession(input: { headers: Headers_; query?: { disableCookieCache?: boolean } }): Promise<{ user: SessionUser } | null>
+  getSession(input: {
+    headers: Headers_
+    query?: { disableCookieCache?: boolean }
+  }): Promise<{ user: SessionUser; session: { createdAt: Date | string } } | null>
   signInEmail(input: Call<{ email: string; password: string }>): Promise<unknown>
   signInUsername(input: Call<{ username: string; password: string }>): Promise<unknown>
   signUpEmail(input: Call<{ name: string; username: string; email: string; password: string }>): Promise<unknown>
@@ -128,6 +134,9 @@ export type AdminUserRow<Role extends string = string> = {
   banned: boolean
   createdAt: string
 }
+
+/** How recent a sign-in must be to delete an account that has no password. */
+export const REAUTH_MINUTES = 5
 
 /** A password nobody chose: 18 random bytes as base64url (24 characters). */
 export function temporaryPassword(): string {
@@ -351,24 +360,25 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     /**
      * Deletes the signed-in person's account (the app's `beforeDeleteUser` removes what they saved).
      * The server decides from the account itself, never from what the page sends: an account with a
-     * password must give it (without one, Better Auth deletes any account whose session is under a day
-     * old); an account without one (made with Google) types its username, and Better Auth then asks for
-     * a sign-in from the last day (SESSION_EXPIRED otherwise).
+     * password must give it; an account without one (made with Google) must have signed in within the
+     * last `REAUTH_MINUTES` (REAUTH_REQUIRED otherwise: sign in with Google again, on the website or in
+     * the app, then delete). A stolen session can't delete an account by typing its public username.
      */
-    async deleteOwnAccount(input: { password?: string | undefined; confirmUsername?: string | undefined }): Promise<AuthResult> {
-      const me = await viewer()
-      if (!me) return { ok: false, code: AUTH_SERVER_CODES.unauthorized }
-      const refused = await limited('/delete-user', [`user:${me.id}`])
-      if (refused) return refused
+    async deleteOwnAccount(input: { password?: string | undefined }): Promise<AuthResult> {
       const auth = await api()
       const headers = config.headers()
+      const current = await auth.getSession({ headers, query: { disableCookieCache: true } })
+      const me = toAuthUser(current?.user, config.roleOf)
+      if (!current || !me) return { ok: false, code: AUTH_SERVER_CODES.unauthorized }
+      const refused = await limited('/delete-user', [`user:${me.id}`])
+      if (refused) return refused
       if ((await signInMethods()).password) {
         const password = input.password
         if (!password) return { ok: false, code: AUTH_SERVER_CODES.passwordRequired }
         return authResult(() => auth.deleteUser({ body: { password }, headers }))
       }
-      if (input.confirmUsername?.trim().toLowerCase() !== me.username.toLowerCase())
-        return { ok: false, code: AUTH_SERVER_CODES.confirmUsername }
+      const signedInAt = new Date(current.session.createdAt).getTime()
+      if (!(Date.now() - signedInAt < REAUTH_MINUTES * 60_000)) return { ok: false, code: AUTH_SERVER_CODES.reauthRequired }
       return authResult(() => auth.deleteUser({ body: {}, headers }))
     },
 

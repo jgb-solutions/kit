@@ -34,7 +34,12 @@ export type PasskeysModule = {
   create(request: unknown): Promise<unknown>
 }
 
-export type MobileSession<U> = { status: 'loading' } | { status: 'out' } | { status: 'in'; user: U }
+/**
+ * The app's session. `unverified`: a saved token the server couldn't check (offline at launch). It
+ * is never signed in: show signed-out or cached screens and call `restore()` again when back online.
+ * The token is kept for that retry, and dropped as soon as the server says it is dead.
+ */
+export type MobileSession<U> = { status: 'loading' } | { status: 'out' } | { status: 'unverified' } | { status: 'in'; user: U }
 
 export type AuthResult = { ok: true } | { ok: false; code: string }
 
@@ -134,7 +139,10 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
     getSession: (): MobileSession<U> => session,
     authHeaders,
 
-    /** At launch: the saved token, checked with the server. A dead token is dropped; offline, the app shows signed out. */
+    /**
+     * At launch, and again when back online: the saved token, checked with the server. A dead token
+     * is dropped; when the server can't be reached the session is `unverified`, never signed in.
+     */
     async restore(): Promise<void> {
       token = await config.storage.getItemAsync(config.tokenKey).catch(() => null)
       if (!token) return set({ status: 'out' })
@@ -143,8 +151,18 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
         void config.onSignedIn?.(false).catch(() => {})
       } catch (error) {
         if (isUnauthorized(error)) return forget()
-        set({ status: 'out' })
+        set({ status: 'unverified' })
       }
+    },
+
+    /**
+     * For the app's RPC client's error interceptor: an UNAUTHORIZED answer to any call means the
+     * token is dead (expired, revoked, account deleted), so it is forgotten at once. True when it was.
+     */
+    async handleUnauthorized(error: unknown): Promise<boolean> {
+      if (!isUnauthorized(error) || !token) return false
+      await forget()
+      return true
     },
 
     /** A username or an email address, and the password. */

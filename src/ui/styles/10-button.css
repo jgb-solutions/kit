@@ -109,9 +109,10 @@
 :where([data-slot='button']):where(:disabled, [aria-disabled='true']):not([data-busy]) {
   opacity: 0.55;
 }
-/* Busy: the label keeps its place (so the width doesn't change) and the spinner sits over it. */
+/* Busy: the label keeps its place (so the width doesn't change) and the spinner sits over it.
+   Transparent, not hidden: a hidden label would leave the button without a name for screen readers. */
 :where([data-slot='button'][data-busy]) :where([data-slot='button-label']) {
-  visibility: hidden;
+  opacity: 0;
 }
 :where([data-slot='button'][data-busy]) :where([data-slot='spinner']) {
   position: absolute;

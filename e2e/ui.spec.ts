@@ -102,7 +102,9 @@ test('a busy button keeps its width and ignores presses', async ({ page }, testI
     node.getBoundingClientRect().width,
   ])
   expect(button).toBeGreaterThan(label!)
-  expect(await busy.locator('[data-slot="button-label"]').evaluate((node) => getComputedStyle(node).visibility)).toBe('hidden')
+  // The label is see-through, not hidden: the button keeps its name while it's busy.
+  expect(await busy.locator('[data-slot="button-label"]').evaluate((node) => getComputedStyle(node).opacity)).toBe('0')
+  await expect(busy).toHaveAccessibleName('Saving')
 })
 
 test('on a touch screen every control is at least 44 px', async ({ page }, testInfo) => {

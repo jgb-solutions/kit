@@ -215,7 +215,7 @@ function isPlural(value: unknown): value is Record<string, unknown> & { other: s
 function leafAt(messages: unknown, key: string): string | Record<string, unknown> | undefined {
   let node: unknown = messages
   for (const part of key.split('.')) {
-    if (!isRecord(node)) return undefined
+    if (!isRecord(node) || !Object.hasOwn(node, part)) return undefined
     node = node[part]
   }
   if (typeof node === 'string') return node || undefined
@@ -290,7 +290,8 @@ export function createTranslator(locale: Locale, messages: object, fallback?: ob
   const numbers = typeof Intl !== 'undefined' && typeof Intl.NumberFormat === 'function' ? new Intl.NumberFormat(locale) : undefined
   const fill = (template: string, params: Values | undefined, formatNumbers: boolean) =>
     template.replace(/\{(\w+)\}/g, (placeholder, name: string) => {
-      const value = params?.[name]
+      // Own keys only: `{constructor}` or `{toString}` in a message must never print a built-in.
+      const value = params && Object.hasOwn(params, name) ? params[name] : undefined
       if (value === undefined) return placeholder
       return typeof value === 'number' && formatNumbers && numbers ? numbers.format(value) : String(value)
     })

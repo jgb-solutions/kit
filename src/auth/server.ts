@@ -6,15 +6,16 @@
  * words them in its own languages.
  *
  *   import { authServer } from '@jgb-solutions/kit/auth/server'
- *   const accounts = authServer({ auth: getAuth, headers: getRequestHeaders, roleOf, canOpenAdmin })
+ *   const accounts = authServer({ auth: getAuth, headers: getRequestHeaders, roleOf, canOpenAdmin, rateLimit: { storage } })
  *   export const signIn = createServerFn({ method: 'POST' }).validator(…).handler(({ data }) => accounts.signIn(data))
  */
-import { APIError } from 'better-auth/api'
-import { type SessionUser, toAuthUser } from '../auth'
+import type { BetterAuthRateLimitStorage } from 'better-auth'
+import { APIError, getIP } from 'better-auth/api'
+import { RATE_LIMIT_RULES, type SessionUser, toAuthUser } from '../auth'
 import { type AuthUser, isPlaceholderEmail, placeholderEmail, safeRedirect } from './rules'
 
 /** What an action answers: done, or Better Auth's code (or one of this module's) for the app to word. */
-export type AuthResult = { ok: true } | { ok: false; code: string }
+export type AuthResult = { ok: true } | { ok: false; code: string; retryAfter?: number }
 
 /** Runs a Better Auth call: its APIError becomes `{ ok: false, code }`; any other error is thrown on. */
 export async function authResult(action: () => Promise<unknown>): Promise<AuthResult> {
@@ -41,6 +42,8 @@ export const AUTH_SERVER_CODES = {
   noRedirect: 'NO_REDIRECT_URL',
   /** An admin acting on their own account (role, ban, password reset): they use their account page. */
   self: 'CANNOT_ACT_ON_SELF',
+  /** Too many attempts from this address or on this account: try again after `retryAfter` seconds. */
+  tooManyRequests: 'TOO_MANY_REQUESTS',
 } as const
 
 type Headers_ = Headers
@@ -85,8 +88,17 @@ export type AuthApi<Role extends string = string> = {
   revokeUserSessions(input: Call<{ userId: string }>): Promise<unknown>
 }
 
-/** Anything with Better Auth's `api` (the instance itself). */
-export type AuthInstance<Role extends string = string> = { api: AuthApi<Role> }
+/** Anything with Better Auth's `api` and `options` (the instance itself). */
+export type AuthInstance<Role extends string = string> = { api: AuthApi<Role>; options: Parameters<typeof getIP>[1] }
+
+/**
+ * Rate limits for the account functions. Better Auth limits only requests to its own routes, never a
+ * direct `auth.api` call, so these functions count each attempt themselves, in the same store and under
+ * the same keys (`<ip>|<path>`, the client's address read the way the instance reads it), so attempts
+ * through /api/auth and through these functions add up. Sign-in also counts per account, which holds
+ * when the address changes. `'off'` only for E2E runs.
+ */
+export type AuthServerRateLimit = { storage: BetterAuthRateLimitStorage } | 'off'
 
 export type AuthServerConfig<Role extends string> = {
   /** The Better Auth instance, or a function that makes it on first use. */
@@ -97,6 +109,8 @@ export type AuthServerConfig<Role extends string> = {
   roleOf: (stored: string | null | undefined) => Role
   /** From `defineRoles`: who may open the admin panel. */
   canOpenAdmin: (stored: string | null | undefined) => boolean
+  /** Required: the rate-limit store (Better Auth's `customStorage`: `counterRateLimit(…)` or `memoryRateLimit()`), or `'off'` for E2E. */
+  rateLimit: AuthServerRateLimit
   /** A new placeholder address's random part (Hermes has no global crypto; servers keep the default). */
   randomId?: () => string
 }
@@ -127,7 +141,35 @@ const iso = (value: Date | string) => new Date(value).toISOString()
 
 /** The account functions for one app. Every function reads the current request's headers itself. */
 export function authServer<Role extends string>(config: AuthServerConfig<Role>) {
-  const api = async (): Promise<AuthApi<Role>> => (typeof config.auth === 'function' ? await config.auth() : config.auth).api
+  const instance = async (): Promise<AuthInstance<Role>> => (typeof config.auth === 'function' ? await config.auth() : config.auth)
+  const api = async (): Promise<AuthApi<Role>> => (await instance()).api
+
+  /**
+   * Counts one attempt at `path` (a key of RATE_LIMIT_RULES) from this request's address, and on each
+   * of `also` (for example the account being signed in to). Refused when any count is over.
+   */
+  let warnedNoIp = false
+  async function limited(
+    path: keyof typeof RATE_LIMIT_RULES,
+    also: readonly string[] = [],
+  ): Promise<{ ok: false; code: string; retryAfter: number } | null> {
+    if (config.rateLimit === 'off') return null
+    const rule = RATE_LIMIT_RULES[path]
+    const ip = getIP(config.headers(), (await instance()).options)
+    const keys = [...(ip ? [`${ip}|${path}`] : []), ...also.map((key) => `${key}|${path}`)]
+    if (!ip && !warnedNoIp) {
+      warnedNoIp = true
+      console.warn("auth rate limit: no client address in this request's headers; check Better Auth's advanced.ipAddress.ipAddressHeaders")
+    }
+    // Without an address and nothing else to count on, one shared count: never unlimited.
+    if (keys.length === 0) keys.push(`unknown|${path}`)
+    let retryAfter = 0
+    for (const key of keys) {
+      const answer = await config.rateLimit.storage.consume(key, rule)
+      if (!answer.allowed) retryAfter = Math.max(retryAfter, answer.retryAfter ?? rule.window)
+    }
+    return retryAfter ? { ok: false, code: AUTH_SERVER_CODES.tooManyRequests, retryAfter } : null
+  }
 
   /**
    * The signed-in person, or null (also for a suspended account). `fresh` reads the session from the
@@ -193,6 +235,8 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
       const login = input.login.trim()
       // A placeholder address isn't the person's: it never signs in.
       if (login.includes('@') && isPlaceholderEmail(login)) return { ok: false, code: AUTH_SERVER_CODES.invalidLogin }
+      const refused = await limited(login.includes('@') ? '/sign-in/email' : '/sign-in/username', [`login:${login.toLowerCase()}`])
+      if (refused) return refused
       const auth = await api()
       const headers = config.headers()
       return authResult(() =>
@@ -210,6 +254,8 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
       name?: string | undefined
     }): Promise<AuthResult> {
       if (input.email && isPlaceholderEmail(input.email)) return { ok: false, code: 'INVALID_EMAIL' }
+      const refused = await limited('/sign-up/email')
+      if (refused) return refused
       const auth = await api()
       const email = input.email || placeholderEmail(config.randomId)
       return authResult(() =>
@@ -227,6 +273,10 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
 
     /** Changes the password and signs out the person's other devices. */
     async changePassword(input: { currentPassword: string; newPassword: string }): Promise<AuthResult> {
+      const me = await viewer()
+      if (!me) return { ok: false, code: AUTH_SERVER_CODES.unauthorized }
+      const refused = await limited('/change-password', [`user:${me.id}`])
+      if (refused) return refused
       const auth = await api()
       return authResult(() =>
         auth.changePassword({
@@ -238,6 +288,10 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
 
     /** A first password for an account made with Google (Better Auth refuses if it already has one). */
     async setFirstPassword(input: { newPassword: string }): Promise<AuthResult> {
+      const me = await viewer()
+      if (!me) return { ok: false, code: AUTH_SERVER_CODES.unauthorized }
+      const refused = await limited('/set-password', [`user:${me.id}`])
+      if (refused) return refused
       const auth = await api()
       return authResult(() => auth.setPassword({ body: { newPassword: input.newPassword }, headers: config.headers() }))
     },
@@ -263,6 +317,8 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
      * errors go back to `signInPath` with `?error=` (and the redirect kept).
      */
     async googleStartUrl(input: { redirect?: string | undefined; home: string; signInPath: string }) {
+      const refused = await limited('/sign-in/social')
+      if (refused) return refused
       const redirect = safeRedirect(input.redirect)
       const back = redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''
       const auth = await api()
@@ -279,7 +335,10 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
      * or with `?error=` (another account has this Google account, or Google didn't confirm the address).
      */
     async googleLinkUrl(input: { accountPath: string }) {
-      if (!(await viewer())) return { ok: false as const, code: AUTH_SERVER_CODES.unauthorized }
+      const me = await viewer()
+      if (!me) return { ok: false as const, code: AUTH_SERVER_CODES.unauthorized }
+      const refused = await limited('/sign-in/social', [`user:${me.id}`])
+      if (refused) return refused
       const auth = await api()
       return googleUrl(() =>
         auth.linkSocialAccount({
@@ -299,6 +358,8 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     async deleteOwnAccount(input: { password?: string | undefined; confirmUsername?: string | undefined }): Promise<AuthResult> {
       const me = await viewer()
       if (!me) return { ok: false, code: AUTH_SERVER_CODES.unauthorized }
+      const refused = await limited('/delete-user', [`user:${me.id}`])
+      if (refused) return refused
       const auth = await api()
       const headers = config.headers()
       if ((await signInMethods()).password) {

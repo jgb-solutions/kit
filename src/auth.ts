@@ -149,11 +149,37 @@ export type CounterStore = {
 }
 
 /**
+ * Rate-limit counts in this process's memory: a fixed window per key, at most `maxKeys` keys (the
+ * oldest dropped first). The floor when the shared store is down, and enough for a single server.
+ */
+export function memoryRateLimit(now: () => number = Date.now, maxKeys = 100_000): BetterAuthRateLimitStorage {
+  const counts = new Map<string, { slot: number; count: number }>()
+  return {
+    async consume(key, rule) {
+      const windowMs = rule.window * 1000
+      const slot = Math.floor(now() / windowMs)
+      const entry = counts.get(key)
+      const count = entry && entry.slot === slot ? entry.count + 1 : 1
+      counts.delete(key)
+      counts.set(key, { slot, count })
+      if (counts.size > maxKeys) {
+        const oldest = counts.keys().next().value
+        if (oldest !== undefined) counts.delete(oldest)
+      }
+      if (count <= rule.max) return { allowed: true, retryAfter: null }
+      return { allowed: false, retryAfter: Math.max(1, Math.ceil(((slot + 1) * windowMs - now()) / 1000)) }
+    },
+  }
+}
+
+/**
  * Rate-limit counts in a counter store (one increment per attempt, on a key per fixed window), never
- * as a database row per attempt. When the store can't answer, the attempt is let through and logged:
- * the password hash's cost still slows guessing, and sign-in never goes down with the cache.
+ * as a database row per attempt. When the store can't answer, this process counts in memory instead
+ * (and logs it): the limit holds per server until the store is back, and sign-in never goes down with
+ * the cache.
  */
 export function counterRateLimit(store: () => CounterStore, now: () => number = Date.now): BetterAuthRateLimitStorage {
+  const fallback = memoryRateLimit(now)
   return {
     async consume(key, rule) {
       const windowMs = rule.window * 1000
@@ -162,8 +188,8 @@ export function counterRateLimit(store: () => CounterStore, now: () => number = 
       try {
         count = await store().incr(`auth-limit:${key}:${slot}`, rule.window)
       } catch (error) {
-        console.warn('auth rate limit: store unavailable, letting the attempt through', error)
-        return { allowed: true, retryAfter: null }
+        console.warn('auth rate limit: store unavailable, counting in memory', error)
+        return fallback.consume(key, rule)
       }
       if (count <= rule.max) return { allowed: true, retryAfter: null }
       return { allowed: false, retryAfter: Math.max(1, Math.ceil(((slot + 1) * windowMs - now()) / 1000)) }

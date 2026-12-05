@@ -54,14 +54,16 @@ export function argon2idHasher(
 
 /**
  * Runs at most `limit` tasks at once; the rest wait in order. A finished task hands its place
- * straight to the next one waiting, so a newcomer can never slip past the limit in between.
+ * straight to the next one waiting, so a newcomer can never slip past the limit in between. Past
+ * `maxQueue` waiting tasks, a new one is refused at once (it throws) instead of piling up in memory.
  */
-export function concurrencyLimit(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
+export function concurrencyLimit(limit: number, maxQueue = Infinity): <T>(task: () => Promise<T>) => Promise<T> {
   if (!Number.isInteger(limit) || limit < 1) throw new RangeError('concurrency must be a whole number of at least 1')
   let running = 0
   const waiting: (() => void)[] = []
   return async (task) => {
     if (running < limit) running++
+    else if (waiting.length >= maxQueue) throw new Error('concurrency limit: the queue is full')
     else await new Promise<void>((resolve) => waiting.push(resolve))
     try {
       return await task()

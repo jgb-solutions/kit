@@ -267,3 +267,11 @@ describe('createTranslator without Intl.PluralRules or Intl.NumberFormat (Hermes
     expect(createTranslator('ht', ht)('items', { count: 2 })).toBe('2 atik yo')
   })
 })
+
+test('placeholders and keys read own properties only, never built-ins', () => {
+  const messages = { hi: 'Hi {constructor} {name}' } as const
+  const t = createTranslator('en', messages) as (key: string, params?: Record<string, string | number>) => string
+  expect(t('hi', { name: 'Ana' })).toBe('Hi {constructor} Ana')
+  expect(t('toString')).toBe('toString')
+  expect(t('hi.constructor')).toBe('hi.constructor')
+})

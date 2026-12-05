@@ -8,9 +8,10 @@ import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { adminAc, defaultStatements, userAc } from 'better-auth/plugins/admin/access'
-import { authSettings, standardAuthOptions } from '../auth'
+import type { BetterAuthRateLimitStorage } from 'better-auth'
+import { authSettings, memoryRateLimit, standardAuthOptions } from '../auth'
 import { defineRoles } from './rules'
-import { AUTH_SERVER_CODES, authServer } from './server'
+import { AUTH_SERVER_CODES, type AuthServerRateLimit, authServer } from './server'
 
 const SITE = 'http://localhost:3000'
 const { roleOf, canOpenAdmin } = defineRoles({ roles: ['user', 'admin'], defaultRole: 'user', adminPanel: ['admin'] })
@@ -18,7 +19,7 @@ const ac = createAccessControl({ ...defaultStatements })
 const roles = { user: ac.newRole({ ...userAc.statements }), admin: ac.newRole({ ...adminAc.statements }) }
 const PASSWORD = 'correct horse battery'
 
-async function setup() {
+async function setup(rateLimit: AuthServerRateLimit = { storage: memoryRateLimit() }) {
   const db = new Database(':memory:')
   const options = standardAuthOptions({
     appName: 'Example',
@@ -33,7 +34,7 @@ async function setup() {
   await (await getMigrations(options)).runMigrations()
   const auth = betterAuth(options)
   let current = new Headers({ origin: SITE })
-  const accounts = authServer({ auth: async () => auth, headers: () => current, roleOf, canOpenAdmin })
+  const accounts = authServer({ auth: async () => auth, headers: () => current, roleOf, canOpenAdmin, rateLimit })
 
   /** Signs in through the HTTP handler and makes its session cookie the "current request". */
   async function as(username: string, password = PASSWORD) {
@@ -51,7 +52,11 @@ async function setup() {
   const anonymous = () => {
     current = new Headers({ origin: SITE })
   }
-  return { db, accounts, as, anonymous }
+  /** The next calls come from this client address (Cloudflare's header, the standard preset's). */
+  const from = (ip: string) => {
+    current = new Headers({ origin: SITE, 'cf-connecting-ip': ip })
+  }
+  return { db, accounts, as, anonymous, from }
 }
 
 describe('authServer', () => {
@@ -141,5 +146,81 @@ describe('authServer', () => {
     // A suspended admin is out at once, whatever the cookie cache says.
     db.run("update user set banned = 1 where username = 'boss'")
     expect(await accounts.admin.viewer()).toBeNull()
+  })
+})
+
+describe('authServer rate limits (Better Auth skips them on direct auth.api calls)', () => {
+  const tooMany = { ok: false, code: AUTH_SERVER_CODES.tooManyRequests }
+
+  test('the 11th sign-in on one account is refused, from any address, even with the right password', async () => {
+    const { accounts, from } = await setup()
+    await accounts.signUp({ username: 'ana', password: PASSWORD })
+    for (let i = 0; i < 10; i++) {
+      from(`198.51.100.${i}`)
+      expect(await accounts.signIn({ login: 'ana', password: 'wrong password here' })).toMatchObject({
+        ok: false,
+        code: 'INVALID_USERNAME_OR_PASSWORD',
+      })
+    }
+    from('203.0.113.9')
+    const refused = await accounts.signIn({ login: 'ANA', password: PASSWORD })
+    expect(refused).toMatchObject(tooMany)
+    expect(refused.ok ? 0 : refused.retryAfter).toBeGreaterThan(0)
+  })
+
+  test('the 11th sign-in from one address is refused, whatever the account', async () => {
+    const { accounts, from } = await setup()
+    from('198.51.100.7')
+    for (let i = 0; i < 10; i++) expect(await accounts.signIn({ login: `nobody${i}`, password: PASSWORD })).toMatchObject({ ok: false })
+    expect(await accounts.signIn({ login: 'nobody99', password: PASSWORD })).toMatchObject(tooMany)
+    from('198.51.100.8')
+    expect(await accounts.signIn({ login: 'nobody99', password: PASSWORD })).toMatchObject({
+      ok: false,
+      code: 'INVALID_USERNAME_OR_PASSWORD',
+    })
+  })
+
+  test('the 6th sign-up in an hour from one address is refused', async () => {
+    const { accounts, from } = await setup()
+    from('198.51.100.7')
+    for (let i = 0; i < 5; i++) expect(await accounts.signUp({ username: `user${i}`, password: PASSWORD })).toEqual({ ok: true })
+    expect(await accounts.signUp({ username: 'user5', password: PASSWORD })).toMatchObject(tooMany)
+  })
+
+  test('password changes count per account', async () => {
+    const { accounts, as } = await setup()
+    await accounts.signUp({ username: 'ana', password: PASSWORD })
+    await as('ana')
+    for (let i = 0; i < 5; i++)
+      expect(await accounts.changePassword({ currentPassword: 'wrong password here', newPassword: 'another long password' })).toMatchObject(
+        { ok: false },
+      )
+    expect(await accounts.changePassword({ currentPassword: PASSWORD, newPassword: 'another long password' })).toMatchObject(tooMany)
+  })
+
+  test("counts under Better Auth's own keys, in the store it is given", async () => {
+    const keys: string[] = []
+    const inner = memoryRateLimit()
+    const storage: BetterAuthRateLimitStorage = { consume: (key, rule) => (keys.push(key), inner.consume(key, rule)) }
+    const { accounts, from } = await setup({ storage })
+    from('198.51.100.7')
+    await accounts.signIn({ login: 'Ana', password: PASSWORD })
+    await accounts.signIn({ login: 'ana@example.com', password: PASSWORD })
+    expect(keys).toEqual([
+      '198.51.100.7|/sign-in/username',
+      'login:ana|/sign-in/username',
+      '198.51.100.7|/sign-in/email',
+      'login:ana@example.com|/sign-in/email',
+    ])
+  })
+
+  test("'off' counts nothing (E2E runs)", async () => {
+    const { accounts, from } = await setup('off')
+    from('198.51.100.7')
+    for (let i = 0; i < 12; i++)
+      expect(await accounts.signIn({ login: 'nobody', password: PASSWORD })).toMatchObject({
+        ok: false,
+        code: 'INVALID_USERNAME_OR_PASSWORD',
+      })
   })
 })

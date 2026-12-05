@@ -6,6 +6,7 @@ import {
   assetLinks,
   authSettings,
   counterRateLimit,
+  memoryRateLimit,
   freeUsername,
   googleProvider,
   passkeyOrigins,
@@ -114,15 +115,34 @@ describe('counterRateLimit', () => {
     expect((await limit.consume('ip:1', rule)).allowed).toBe(true)
   })
 
-  test('lets attempts through when the store is down', async () => {
+  test('counts in memory when the store is down, so the limit still holds', async () => {
     const down: CounterStore = { incr: () => Promise.reject(new Error('down')) }
     const warn = console.warn
     console.warn = () => {}
     try {
-      expect(await counterRateLimit(() => down).consume('ip:1', { window: 60, max: 1 })).toEqual({ allowed: true, retryAfter: null })
+      const limit = counterRateLimit(() => down)
+      const rule = { window: 60, max: 1 }
+      expect(await limit.consume('ip:1', rule)).toEqual({ allowed: true, retryAfter: null })
+      expect((await limit.consume('ip:1', rule)).allowed).toBe(false)
+      expect((await limit.consume('ip:2', rule)).allowed).toBe(true)
     } finally {
       console.warn = warn
     }
+  })
+})
+
+describe('memoryRateLimit', () => {
+  test('a fixed window per key, and the oldest key goes past maxKeys', async () => {
+    let now = 0
+    const limit = memoryRateLimit(() => now, 2)
+    const rule = { window: 10, max: 1 }
+    expect((await limit.consume('a', rule)).allowed).toBe(true)
+    expect(await limit.consume('a', rule)).toEqual({ allowed: false, retryAfter: 10 })
+    await limit.consume('b', rule)
+    await limit.consume('c', rule) // 'a' is dropped
+    expect((await limit.consume('a', rule)).allowed).toBe(true)
+    now = 10_000
+    expect((await limit.consume('c', rule)).allowed).toBe(true)
   })
 })
 

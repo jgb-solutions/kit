@@ -1,0 +1,130 @@
+/* Button. Component tokens: --button-weight, and per button --button-bg, --button-fg, --button-line, --button-hover. */
+:where([data-slot='button']) {
+  --button-height: var(--control-md);
+  --button-bg: transparent;
+  --button-fg: var(--foreground);
+  --button-line: transparent;
+  --button-hover: var(--accent);
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--button-height);
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--button-line);
+  border-radius: var(--radius-control);
+  background: var(--button-bg);
+  color: var(--button-fg);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--button-weight, 600);
+  line-height: var(--line-height-sm);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-base) var(--easing-out),
+    border-color var(--duration-base) var(--easing-out),
+    color var(--duration-base) var(--easing-out),
+    transform var(--duration-fast) var(--easing-out);
+}
+:where([data-slot='button-label']) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+/* Icons inside are sized here, never by the app. */
+:where([data-slot='button']) :where(svg, [data-icon]) {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+}
+
+:where([data-slot='button'][data-variant='primary']) {
+  --button-bg: var(--primary);
+  --button-fg: var(--primary-foreground);
+  --button-hover: color-mix(in oklab, var(--primary) 88%, var(--primary-foreground));
+}
+:where([data-slot='button'][data-variant='secondary']) {
+  --button-bg: var(--secondary);
+  --button-fg: var(--secondary-foreground);
+  --button-hover: color-mix(in oklab, var(--secondary) 90%, var(--secondary-foreground));
+}
+:where([data-slot='button'][data-variant='outline']) {
+  --button-line: var(--input);
+}
+:where([data-slot='button'][data-variant='link']) {
+  --button-fg: var(--primary-text);
+  --button-hover: transparent;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--radius-chip);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+/* Outline, so delete never looks like the main action, whatever the brand colour. */
+:where([data-slot='button'][data-variant='destructive']) {
+  --button-fg: var(--destructive);
+  --button-line: color-mix(in oklab, var(--destructive) 55%, var(--background));
+  --button-hover: color-mix(in oklab, var(--destructive) 12%, transparent);
+}
+/* The confirming button of a confirm dialog only. */
+:where([data-slot='button'][data-variant='destructive-solid']) {
+  --button-bg: var(--destructive);
+  --button-fg: var(--destructive-foreground);
+  --button-hover: color-mix(in oklab, var(--destructive) 88%, var(--destructive-foreground));
+}
+
+:where([data-slot='button'][data-size='sm'], [data-slot='button'][data-size='icon-sm']) {
+  --button-height: var(--control-sm);
+  padding-inline: var(--space-3);
+}
+:where([data-slot='button'][data-size='lg']) {
+  --button-height: var(--control-lg);
+  padding-inline: var(--space-6);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+:where([data-slot='button'][data-size='icon'], [data-slot='button'][data-size='icon-sm']) {
+  min-width: var(--button-height);
+  padding: 0;
+}
+
+@media (hover: hover) {
+  :where([data-slot='button']):hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--button-hover);
+  }
+}
+:where([data-slot='button']):active:not(:disabled, [aria-disabled='true']) {
+  transform: scale(0.98);
+}
+:where([data-slot='button']):where(:disabled, [aria-disabled='true']) {
+  cursor: not-allowed;
+}
+:where([data-slot='button']):where(:disabled, [aria-disabled='true']):not([data-busy]) {
+  opacity: 0.55;
+}
+/* Busy: the label keeps its place (so the width doesn't change) and the spinner sits over it. */
+:where([data-slot='button'][data-busy]) :where([data-slot='button-label']) {
+  visibility: hidden;
+}
+:where([data-slot='button'][data-busy]) :where([data-slot='spinner']) {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+/* Touch screens: 44 px, whatever the size looks like with a mouse. */
+@media (pointer: coarse) {
+  :where([data-slot='button']:not([data-variant='link'])) {
+    min-height: max(var(--button-height), var(--hit-min));
+  }
+  :where([data-slot='button'][data-size='icon'], [data-slot='button'][data-size='icon-sm']) {
+    min-width: max(var(--button-height), var(--hit-min));
+  }
+}

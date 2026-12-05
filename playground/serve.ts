@@ -2,12 +2,14 @@
  * The playground: every component with sample data, for development, screenshots and the E2E tests.
  * `bun run playground` (http://localhost:4400). Bun bundles the pages, their TSX and their CSS itself.
  * /account shows kit/account; /account-native shows kit/account/native on react-native-web (bundled
- * here, with `react-native` resolved to `react-native-web`, as Expo's web build does).
+ * here, with `react-native` resolved to `react-native-web`, as Expo's web build does). /ui shows kit/ui
+ * on kit/tokens, in every theme.
  */
 import type { BunPlugin } from 'bun'
 import { dirname, resolve } from 'node:path'
 import page from './index.html'
 import account from './account.html'
+import ui from './ui.html'
 
 const reactNativeWeb: BunPlugin = {
   name: 'react-native-web',
@@ -50,9 +52,10 @@ Bun.serve({
   routes: {
     '/': page,
     '/account': account,
+    '/ui': ui,
     '/account-native': () => new Response(nativeHtml, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
     '/account-native.js': () => new Response(nativeJs, { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
   },
   development: process.env.NODE_ENV !== 'production',
 })
-console.log(`Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native)`)
+console.log(`Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui)`)

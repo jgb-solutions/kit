@@ -1,0 +1,74 @@
+/*
+ * @jgb-solutions/kit/ui/core.css: the core components' styles.
+ *
+ * Every rule targets a `data-slot` and reads the page's tokens (@jgb-solutions/kit/tokens.css plus
+ * one theme file). Nothing here touches an element the kit didn't render. Selectors sit inside
+ * `:where()`, so they weigh nothing: any class of yours wins. With Tailwind, import this file into
+ * the components layer, so utilities win too:
+ *
+ *   @import "@jgb-solutions/kit/ui/core.css" layer(components);
+ *
+ * An app restyles a part in its own CSS (`[data-slot="button"] { … }`) or through the component
+ * tokens named here (`--button-weight`, `--card-shadow`, `--badge-radius`…).
+ */
+:where([data-slot]) {
+  box-sizing: border-box;
+}
+
+/* One focus ring for everything that takes focus. */
+:where(
+  [data-slot='button'],
+  [data-slot='chip'],
+  [data-slot='input'],
+  [data-slot='textarea'],
+  [data-slot='checkbox'],
+  [data-slot='radio'],
+  [data-slot='switch'],
+  [data-slot='native-select-control'],
+  [data-slot='card-link']
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+:where([data-slot='visually-hidden']) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+:where([data-slot='separator']) {
+  flex: none;
+  background: var(--border);
+}
+:where([data-slot='separator'][data-orientation='horizontal']) {
+  width: 100%;
+  height: 1px;
+}
+:where([data-slot='separator'][data-orientation='vertical']) {
+  align-self: stretch;
+  width: 1px;
+}
+
+:where([data-slot='kbd']) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-chip);
+  background: var(--muted);
+  color: var(--foreground);
+  font-family: var(--font-code);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}

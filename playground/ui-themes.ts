@@ -1,0 +1,171 @@
+import { adminTheme, neutralTheme, type Theme } from '../src/tokens'
+
+/**
+ * The playground's themes: the two the kit ships, and three invented apps that show how far one set
+ * of components can be taken apart by tokens and a few lines of skin. (Invented names only: this
+ * repo is public.) Nightcast is dark only, Tidepool light only, Marigold has both.
+ */
+export type Look = { theme: Theme; label: string; note: string; skin?: string }
+
+const nightcast: Theme = {
+  name: 'nightcast',
+  radius: 12,
+  headingWeight: 800,
+  dark: {
+    background: 'oklch(15% 0.008 285)',
+    foreground: 'oklch(95% 0.004 285)',
+    card: 'oklch(20% 0.01 285)',
+    cardForeground: 'oklch(95% 0.004 285)',
+    popover: 'oklch(24% 0.012 285)',
+    primary: 'oklch(56% 0.21 28)',
+    primaryForeground: 'oklch(99% 0 0)',
+    primaryText: 'oklch(74% 0.16 28)',
+    secondary: 'oklch(27% 0.012 285)',
+    secondaryForeground: 'oklch(95% 0.004 285)',
+    muted: 'oklch(24% 0.01 285)',
+    mutedForeground: 'oklch(74% 0.01 285)',
+    accent: 'oklch(28% 0.014 285)',
+    accentForeground: 'oklch(95% 0.004 285)',
+    destructive: 'oklch(76% 0.14 20)',
+    destructiveForeground: 'oklch(17% 0.03 20)',
+    success: 'oklch(77% 0.14 155)',
+    successForeground: 'oklch(17% 0.03 155)',
+    warning: 'oklch(80% 0.13 80)',
+    warningForeground: 'oklch(18% 0.03 80)',
+    info: 'oklch(77% 0.11 235)',
+    infoForeground: 'oklch(17% 0.03 235)',
+    border: 'oklch(30% 0.012 285)',
+    input: 'oklch(55% 0.014 285)',
+    ring: 'oklch(74% 0.16 28)',
+    overlay: 'oklch(8% 0.01 285 / 0.7)',
+    elevationColor: 'oklch(0% 0 0)',
+  },
+}
+
+const tidepool: Theme = {
+  name: 'tidepool',
+  radius: 16,
+  headingWeight: 700,
+  fonts: { display: 'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", ui-sans-serif, system-ui, sans-serif' },
+  light: {
+    background: 'oklch(97% 0.012 190)',
+    foreground: 'oklch(22% 0.03 200)',
+    card: 'oklch(100% 0 0)',
+    cardForeground: 'oklch(22% 0.03 200)',
+    primary: 'oklch(48% 0.09 185)',
+    primaryForeground: 'oklch(99% 0 0)',
+    primaryText: 'oklch(42% 0.09 185)',
+    secondary: 'oklch(93% 0.02 190)',
+    secondaryForeground: 'oklch(25% 0.03 200)',
+    muted: 'oklch(95% 0.014 190)',
+    mutedForeground: 'oklch(46% 0.03 200)',
+    accent: 'oklch(93% 0.025 190)',
+    accentForeground: 'oklch(22% 0.03 200)',
+    destructive: 'oklch(50% 0.19 27)',
+    destructiveForeground: 'oklch(99% 0 0)',
+    success: 'oklch(45% 0.12 150)',
+    successForeground: 'oklch(99% 0 0)',
+    warning: 'oklch(47% 0.1 75)',
+    warningForeground: 'oklch(99% 0 0)',
+    info: 'oklch(47% 0.12 245)',
+    infoForeground: 'oklch(99% 0 0)',
+    border: 'oklch(89% 0.02 190)',
+    input: 'oklch(58% 0.03 195)',
+    ring: 'oklch(48% 0.09 185)',
+    overlay: 'oklch(22% 0.03 200 / 0.5)',
+    elevationColor: 'oklch(30% 0.06 200)',
+  },
+}
+
+const marigold: Theme = {
+  name: 'marigold',
+  radius: 18,
+  headingWeight: 900,
+  fonts: { display: 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", ui-sans-serif, system-ui, sans-serif' },
+  light: {
+    background: 'oklch(98% 0.02 95)',
+    foreground: 'oklch(27% 0.05 60)',
+    card: 'oklch(100% 0 0)',
+    cardForeground: 'oklch(27% 0.05 60)',
+    primary: 'oklch(84% 0.17 88)',
+    primaryForeground: 'oklch(27% 0.06 60)',
+    primaryText: 'oklch(45% 0.11 55)',
+    secondary: 'oklch(94% 0.05 95)',
+    secondaryForeground: 'oklch(27% 0.05 60)',
+    muted: 'oklch(95.5% 0.03 95)',
+    mutedForeground: 'oklch(47% 0.05 60)',
+    accent: 'oklch(93% 0.06 95)',
+    accentForeground: 'oklch(27% 0.05 60)',
+    destructive: 'oklch(50% 0.19 27)',
+    destructiveForeground: 'oklch(99% 0 0)',
+    success: 'oklch(45% 0.12 150)',
+    successForeground: 'oklch(99% 0 0)',
+    warning: 'oklch(46% 0.1 60)',
+    warningForeground: 'oklch(99% 0 0)',
+    info: 'oklch(47% 0.12 245)',
+    infoForeground: 'oklch(99% 0 0)',
+    border: 'oklch(89% 0.04 90)',
+    input: 'oklch(57% 0.06 70)',
+    ring: 'oklch(45% 0.11 55)',
+    overlay: 'oklch(27% 0.05 60 / 0.5)',
+    elevationColor: 'oklch(40% 0.1 70)',
+  },
+  dark: {
+    background: 'oklch(19% 0.03 60)',
+    foreground: 'oklch(95% 0.03 95)',
+    card: 'oklch(24% 0.035 60)',
+    cardForeground: 'oklch(95% 0.03 95)',
+    popover: 'oklch(28% 0.04 60)',
+    primary: 'oklch(84% 0.17 88)',
+    primaryForeground: 'oklch(24% 0.06 60)',
+    primaryText: 'oklch(86% 0.15 88)',
+    secondary: 'oklch(31% 0.04 60)',
+    secondaryForeground: 'oklch(95% 0.03 95)',
+    muted: 'oklch(28% 0.035 60)',
+    mutedForeground: 'oklch(76% 0.04 80)',
+    accent: 'oklch(32% 0.045 60)',
+    accentForeground: 'oklch(95% 0.03 95)',
+    destructive: 'oklch(76% 0.14 25)',
+    destructiveForeground: 'oklch(18% 0.03 25)',
+    success: 'oklch(78% 0.14 150)',
+    successForeground: 'oklch(18% 0.03 150)',
+    warning: 'oklch(82% 0.13 70)',
+    warningForeground: 'oklch(19% 0.03 70)',
+    info: 'oklch(78% 0.11 240)',
+    infoForeground: 'oklch(18% 0.03 240)',
+    border: 'oklch(34% 0.04 60)',
+    input: 'oklch(58% 0.05 70)',
+    ring: 'oklch(86% 0.15 88)',
+    overlay: 'oklch(10% 0.02 60 / 0.7)',
+    elevationColor: 'oklch(0% 0 0)',
+  },
+}
+
+export const LOOK_NAMES = ['neutral', 'admin', 'nightcast', 'tidepool', 'marigold'] as const
+export type LookName = (typeof LOOK_NAMES)[number]
+
+export const LOOKS: Record<LookName, Look> = {
+  neutral: { theme: neutralTheme, label: 'Neutral', note: 'The kit’s default: where a new app starts.' },
+  admin: { theme: adminTheme, label: 'Admin', note: 'The admin panel, the same in every app. Compact, light and dark.' },
+  nightcast: {
+    theme: nightcast,
+    label: 'Nightcast',
+    note: 'An invented dark app with a red brand. Delete stays an outline, so it never looks like the main action.',
+    skin: `[data-slot='button'][data-variant='primary'] { box-shadow: 0 0 28px -8px var(--primary); }`,
+  },
+  tidepool: {
+    theme: tidepool,
+    label: 'Tidepool',
+    note: 'An invented light app: soft teal, round type, pill buttons.',
+    skin: `:root, [data-kit-theme='tidepool'] { --radius-control: var(--radius-pill); --card-shadow: var(--elevation-1); --card-border: transparent; }`,
+  },
+  marigold: {
+    theme: marigold,
+    label: 'Marigold',
+    note: 'An invented playful app: a yellow brand with dark text on it, heavy headings, chunky buttons.',
+    skin: `[data-slot='button']:not([data-variant='link'], [data-variant='ghost']) { --button-weight: 800; border-bottom-width: 3px; border-bottom-color: color-mix(in oklab, var(--foreground) 35%, transparent); }
+[data-slot='card'] { --card-border: color-mix(in oklab, var(--foreground) 14%, var(--card)); }`,
+  },
+}
+
+export const lookOf = (value: string | null): LookName => LOOK_NAMES.find((name) => name === value) ?? 'neutral'

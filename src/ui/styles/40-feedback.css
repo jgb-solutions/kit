@@ -1,0 +1,140 @@
+/* Alert: a message that stays. The tint and its text are mixed like a badge's. */
+:where([data-slot='alert']) {
+  --alert-tone: var(--foreground);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--alert-tone) 30%, var(--card));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--alert-tone) 16%, var(--card));
+  color: var(--card-foreground);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='alert'][data-tone='neutral']) {
+  border-color: var(--border);
+  background: var(--card);
+}
+:where([data-slot='alert'][data-tone='info']) {
+  --alert-tone: var(--info);
+}
+:where([data-slot='alert'][data-tone='success']) {
+  --alert-tone: var(--success);
+}
+:where([data-slot='alert'][data-tone='warning']) {
+  --alert-tone: var(--warning);
+}
+:where([data-slot='alert'][data-tone='destructive']) {
+  --alert-tone: var(--destructive);
+}
+/* With an icon as its first child, the text sits in a second column. */
+:where([data-slot='alert']):has(> :where(svg, [data-icon])) {
+  grid-template-columns: auto 1fr;
+}
+:where([data-slot='alert']) > :where(svg, [data-icon]) {
+  grid-row: 1 / span 3;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: color-mix(in oklab, var(--alert-tone) 45%, var(--card-foreground));
+}
+:where([data-slot='alert']):has(> :where(svg, [data-icon])) > :where([data-slot]) {
+  grid-column: 2;
+}
+:where([data-slot='alert-title']) {
+  margin: 0;
+  color: color-mix(in oklab, var(--alert-tone) 45%, var(--card-foreground));
+  font-weight: 600;
+}
+:where([data-slot='alert-description']) {
+  margin: 0;
+}
+:where([data-slot='alert-actions']) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+/* Empty state: a picture, a title, one sentence, one action. */
+:where([data-slot='empty']) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 28rem;
+  margin-inline: auto;
+  padding: var(--space-10) var(--space-4);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  text-align: center;
+}
+:where([data-slot='empty-media']) {
+  display: grid;
+  place-items: center;
+  margin-block-end: var(--space-2);
+  color: var(--muted-foreground);
+}
+:where([data-slot='empty-title']) {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-xl);
+  text-wrap: balance;
+}
+:where([data-slot='empty-description']) {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  text-wrap: pretty;
+}
+:where([data-slot='empty-actions']) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+
+/* Skeleton: a quiet pulse, off with reduced motion. */
+:where([data-slot='skeleton']) {
+  display: block;
+  min-height: 1em;
+  border-radius: var(--radius-chip);
+  background: var(--muted);
+  animation: kit-skeleton 1.6s ease-in-out infinite;
+}
+@keyframes kit-skeleton {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Spinner. */
+:where([data-slot='spinner']) {
+  display: inline-block;
+  flex: none;
+  width: 1.125em;
+  height: 1.125em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: kit-spin 0.7s linear infinite;
+}
+@keyframes kit-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where([data-slot='skeleton']) {
+    animation: none;
+  }
+  /* Still turning, slowly: a still spinner looks stuck. */
+  :where([data-slot='spinner']) {
+    animation-duration: 2.4s;
+  }
+}

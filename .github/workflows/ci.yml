@@ -27,6 +27,9 @@ jobs:
       # The published files: built, loadable, and free of anything app-specific (scripts/check-package.ts).
       - run: bun run build
       - run: bun run check:package
+      # kit/tokens and kit/ui: each file's gzipped size against its budget, one component's cost to an app
+      # that imports only that one, and no behaviour library in the core components (scripts/check-size.ts).
+      - run: bun run check:size
       # The namespaces installed without their optional peers (kit/access, kit/auth/rules, kit/auth/expo),
       # an app bundle using them holds no admin or React code, and kit/admin renders with React alone.
       - run: bun run check:install
@@ -41,6 +44,15 @@ jobs:
         with:
           name: account-screenshots
           path: .screenshots/account/
+          retention-days: 14
+      # kit/ui's review screenshots: every theme, light and dark, desktop and phone, and all five side by side.
+      - run: bun run screenshots:ui
+        if: github.event_name == 'pull_request'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: ui-screenshots
+          path: .screenshots/ui/
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()

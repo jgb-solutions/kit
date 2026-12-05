@@ -22,6 +22,7 @@
         "react-native": "0.88.1",
         "react-native-svg": "15.16.0",
         "react-native-web": "0.21.4",
+        "tailwindcss": "4.3.5",
         "typescript": "6.0.3",
       },
       "peerDependencies": {
@@ -30,6 +31,8 @@
         "better-auth": ">=1.7.22 <2",
         "react": ">=19 <20",
         "react-dom": ">=19 <20",
+        "react-native": ">=0.79 <1",
+        "react-native-svg": ">=15 <16",
       },
       "optionalPeers": [
         "@better-auth/passkey",
@@ -37,6 +40,8 @@
         "better-auth",
         "react",
         "react-dom",
+        "react-native",
+        "react-native-svg",
       ],
     },
   },
@@ -560,6 +565,8 @@
     "supports-color": ["supports-color@8.1.1", "", { "dependencies": { "has-flag": "^4.0.0" } }, "sha512-MpUEN2OodtUzxvKQl72cUF7RQ5EiHsGvSsVG0ia9c5RbWGL2CI4C7EpPS8UTBIplnlzZiNuV56w+FuNxy3ty2Q=="],
 
     "tagged-tag": ["tagged-tag@1.0.0", "", {}, "sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng=="],
+
+    "tailwindcss": ["tailwindcss@4.3.5", "", {}, "sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ=="],
 
     "terser": ["terser@5.51.4", "", { "dependencies": { "@jridgewell/source-map": "^0.3.3", "acorn": "^8.15.0", "commander": "^2.20.0", "source-map-support": "~0.5.20" }, "bin": { "terser": "bin/terser" } }, "sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw=="],
 

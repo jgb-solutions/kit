@@ -1,0 +1,622 @@
+import type { ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { checkTheme, COLOR_TOKENS, cssVar, FONT_SIZES, scaleCss, themeCss } from '../src/tokens'
+import {
+  Alert,
+  AlertActions,
+  AlertDescription,
+  AlertTitle,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardLink,
+  CardTitle,
+  Checkbox,
+  Chip,
+  ChipCount,
+  Empty,
+  EmptyActions,
+  EmptyDescription,
+  EmptyMedia,
+  EmptyTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  Input,
+  Kbd,
+  NativeSelect,
+  Radio,
+  Separator,
+  Skeleton,
+  Spinner,
+  Switch,
+  Textarea,
+  uiTextEn,
+  uiTextEs,
+  uiTextFr,
+  uiTextHt,
+  type UiText,
+} from '../src/ui'
+import { LOOK_NAMES, lookOf, LOOKS } from './ui-themes'
+
+/**
+ * kit/ui on kit/tokens, for development, the E2E tests and the review screenshots.
+ * `?theme=neutral|admin|nightcast|tidepool|marigold`, `?scheme=light|dark` (when the theme has both),
+ * `?lang=en|fr|es|ht`, `?long=1` (every label 40% longer, to find layouts that break in translation),
+ * `?view=themes` (all five side by side, each a scoped theme).
+ */
+const params = new URLSearchParams(location.search)
+const name = lookOf(params.get('theme'))
+const look = LOOKS[name]
+const scheme = params.get('scheme') === 'dark' ? 'dark' : params.get('scheme') === 'light' ? 'light' : null
+const TEXTS: Record<string, UiText> = { en: uiTextEn, fr: uiTextFr, es: uiTextEs, ht: uiTextHt }
+const lang = params.get('lang') && params.get('lang')! in TEXTS ? params.get('lang')! : 'en'
+const text = TEXTS[lang]!
+const long = params.get('long') === '1'
+/** A label, stretched in "long text" mode the way a translation would stretch it. */
+const t = (label: string) =>
+  long ? `${label} ${'·'.repeat(Math.ceil(label.length * 0.2))}${label.slice(0, Math.ceil(label.length * 0.2))}` : label
+
+// Lucide's icons (ISC licence). Decorative: the control names itself.
+const Icon = ({ children }: { children: ReactNode }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {children}
+  </svg>
+)
+const PlusIcon = () => (
+  <Icon>
+    <path d="M5 12h14" />
+    <path d="M12 5v14" />
+  </Icon>
+)
+const TrashIcon = () => (
+  <Icon>
+    <path d="M3 6h18" />
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  </Icon>
+)
+const InfoIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 16v-4" />
+    <path d="M12 8h.01" />
+  </Icon>
+)
+const HeartIcon = () => (
+  <Icon>
+    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+  </Icon>
+)
+const SearchIcon = () => (
+  <Icon>
+    <circle cx="11" cy="11" r="8" />
+    <path d="m21 21-4.3-4.3" />
+  </Icon>
+)
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = title.toLowerCase().replace(/[^a-z]+/g, '-')
+  return (
+    <section className="demo-section" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+const SWATCHES = COLOR_TOKENS.filter(
+  (token) => !/Foreground$|^overlay$|^elevationColor$|^primaryText$|^sidebar|^chart|^popover$|^input$|^ring$|^border$/.test(token),
+)
+
+function Tokens() {
+  return (
+    <>
+      <Section title="Colours">
+        <div className="demo-swatches">
+          {SWATCHES.map((token) => {
+            const on = ['destructive', 'success', 'warning', 'info', 'primary', 'secondary', 'accent', 'muted', 'card'].includes(token)
+              ? `var(${cssVar(token)}-foreground${token === 'muted' ? ', var(--foreground)' : ''})`
+              : 'var(--foreground)'
+            return (
+              <div className="demo-swatch" key={token}>
+                <span style={{ background: `var(${cssVar(token)})`, color: token === 'muted' ? 'var(--foreground)' : on }}>Aa</span>
+                <code>{cssVar(token)}</code>
+              </div>
+            )
+          })}
+        </div>
+      </Section>
+      <Section title="Type">
+        <div className="demo-type">
+          <p
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: 'var(--font-size-3xl)',
+              lineHeight: 'var(--line-height-3xl)',
+              fontWeight: 'var(--heading-weight)',
+            }}
+          >
+            The quick brown fox jumps over the lazy dog
+          </p>
+          {Object.keys(FONT_SIZES)
+            .reverse()
+            .slice(1)
+            .map((size) => (
+              <p key={size} style={{ fontSize: `var(--font-size-${size})`, lineHeight: `var(--line-height-${size})` }}>
+                {size}: Tout voir · Ver todo · Wè tout · See all
+              </p>
+            ))}
+        </div>
+      </Section>
+      <Section title="Radius and elevation">
+        <div className="demo-shapes">
+          {(['chip', 'control', 'card', 'sheet'] as const).map((radius, index) => (
+            <div
+              key={radius}
+              className="demo-shape"
+              style={{ borderRadius: `var(--radius-${radius})`, boxShadow: index ? `var(--elevation-${index})` : 'none' }}
+            >
+              {radius}
+            </div>
+          ))}
+        </div>
+      </Section>
+    </>
+  )
+}
+
+function Buttons() {
+  return (
+    <Section title="Buttons">
+      <div className="demo-row">
+        <Button>{t('Save changes')}</Button>
+        <Button variant="secondary">{t('Secondary')}</Button>
+        <Button variant="outline">{t('Outline')}</Button>
+        <Button variant="ghost">{t('Ghost')}</Button>
+        <Button variant="link" render={<a href="#buttons" />}>
+          {t('A link')}
+        </Button>
+        <Button variant="destructive">
+          <TrashIcon />
+          {t('Delete')}
+        </Button>
+        <Button variant="destructive-solid">{t('Yes, delete')}</Button>
+      </div>
+      <div className="demo-row">
+        <Button size="sm">{t('Small')}</Button>
+        <Button>
+          <PlusIcon />
+          {t('Add item')}
+        </Button>
+        <Button size="lg">{t('Large')}</Button>
+        <Button size="icon" variant="outline" aria-label="Save to favourites">
+          <HeartIcon />
+        </Button>
+        <Button size="icon-sm" variant="ghost" aria-label={text.search}>
+          <SearchIcon />
+        </Button>
+        <Button busy>{t('Saving')}</Button>
+        <Button disabled>{t('Disabled')}</Button>
+      </div>
+    </Section>
+  )
+}
+
+function Badges() {
+  return (
+    <Section title="Badges and chips">
+      <div className="demo-row">
+        <Badge>{t('New')}</Badge>
+        <Badge variant="secondary">{t('Draft')}</Badge>
+        <Badge variant="outline">{t('Archived')}</Badge>
+        <Badge variant="success">{t('Active')}</Badge>
+        <Badge variant="warning">{t('Needs review')}</Badge>
+        <Badge variant="info">{t('Scheduled')}</Badge>
+        <Badge variant="destructive">{t('Removed')}</Badge>
+      </div>
+      <div className="demo-row" role="group" aria-label="Filter by kind">
+        <Chip selected>
+          {t('All')} <ChipCount>128</ChipCount>
+        </Chip>
+        <Chip>
+          {t('Music')} <ChipCount>64</ChipCount>
+        </Chip>
+        <Chip>
+          {t('News')} <ChipCount>31</ChipCount>
+        </Chip>
+        <Chip render={<a href="#badges-and-chips" />}>{t('A link chip')}</Chip>
+      </div>
+    </Section>
+  )
+}
+
+function Forms() {
+  return (
+    <Section title="Form">
+      <div className="demo-two">
+        <FieldGroup>
+          <Field>
+            <FieldLabel>{t('Display name')}</FieldLabel>
+            <Input name="name" defaultValue="Ada Lovelace" autoComplete="name" />
+            <FieldDescription>{t('Shown next to what you save.')}</FieldDescription>
+          </Field>
+          <Field invalid>
+            <FieldLabel>{t('Email')}</FieldLabel>
+            <Input name="email" type="email" defaultValue="ada@" autoComplete="email" />
+            <FieldError>{t('Enter a full email address.')}</FieldError>
+          </Field>
+          <Field>
+            <FieldLabel>{t('Country')}</FieldLabel>
+            <NativeSelect name="country" defaultValue="ca">
+              <option value="ca">Canada</option>
+              <option value="ht">Haïti</option>
+              <option value="fr">France</option>
+              <option value="mx">México</option>
+            </NativeSelect>
+          </Field>
+          <Field>
+            <FieldLabel>{t('About')}</FieldLabel>
+            <Textarea name="about" placeholder={t('A sentence or two')} />
+          </Field>
+          <Field disabled>
+            <FieldLabel>{t('Username')}</FieldLabel>
+            <Input name="username" defaultValue="ada" />
+            <FieldDescription>{t('You can change it again in 30 days.')}</FieldDescription>
+          </Field>
+        </FieldGroup>
+        <FieldGroup>
+          <FieldSet>
+            <FieldLegend>{t('Notify me about')}</FieldLegend>
+            <Field orientation="horizontal">
+              <Checkbox name="new" defaultChecked />
+              <FieldLabel>{t('New episodes')}</FieldLabel>
+            </Field>
+            <Field orientation="horizontal">
+              <Checkbox name="tips" />
+              <FieldLabel>{t('Tips and picks')}</FieldLabel>
+            </Field>
+          </FieldSet>
+          <FieldSet>
+            <FieldLegend>{t('Quality')}</FieldLegend>
+            <Field orientation="horizontal">
+              <Radio name="quality" value="auto" defaultChecked />
+              <FieldLabel>{t('Automatic')}</FieldLabel>
+            </Field>
+            <Field orientation="horizontal">
+              <Radio name="quality" value="low" />
+              <FieldLabel>{t('Data saver')}</FieldLabel>
+            </Field>
+          </FieldSet>
+          <Field orientation="horizontal">
+            <Switch name="autoplay" defaultChecked />
+            <FieldLabel>{t('Autoplay the next one')}</FieldLabel>
+            <FieldDescription>{t('Applies at once.')}</FieldDescription>
+          </Field>
+          <Field orientation="horizontal">
+            <Switch name="mature" />
+            <FieldLabel>{t('Show mature content')}</FieldLabel>
+          </Field>
+        </FieldGroup>
+      </div>
+    </Section>
+  )
+}
+
+function Alerts() {
+  return (
+    <Section title="Alerts">
+      <div className="demo-two">
+        <Alert tone="info">
+          <InfoIcon />
+          <AlertTitle>{t('A new version is ready')}</AlertTitle>
+          <AlertDescription>{t('Reload to get the latest fixes.')}</AlertDescription>
+          <AlertActions>
+            <Button size="sm" variant="outline">
+              {t('Reload')}
+            </Button>
+          </AlertActions>
+        </Alert>
+        <Alert tone="success">
+          <AlertTitle>{t('Saved')}</AlertTitle>
+          <AlertDescription>{t('Your changes are live.')}</AlertDescription>
+        </Alert>
+        <Alert tone="warning">
+          <AlertTitle>{t('Add a passkey')}</AlertTitle>
+          <AlertDescription>{t('It is the only way back in if you forget your password.')}</AlertDescription>
+        </Alert>
+        <Alert tone="destructive" urgent={false}>
+          <AlertTitle>{t('2 fields need your attention')}</AlertTitle>
+          <AlertDescription>{t('Fix them, then save again.')}</AlertDescription>
+        </Alert>
+      </div>
+    </Section>
+  )
+}
+
+function Cards() {
+  return (
+    <Section title="Cards">
+      <div className="demo-grid">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('Morning Jazz')}</CardTitle>
+            <CardDescription>{t('Live now · 12,400 listening')}</CardDescription>
+            <CardAction>
+              <Badge variant="success">{t('Live')}</Badge>
+            </CardAction>
+          </CardHeader>
+          <CardContent>{t('Smooth standards and new voices, every morning until noon.')}</CardContent>
+          <CardFooter>
+            <Button size="sm">{t('Listen')}</Button>
+            <Button size="sm" variant="ghost">
+              <HeartIcon />
+              {t('Save')}
+            </Button>
+          </CardFooter>
+        </Card>
+        <Card interactive>
+          <div className="demo-media" />
+          <CardHeader>
+            <CardTitle>
+              <CardLink href="#cards">{t('The whole card is one link')}</CardLink>
+            </CardTitle>
+            <CardDescription>{t('Hover it, or reach it with Tab: the card shows the ring.')}</CardDescription>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('People')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="demo-row">
+              <Avatar name="Ada Lovelace" size="lg" />
+              <Avatar name="Maya Chen" />
+              <Avatar name="Émile Zola" />
+              <Avatar name="Toussaint" size="sm" />
+            </div>
+            <Separator style={{ marginBlock: 'var(--space-4)' }} />
+            <div className="demo-person">
+              <Avatar name="Grace Hopper" decorative />
+              <div>
+                <strong>Grace Hopper</strong>
+                <small>{t('Joined in March')}</small>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('Loading')}</CardTitle>
+            <CardAction>
+              <Spinner label={text.loading} />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <Skeleton style={{ height: '6rem' }} />
+            <Skeleton style={{ marginBlockStart: 'var(--space-3)', width: '70%' }} />
+            <Skeleton style={{ marginBlockStart: 'var(--space-2)', width: '45%' }} />
+          </CardContent>
+        </Card>
+      </div>
+    </Section>
+  )
+}
+
+function EmptyState() {
+  return (
+    <Section title="Empty state">
+      <Card>
+        <Empty>
+          <EmptyMedia>
+            <svg
+              viewBox="0 0 24 24"
+              width="48"
+              height="48"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+            </svg>
+          </EmptyMedia>
+          <EmptyTitle>{t('Nothing saved yet')}</EmptyTitle>
+          <EmptyDescription>
+            {t('Tap the heart on anything you like and it will wait for you here.')} <Kbd>S</Kbd>
+          </EmptyDescription>
+          <EmptyActions>
+            <Button>{t('Browse what’s popular')}</Button>
+          </EmptyActions>
+        </Empty>
+      </Card>
+    </Section>
+  )
+}
+
+function Words() {
+  const keys = Object.keys(uiTextEn) as (keyof UiText)[]
+  return (
+    <Section title="Words">
+      <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="The kit's words in four languages">
+        <table className="demo-words">
+          <thead>
+            <tr>
+              <th scope="col">English</th>
+              <th scope="col">Français</th>
+              <th scope="col">Español</th>
+              <th scope="col">Kreyòl ayisyen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {keys.map((key) => (
+              <tr key={key}>
+                <td>{uiTextEn[key]}</td>
+                <td lang="fr">{uiTextFr[key]}</td>
+                <td lang="es">{uiTextEs[key]}</td>
+                <td lang="ht">{uiTextHt[key]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  )
+}
+
+function Report() {
+  const report = checkTheme(look.theme)
+  return (
+    <Section title="Contrast check">
+      <Alert tone={report.errors.length ? 'destructive' : 'success'} urgent={false} data-testid="contrast-report">
+        <AlertTitle>
+          {report.errors.length} errors, {report.warnings.length} warnings
+        </AlertTitle>
+        <AlertDescription>
+          <ul className="demo-report">
+            {[...report.errors, ...report.warnings].map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </AlertDescription>
+      </Alert>
+    </Section>
+  )
+}
+
+const link = (changes: Record<string, string | null>) => {
+  const next = new URLSearchParams(params)
+  for (const [key, value] of Object.entries(changes)) value === null ? next.delete(key) : next.set(key, value)
+  return `/ui?${next}`
+}
+
+function Gallery() {
+  const both = Boolean(look.theme.light && look.theme.dark)
+  return (
+    <main className="demo-page">
+      <header className="demo-top">
+        <div>
+          <h1>{look.label}</h1>
+          <p>{look.note}</p>
+        </div>
+        <nav className="demo-nav" aria-label="Themes">
+          {LOOK_NAMES.map((key) => (
+            <Chip key={key} selected={key === name} render={<a href={link({ theme: key, scheme: null })} />}>
+              {LOOKS[key].label}
+            </Chip>
+          ))}
+          {both && (
+            <Chip render={<a href={link({ scheme: scheme === 'dark' ? 'light' : 'dark' })} />}>{scheme === 'dark' ? 'Light' : 'Dark'}</Chip>
+          )}
+          <Chip selected={long} render={<a href={link({ long: long ? null : '1' })} />}>
+            Long text
+          </Chip>
+        </nav>
+      </header>
+      <Buttons />
+      <Badges />
+      <Forms />
+      <Alerts />
+      <Cards />
+      <EmptyState />
+      <Tokens />
+      <Words />
+      <Report />
+    </main>
+  )
+}
+
+/** Every theme in its own column, each one scoped to its part of the page: one set of components, five faces. */
+function Themes() {
+  return (
+    <main className="demo-themes">
+      {LOOK_NAMES.map((key) => (
+        <section
+          key={key}
+          className="demo-theme demo-surface"
+          data-kit-theme={key}
+          data-theme={scheme ?? undefined}
+          data-density={key === 'admin' ? 'compact' : undefined}
+          aria-label={LOOKS[key].label}
+        >
+          <h2>{LOOKS[key].label}</h2>
+          <p>{LOOKS[key].note}</p>
+          <div className="demo-row">
+            <Button>{t('Save')}</Button>
+            <Button variant="outline">{t('Cancel')}</Button>
+            <Button variant="destructive">{t('Delete')}</Button>
+          </div>
+          <div className="demo-row">
+            <Badge variant="success">{t('Active')}</Badge>
+            <Badge variant="warning">{t('Draft')}</Badge>
+            <Chip selected>{t('All')}</Chip>
+            <Chip>{t('Music')}</Chip>
+          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('Morning Jazz')}</CardTitle>
+              <CardDescription>{t('Live now · 12,400 listening')}</CardDescription>
+              <CardAction>
+                <Avatar name="Ada Lovelace" size="sm" />
+              </CardAction>
+            </CardHeader>
+            <Field>
+              <FieldLabel>{t('Email')}</FieldLabel>
+              <Input name={`email-${key}`} type="email" placeholder="you@example.com" autoComplete="email" />
+            </Field>
+            <Field orientation="horizontal">
+              <Switch name={`switch-${key}`} defaultChecked />
+              <FieldLabel>{t('Autoplay')}</FieldLabel>
+            </Field>
+            <Field orientation="horizontal">
+              <Checkbox name={`check-${key}`} defaultChecked />
+              <FieldLabel>{t('New episodes')}</FieldLabel>
+            </Field>
+          </Card>
+          <Alert tone="info">
+            <AlertTitle>{t('A new version is ready')}</AlertTitle>
+          </Alert>
+        </section>
+      ))}
+    </main>
+  )
+}
+
+const themes = params.get('view') === 'themes'
+const style = document.createElement('style')
+// The scales, then one theme for the page; the themes view adds each theme again, scoped to its column.
+style.textContent = [
+  scaleCss(),
+  themeCss(look.theme),
+  look.skin ?? '',
+  ...(themes
+    ? LOOK_NAMES.flatMap((key) => [
+        themeCss(LOOKS[key].theme, { scope: `[data-kit-theme="${key}"]` }),
+        (LOOKS[key].skin ?? '').replaceAll('[data-slot=', `[data-kit-theme="${key}"] [data-slot=`).replace(':root, ', ''),
+      ])
+    : []),
+].join('\n')
+document.head.append(style)
+if (scheme) document.documentElement.dataset.theme = scheme
+if (name === 'admin') document.documentElement.dataset.density = 'compact'
+document.documentElement.lang = lang
+createRoot(document.getElementById('root')!).render(themes ? <Themes /> : <Gallery />)

@@ -1,0 +1,176 @@
+/* The playground page's own layout. Everything inside the specimens is the kit's. */
+html,
+body {
+  margin: 0;
+}
+body,
+.demo-surface {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+.demo-page {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-4) var(--space-16);
+}
+.demo-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-block-end: var(--space-8);
+}
+.demo-top h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-display);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-display);
+  letter-spacing: -0.02em;
+}
+.demo-top p {
+  max-width: 34rem;
+  margin: var(--space-2) 0 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+.demo-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.demo-section {
+  margin-block-start: var(--space-10);
+}
+.demo-section > h2 {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-xl);
+}
+.demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.demo-row + .demo-row {
+  margin-block-start: var(--space-3);
+}
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-4);
+}
+.demo-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
+.demo-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: var(--space-3);
+}
+.demo-swatch {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+}
+.demo-swatch > span {
+  display: grid;
+  place-items: center;
+  height: 3.25rem;
+  font-weight: 600;
+}
+.demo-swatch > code {
+  display: block;
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-code);
+}
+.demo-type > * {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.demo-type > * + * {
+  margin-block-start: var(--space-2);
+}
+.demo-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.demo-shape {
+  display: grid;
+  place-items: center;
+  width: 6.5rem;
+  height: 4.5rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+  font-family: var(--font-code);
+  font-size: var(--font-size-xs);
+}
+.demo-media {
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-control);
+  background: linear-gradient(135deg, var(--chart-1), var(--chart-2));
+}
+.demo-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.demo-person small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+}
+.demo-report {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.demo-words {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+.demo-words :is(th, td) {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+/* All the themes side by side: each column is a scoped theme. */
+.demo-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.demo-theme {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-5);
+}
+.demo-theme h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-2xl);
+}
+.demo-theme > p {
+  margin: 0;
+  color: var(--muted-foreground);
+}

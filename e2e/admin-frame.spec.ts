@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectAccessible, expectFitsScreen } from './helpers'
 
-/** The new admin's frame (kit 0.9.0, playground /admin-next). */
+/** The new admin's frame (kit 0.9.0, playground /admin-next), on a plain page unless a path is given. */
 async function openFrame(page: Page, query = '') {
-  await page.goto(`/admin-next?${query}`)
+  await page.goto(`/admin-next?${query.includes('path=') ? query : `path=/admin/stats&${query}`}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 

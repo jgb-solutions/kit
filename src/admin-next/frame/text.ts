@@ -18,6 +18,9 @@ export type AdminFrameText = {
   back: string
   previous: string
   next: string
+  /** The toasts' region name, and their close button. */
+  notifications: string
+  dismiss: string
 }
 
 export const adminFrameTextEn: AdminFrameText = {
@@ -30,6 +33,8 @@ export const adminFrameTextEn: AdminFrameText = {
   back: 'Back',
   previous: 'Previous',
   next: 'Next',
+  notifications: 'Notifications',
+  dismiss: 'Dismiss',
 }
 
 export const adminFrameTextFr: AdminFrameText = {
@@ -42,6 +47,8 @@ export const adminFrameTextFr: AdminFrameText = {
   back: 'Retour',
   previous: 'Précédent',
   next: 'Suivant',
+  notifications: 'Notifications',
+  dismiss: 'Fermer',
 }
 
 export const adminFrameTextEs: AdminFrameText = {
@@ -54,6 +61,8 @@ export const adminFrameTextEs: AdminFrameText = {
   back: 'Volver',
   previous: 'Anterior',
   next: 'Siguiente',
+  notifications: 'Notificaciones',
+  dismiss: 'Cerrar',
 }
 
 export const adminFrameTextHt: AdminFrameText = {
@@ -66,4 +75,6 @@ export const adminFrameTextHt: AdminFrameText = {
   back: 'Retounen',
   previous: 'Anvan',
   next: 'Pwochen',
+  notifications: 'Notifikasyon',
+  dismiss: 'Fèmen',
 }

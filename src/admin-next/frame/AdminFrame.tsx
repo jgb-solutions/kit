@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 import { Badge, Kbd, VisuallyHidden } from '../../ui'
+import { AdminToaster } from '../feedback/toast'
 import { CloseIcon, MenuIcon, SearchIcon } from './icons'
 import { drawerOpen, SIDEBAR_QUERY, type DrawerEvent } from './layout'
 import { formatBadge, resolveNav, type AdminNav, type ResolvedItem, type ResolvedLink } from './nav'
@@ -111,7 +112,9 @@ export function AdminFrame({
           <NavContent nav={resolved} text={text} renderLink={renderLink} onNavigate={() => send('navigated')} />
         </AdminDrawer>
         <main data-slot="admin-main" id={mainId} tabIndex={-1}>
-          {children}
+          <AdminToaster label={text.notifications} dismiss={text.dismiss}>
+            {children}
+          </AdminToaster>
         </main>
       </div>
     </div>
@@ -285,7 +288,8 @@ export type AdminSearchProps = {
   text?: AdminFrameText
 }
 
-function editable(target: EventTarget | null): boolean {
+/** Typing goes to this element, so single-key shortcuts stay off. */
+export function editable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
@@ -302,7 +306,9 @@ export function AdminSearch({ onOpen, text = adminFrameTextEn }: AdminSearchProp
     setMac(/Mac|iPhone|iPad/.test(navigator.platform))
     const onKey = (event: KeyboardEvent) => {
       const palette = event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey
-      const slash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !editable(event.target)
+      // A list page takes / for its own search first (it marks the event handled).
+      const slash =
+        event.key === '/' && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !editable(event.target)
       if (!palette && !slash) return
       event.preventDefault()
       latest.current()
@@ -314,7 +320,9 @@ export function AdminSearch({ onOpen, text = adminFrameTextEn }: AdminSearchProp
     <button type="button" data-slot="admin-search" aria-keyshortcuts="Meta+K Control+K /" onClick={onOpen}>
       <SearchIcon />
       <span data-slot="admin-search-label">{text.search}</span>
-      <Kbd aria-hidden="true">{mac ? '⌘K' : 'Ctrl K'}</Kbd>
+      <span data-slot="admin-search-kbd" aria-hidden="true">
+        <Kbd>{mac ? '⌘K' : 'Ctrl K'}</Kbd>
+      </span>
     </button>
   )
 }

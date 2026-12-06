@@ -2,16 +2,31 @@
  * The new admin (kit 0.9.0, in progress): the frame with sample data. `?path=/admin/users` picks the
  * page, `?scheme=dark|light` forces a scheme, `?long=1` tries long names. Links stay in the playground.
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AdminFrame, AdminSearch, PageHeader, type AdminLink, type AdminNav } from '../src/admin-next/frame'
 import { scaleCss, themeCss } from '../src/tokens'
 import { adminTheme, ADMIN_THEME_SCOPE } from '../src/tokens/themes'
+import { listQueryString, parseListQuery } from '../src/admin-next/list'
 import { Badge, Button, VisuallyHidden, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../src/ui'
+import { UsersPage, usersSpec } from './admin-users'
 
 const params = new URLSearchParams(location.search)
 const scheme = params.get('scheme') === 'dark' ? 'dark' : params.get('scheme') === 'light' ? 'light' : undefined
 const long = params.has('long')
+const empty = params.has('empty')
+// The playground's own settings stay in the URL; the page's path and the list's query sit beside them.
+const own = ['scheme', 'long', 'empty'].flatMap((key) => (params.has(key) ? [[key, params.get(key)!]] : []))
+const toPlayground = (href: string) => {
+  const [path = '', search = ''] = href.split('?')
+  const next = new URLSearchParams([...own, ['path', path]])
+  for (const [key, value] of new URLSearchParams(search)) next.append(key, value)
+  return `?${next}`
+}
+const fromLocation = () => {
+  const current = new URLSearchParams(location.search)
+  return { path: current.get('path') ?? '/admin/users', search: current }
+}
 
 // Lucide's icons (ISC licence): house, users, flag, file-text, chart-column, settings.
 const icon = (...paths: string[]) => (
@@ -77,21 +92,31 @@ style.textContent = [scaleCss(), themeCss(adminTheme, { scope: ADMIN_THEME_SCOPE
 document.head.append(style)
 
 function App() {
-  const [path, setPath] = useState(params.get('path') ?? '/admin/users')
+  const [{ path, search }, setLocation] = useState(fromLocation)
   const [searched, setSearched] = useState(0)
-  // Links stay in the playground: the path goes in the URL, the page doesn't reload.
+  useEffect(() => {
+    const onPop = () => setLocation(fromLocation())
+    addEventListener('popstate', onPop)
+    return () => removeEventListener('popstate', onPop)
+  }, [])
+  const go = (href: string) => {
+    history.pushState(null, '', toPlayground(href))
+    setLocation(fromLocation())
+  }
+  // Links stay in the playground: the path and query go in the URL, the page doesn't reload.
   const link: AdminLink = ({ href, onClick, ...props }) => (
     <a
       {...props}
-      href={`?${new URLSearchParams({ ...Object.fromEntries(params), path: href })}`}
+      href={toPlayground(href)}
       onClick={(event) => {
         onClick?.(event)
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
         event.preventDefault()
-        history.pushState(null, '', event.currentTarget.href)
-        setPath(href)
+        go(href)
       }}
     />
   )
+  const query = parseListQuery(search, usersSpec)
   const title =
     nav.main
       .concat(nav.groups![0]!.items, [nav.settings!])
@@ -118,25 +143,33 @@ function App() {
     >
       <PageHeader
         title={title}
-        badge={path === '/admin/users' ? <Badge variant="secondary">2,481</Badge> : undefined}
         backTo={path.split('/').length > 3 ? { href: '/admin/users', label: 'Users' } : undefined}
-        secondaryActions={<Button variant="secondary">Export</Button>}
+        secondaryActions={<Button variant="outline">Export</Button>}
         primaryAction={<Button>Add user</Button>}
         renderLink={link}
       />
-      <Card>
-        <CardHeader>
-          <CardTitle>The page goes here</CardTitle>
-          <CardDescription>
-            Lists, details and settings come in the next pull requests. Search opened {searched} time{searched === 1 ? '' : 's'}.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {Array.from({ length: 24 }, (_, i) => (
-            <p key={i}>Row {i + 1}: long enough to scroll the page, so you can see the nav stay put.</p>
-          ))}
-        </CardContent>
-      </Card>
+      {path === '/admin/users' ? (
+        <UsersPage
+          query={query}
+          onQueryChange={(next) => go(`/admin/users${listQueryString(next, usersSpec)}`)}
+          renderLink={link}
+          empty={empty}
+        />
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>The page goes here</CardTitle>
+            <CardDescription>
+              Details and settings come in the next pull requests. Search opened {searched} time{searched === 1 ? '' : 's'}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {Array.from({ length: 24 }, (_, i) => (
+              <p key={i}>Row {i + 1}: long enough to scroll the page, so you can see the nav stay put.</p>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </AdminFrame>
   )
 }

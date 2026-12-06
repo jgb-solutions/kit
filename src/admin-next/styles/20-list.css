@@ -1,0 +1,505 @@
+/*
+ * List pages: views, the filter bar and its chips, the table and its bulk bar, the phone's rows, the
+ * count and the pages. Tokens only, every selector inside :where(). The table shows from 640 px; the
+ * rows below it.
+ */
+:where([data-slot='admin-index']) {
+  --admin-row-height: 2.75rem;
+  --admin-select-width: 2.75rem;
+  scroll-margin-top: calc(var(--admin-topbar-height, 3.5rem) + var(--space-2));
+}
+@media (pointer: coarse) {
+  :where([data-slot='admin-index']) {
+    --admin-row-height: var(--hit-min);
+  }
+}
+
+:where(
+  [data-slot='admin-view'],
+  [data-slot='admin-sort-button'],
+  [data-slot='admin-row-link'],
+  [data-slot='admin-filter-chip-remove'],
+  [data-slot='admin-list-pager']
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Views: link tabs that scroll sideways on a phone. */
+:where([data-slot='admin-views']) {
+  margin-bottom: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+:where([data-slot='admin-views'] > ul) {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+}
+:where([data-slot='admin-view']) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--easing-out);
+}
+:where([data-slot='admin-view']):hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+:where([data-slot='admin-view'])[aria-current='page'] {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: var(--elevation-1);
+}
+
+/* The card around the toolbar, the table and the footer. */
+:where([data-slot='admin-index-card']) {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--elevation-1);
+  overflow: clip;
+}
+:where([data-slot='admin-index-toolbar']) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Filter bar. */
+:where([data-slot='admin-filter-bar']) {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+:where([data-slot='admin-filter-controls']) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+:where([data-slot='admin-filter-controls'] > [data-slot='input']) {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+:where([data-slot='admin-filter-menus']) {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--space-2);
+  min-width: 0;
+}
+:where([data-slot='admin-filter-select'][data-active] [data-slot='native-select-control']) {
+  border-color: var(--primary);
+}
+:where([data-slot='admin-filter-chips']) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where([data-slot='admin-filter-chip']) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.75rem;
+  padding-inline: var(--space-3) var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: var(--line-height-xs);
+  animation: admin-pop-in var(--duration-base) var(--easing-out);
+}
+:where([data-slot='admin-filter-chip-remove']) {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+:where([data-slot='admin-filter-chip-remove']):hover {
+  background: var(--accent);
+}
+:where([data-slot='admin-filter-chip-remove'] [data-icon]) {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* The thin bar while new rows load: it waits 200 ms, so a fast answer shows nothing. */
+:where([data-slot='admin-list-progress']) {
+  position: relative;
+  height: 2px;
+  margin-top: -2px;
+  overflow: hidden;
+  opacity: 0;
+}
+:where([data-slot='admin-index'][data-refreshing] [data-slot='admin-list-progress']) {
+  opacity: 1;
+  transition: opacity var(--duration-fast) linear 200ms;
+}
+:where([data-slot='admin-list-progress'])::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: var(--primary);
+  content: '';
+  animation: admin-progress 1.1s var(--easing-out) infinite;
+}
+@keyframes admin-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+/* The previous rows stay, a little faded, while the new ones load. */
+:where([data-slot='admin-index'][data-refreshing] :is([data-slot='admin-table'] tbody, [data-slot='admin-list-rows'])) {
+  opacity: 0.6;
+  transition: opacity var(--duration-base) linear 200ms;
+}
+
+/* The table (640 px and up). */
+:where([data-slot='admin-table-wrap']) {
+  position: relative;
+  overflow-x: auto;
+}
+:where([data-slot='admin-table']) {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  view-transition-name: admin-rows;
+}
+:where([data-slot='admin-table'] th, [data-slot='admin-table'] td) {
+  height: var(--admin-row-height);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+:where([data-slot='admin-table'] [data-align='end']) {
+  text-align: end;
+}
+:where([data-slot='admin-table'] thead th) {
+  height: 2.5rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-xs);
+}
+:where([data-slot='admin-table'] tbody tr:last-child > *) {
+  border-bottom: 0;
+}
+:where([data-slot='admin-table'] tbody th) {
+  font-weight: 600;
+}
+:where([data-slot='admin-select-cell']) {
+  width: var(--admin-select-width);
+  padding-inline-end: 0;
+}
+:where([data-slot='admin-sort-button']) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:where([data-slot='admin-sort-button']):hover {
+  color: var(--foreground);
+}
+:where([data-slot='admin-sort-button'] [data-icon]) {
+  width: 0.875rem;
+  height: 0.875rem;
+  opacity: 0;
+}
+:where([data-slot='admin-sort-button'][data-sorted] [data-icon]),
+:where([data-slot='admin-sort-button']):hover [data-icon] {
+  opacity: 1;
+}
+
+/* Rows: the whole row opens the record; hover, keyboard focus and selection each show. */
+:where([data-slot='admin-table-row'], [data-slot='admin-list-row']) {
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--easing-out);
+}
+:where([data-slot='admin-table-row'], [data-slot='admin-list-row']):hover {
+  background: color-mix(in oklab, var(--accent) 55%, transparent);
+}
+:where([data-slot='admin-table-row'], [data-slot='admin-list-row']):focus-within {
+  background: var(--accent);
+}
+:where([data-slot='admin-table-row'], [data-slot='admin-list-row'])[data-selected] {
+  background: color-mix(in oklab, var(--primary) 14%, var(--card));
+}
+:where([data-slot='admin-row-link']) {
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+}
+:where([data-slot='admin-table-row']):hover :where([data-slot='admin-row-link']) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Skeleton rows on the first load: the same height as real rows, so nothing moves. */
+:where([data-slot='admin-skeleton-row'] [data-slot='skeleton']) {
+  display: block;
+  width: 70%;
+  height: 0.75rem;
+}
+:where([data-slot='admin-skeleton-row'] [data-slot='skeleton'][data-shape='box']) {
+  width: 1rem;
+  height: 1rem;
+}
+:where([data-slot='admin-skeleton-row'] [data-align='end'] [data-slot='skeleton']) {
+  width: 40%;
+  margin-inline-start: auto;
+}
+
+/* The bulk bar: over the header row (which stays for screen readers), sliding in. */
+:where([data-slot='admin-bulk-bar']) {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  inset-inline: var(--admin-select-width) 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 2.5rem;
+  padding-inline: var(--space-3) var(--space-2);
+  background: var(--muted);
+  color: var(--foreground);
+  font-weight: 600;
+  animation: admin-bulk-in var(--duration-base) var(--easing-out);
+}
+:where([data-slot='admin-bulk-actions']) {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+@keyframes admin-bulk-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes admin-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Empty and no results. */
+:where([data-slot='admin-empty-cell']) {
+  height: auto;
+  padding: var(--space-10) var(--space-4);
+  white-space: normal;
+  cursor: default;
+}
+
+/* Footer: the count, then the pages. */
+:where([data-slot='admin-index-footer']) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+:where([data-slot='admin-list-pages']) {
+  display: inline-flex;
+  gap: 1px;
+}
+:where([data-slot='admin-list-pager']) {
+  display: inline-grid;
+  place-items: center;
+  width: var(--admin-item-height, var(--control-md));
+  height: var(--admin-item-height, var(--control-md));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+}
+:where(a[data-slot='admin-list-pager']):hover {
+  background: var(--accent);
+}
+:where([data-slot='admin-list-pager'][aria-disabled='true']) {
+  color: var(--muted-foreground);
+  opacity: 0.5;
+}
+
+/* Phones: rows instead of the table, a Select button, the bulk bar fixed at the bottom. */
+:where([data-slot='admin-list-rows']) {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  view-transition-name: admin-rows-phone;
+}
+:where([data-slot='admin-list-empty'], [data-phone-only]) {
+  display: none;
+}
+@media (max-width: 639.98px) {
+  :where([data-slot='admin-table']) {
+    display: none;
+  }
+  :where([data-slot='admin-list-rows']) {
+    display: block;
+  }
+  :where([data-slot='admin-list-empty']) {
+    display: block;
+    padding: var(--space-8) var(--space-4);
+  }
+  :where([data-phone-only]) {
+    display: block;
+  }
+  /* Phones: the menus in one row that scrolls sideways (a sheet once kit/ui's lands). */
+  :where([data-slot='admin-filter-menus']) {
+    flex-basis: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  :where([data-slot='admin-filter-menus'] > *) {
+    flex: none;
+  }
+  :where([data-slot='admin-bulk-bar']) {
+    position: fixed;
+    z-index: 15;
+    inset: auto 0 0;
+    flex-wrap: wrap;
+    height: auto;
+    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--card);
+    box-shadow: var(--elevation-3);
+    animation-name: admin-bulk-up;
+  }
+  /* The count and Clear on top, the actions under them, side by side. */
+  :where([data-slot='admin-bulk-bar'] > [data-slot='button']:last-child) {
+    margin-inline-start: auto;
+  }
+  :where([data-slot='admin-bulk-actions']) {
+    flex-basis: 100%;
+    order: 1;
+    margin-inline-start: 0;
+  }
+  :where([data-slot='admin-bulk-actions'] > *) {
+    flex: 1;
+  }
+  :where([data-slot='admin-index'][data-selecting]) {
+    padding-bottom: 7rem;
+  }
+}
+@keyframes admin-bulk-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+:where([data-slot='admin-list-row']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3.75rem;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+:where([data-slot='admin-list-row'] > [data-slot='admin-row-link']) {
+  flex: 1;
+  min-width: 0;
+}
+:where([data-slot='admin-list-row-body']) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+:where([data-slot='admin-list-row-primary']) {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where([data-slot='admin-list-row-secondary']) {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where([data-slot='admin-list-row-end']) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+:where([data-slot='admin-list-row'] [data-slot='skeleton']) {
+  display: block;
+  width: 60%;
+  height: 0.75rem;
+}
+:where([data-slot='admin-list-row'] [data-slot='skeleton'][data-shape='short']) {
+  width: 35%;
+}
+:where([data-slot='admin-list-row'] [data-slot='admin-list-row-body']) {
+  flex: 1;
+}
+
+/* Page changes: the old rows fade out as the new ones fade in. */
+::view-transition-old(admin-rows),
+::view-transition-old(admin-rows-phone) {
+  animation: admin-fade-out var(--duration-base) var(--easing-in) both;
+}
+::view-transition-new(admin-rows),
+::view-transition-new(admin-rows-phone) {
+  animation: admin-fade-in var(--duration-base) var(--easing-out) both;
+}
+@keyframes admin-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes admin-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where([data-slot='admin-bulk-bar'], [data-slot='admin-filter-chip'], [data-slot='admin-list-progress'])::before,
+  :where([data-slot='admin-bulk-bar'], [data-slot='admin-filter-chip']) {
+    animation: none;
+  }
+}

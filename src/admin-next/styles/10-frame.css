@@ -172,7 +172,8 @@
     background: transparent;
     color: inherit;
   }
-  :where([data-slot='admin-search'] [data-slot='kbd']) {
+  /* A wrapper of ours, so kit/ui's own display rule for <Kbd> never wins over it. */
+  :where([data-slot='admin-search-kbd']) {
     display: none;
   }
   /* Out of sight, still the button's name. */

@@ -133,7 +133,18 @@ function Tokens() {
       <Section title="Colours">
         <div className="demo-swatches">
           {SWATCHES.map((token) => {
-            const on = ['destructive', 'success', 'warning', 'info', 'primary', 'secondary', 'accent', 'muted', 'card'].includes(token)
+            const on = [
+              'destructive',
+              'destructiveSolid',
+              'success',
+              'warning',
+              'info',
+              'primary',
+              'secondary',
+              'accent',
+              'muted',
+              'card',
+            ].includes(token)
               ? `var(${cssVar(token)}-foreground${token === 'muted' ? ', var(--foreground)' : ''})`
               : 'var(--foreground)'
             return (

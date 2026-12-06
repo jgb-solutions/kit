@@ -10,8 +10,8 @@ async function openList(page: Page, query = '') {
 }
 const stayed = (page: Page) => page.evaluate(() => (window as Window & { stayed?: boolean }).stayed === true)
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 640
-const rowsOf = (page: Page) =>
-  wide(page) ? page.locator('[data-slot="admin-table"] tbody tr[data-row-id]') : page.locator('[data-slot="admin-list-rows"] [data-row-id]')
+// One table for every width (it stacks into cards on narrow screens).
+const rowsOf = (page: Page) => page.locator('[data-slot="admin-table"] tbody tr[data-row-id]')
 
 for (const scheme of ['light', 'dark'] as const)
   test(`the list is accessible and fits the screen (${scheme})`, async ({ page }) => {
@@ -117,6 +117,37 @@ test('bulk actions are instant, with Undo in a toast that stays', async ({ page 
 test.describe('wide screens', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) < 640, 'table only')
 
+  test('the header row sticks under the top bar while the page scrolls', async ({ page }) => {
+    await openList(page)
+    await page.evaluate(() => scrollTo(0, 1200))
+    const header = page.getByRole('columnheader', { name: 'Email' })
+    await expect.poll(async () => Math.round((await header.boundingBox())!.y)).toBe(56)
+  })
+
+  test('too wide for its room: a focusable, named region that scrolls, the name column staying put', async ({ page }) => {
+    await page.setViewportSize({ width: 760, height: 800 })
+    await openList(page)
+    const region = page.getByRole('region', { name: 'Users' })
+    await expect(region).toHaveAttribute('tabindex', '0')
+    const name = rowsOf(page).first().getByRole('rowheader')
+    const before = (await name.boundingBox())!.x
+    await region.focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+    expect(Math.round((await name.boundingBox())!.x)).toBe(Math.round(before))
+    await expectAccessible(page)
+  })
+
+  test('only the sorted column shows an arrow', async ({ page }) => {
+    await openList(page)
+    const icons = page.locator('[data-slot="admin-sort-icon"]').filter({ visible: true })
+    await expect(icons).toHaveCount(1)
+    await expect(
+      page.getByRole('columnheader', { name: 'Joined' }).locator('[data-slot="admin-sort-icon"]').filter({ visible: true }),
+    ).toHaveAttribute('data-direction', 'descending')
+  })
+
   test('a real table: caption, headers, the sorted column says its order', async ({ page }) => {
     await openList(page)
     const table = page.getByRole('table', { name: 'Users' })
@@ -173,10 +204,23 @@ test.describe('wide screens', () => {
 test.describe('phones', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) >= 640, 'phones only')
 
-  test('rows instead of the table; Select mode, then taps select', async ({ page }) => {
+  test('the table stacks into cards (still a table); Select mode, then taps select', async ({ page }) => {
     await openList(page)
-    await expect(page.getByRole('table')).toBeHidden()
-    await expect(page.getByRole('list', { name: 'Users' })).toBeVisible()
+    const table = page.getByRole('table', { name: 'Users' })
+    await expect(table).toBeVisible()
+    await expect(table.getByRole('columnheader').first()).toBeHidden()
+    // Each card: title, second line, badge, and "Column: value" lines; rows are still rows.
+    const first = rowsOf(page).first()
+    await expect(first.getByRole('rowheader')).toBeVisible()
+    await expect(first.locator('[data-label="Posts"]')).toBeVisible()
+    await expect(first.locator('[data-label="Role"]')).toBeHidden()
+    expect(await first.locator('[data-label="Posts"]').evaluate((cell) => getComputedStyle(cell, '::before').content)).toBe('"Posts: "')
+    // A tap on the card opens the record, outside Select mode.
+    // The title's link covers the card, so the tap lands on it.
+    await first.locator('[data-label="Joined"]').click({ force: true })
+    await expect(page).toHaveURL(/path=%2Fadmin%2Fusers%2Fu\d+/)
+    await page.goBack()
+    await expect(rowsOf(page).first()).toBeVisible()
     await page.getByRole('button', { name: 'Select', exact: true }).click()
     await rowsOf(page).nth(0).click()
     await rowsOf(page).nth(2).click()

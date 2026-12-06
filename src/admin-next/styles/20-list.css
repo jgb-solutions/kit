@@ -1,7 +1,7 @@
 /*
- * List pages: views, the filter bar and its chips, the table and its bulk bar, the phone's rows, the
- * count and the pages. Tokens only, every selector inside :where(). The table shows from 640 px; the
- * rows below it.
+ * List pages: views, the filter bar and its chips, the table and its bulk bar, the
+ * count and the pages. Tokens only, every selector inside :where(). One table: under 600 px of room
+ * (a container query) it restyles into cards.
  */
 :where([data-slot='admin-index']) {
   --admin-row-height: 2.75rem;
@@ -177,19 +177,30 @@
   }
 }
 /* The previous rows stay, a little faded, while the new ones load. */
-:where([data-slot='admin-index'][data-refreshing] :is([data-slot='admin-table'] tbody, [data-slot='admin-list-rows'])) {
+:where([data-slot='admin-index'][data-refreshing] [data-slot='admin-table'] tbody) {
   opacity: 0.6;
   transition: opacity var(--duration-base) linear 200ms;
 }
 
-/* The table (640 px and up). */
+/* The table. Row colours come from --admin-row-bg, painted on the cells, so sticky cells keep them. */
+:where([data-slot='admin-index-card']) {
+  container: admin-index / inline-size;
+}
 :where([data-slot='admin-table-wrap']) {
   position: relative;
+}
+/* Wider than its room: it scrolls sideways (the header then stops sticking to the page). */
+:where([data-slot='admin-table-wrap'][data-scrolls]) {
   overflow-x: auto;
+}
+:where([data-slot='admin-table-wrap']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 :where([data-slot='admin-table']) {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-variant-numeric: tabular-nums;
   view-transition-name: admin-rows;
 }
@@ -197,20 +208,50 @@
   height: var(--admin-row-height);
   padding: 0 var(--space-3);
   border-bottom: 1px solid var(--border);
+  background: linear-gradient(var(--admin-row-bg, transparent), var(--admin-row-bg, transparent)), var(--card);
   text-align: start;
   vertical-align: middle;
   white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--easing-out);
 }
 :where([data-slot='admin-table'] [data-align='end']) {
   text-align: end;
 }
+/* The header row stays under the top bar while the page scrolls. */
 :where([data-slot='admin-table'] thead th) {
+  position: sticky;
+  z-index: 1;
+  top: var(--admin-topbar-height, 0px);
   height: 2.5rem;
   background: var(--muted);
   color: var(--muted-foreground);
   font-size: var(--font-size-xs);
   font-weight: 600;
   line-height: var(--line-height-xs);
+}
+:where([data-slot='admin-table-wrap'][data-scrolls] thead th) {
+  top: 0;
+}
+/* Scrolling sideways, the checkbox and the primary column stay in view. */
+:where([data-slot='admin-table-wrap'][data-scrolls]) :where([data-slot='admin-select-cell']) {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+}
+:where([data-slot='admin-table-wrap'][data-scrolls]) :where([data-slot='admin-primary-cell'], thead th[data-primary]) {
+  position: sticky;
+  z-index: 1;
+  left: var(--admin-sticky-start, 0px);
+  box-shadow: 1px 0 0 var(--border);
+}
+:where([data-slot='admin-table-wrap'][data-scrolls] thead th) {
+  z-index: 2;
+}
+:where([data-slot='admin-table-wrap'][data-scrolls] thead :is(th[data-primary], [data-slot='admin-select-cell'])) {
+  z-index: 3;
+}
+:where([data-slot='admin-index'][data-has-select]) {
+  --admin-sticky-start: var(--admin-select-width);
 }
 :where([data-slot='admin-table'] tbody tr:last-child > *) {
   border-bottom: 0;
@@ -220,6 +261,7 @@
 }
 :where([data-slot='admin-select-cell']) {
   width: var(--admin-select-width);
+  min-width: var(--admin-select-width);
   padding-inline-end: 0;
 }
 :where([data-slot='admin-sort-button']) {
@@ -238,29 +280,31 @@
 :where([data-slot='admin-sort-button']):hover {
   color: var(--foreground);
 }
-:where([data-slot='admin-sort-button'] [data-icon]) {
+/* The arrow follows the header's aria-sort; unsorted columns show none. */
+:where([data-slot='admin-sort-icon']) {
+  display: none;
+}
+:where([aria-sort='ascending'] [data-slot='admin-sort-icon'][data-direction='ascending']),
+:where([aria-sort='descending'] [data-slot='admin-sort-icon'][data-direction='descending']) {
+  display: inline-grid;
+}
+:where([data-slot='admin-sort-icon'] [data-icon]) {
   width: 0.875rem;
   height: 0.875rem;
-  opacity: 0;
-}
-:where([data-slot='admin-sort-button'][data-sorted] [data-icon]),
-:where([data-slot='admin-sort-button']):hover [data-icon] {
-  opacity: 1;
 }
 
 /* Rows: the whole row opens the record; hover, keyboard focus and selection each show. */
-:where([data-slot='admin-table-row'], [data-slot='admin-list-row']) {
+:where([data-slot='admin-table-row']) {
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--easing-out);
 }
-:where([data-slot='admin-table-row'], [data-slot='admin-list-row']):hover {
-  background: color-mix(in oklab, var(--accent) 55%, transparent);
+:where([data-slot='admin-table-row']):hover {
+  --admin-row-bg: color-mix(in oklab, var(--accent) 55%, transparent);
 }
-:where([data-slot='admin-table-row'], [data-slot='admin-list-row']):focus-within {
-  background: var(--accent);
+:where([data-slot='admin-table-row']):focus-within {
+  --admin-row-bg: var(--accent);
 }
-:where([data-slot='admin-table-row'], [data-slot='admin-list-row'])[data-selected] {
-  background: color-mix(in oklab, var(--primary) 14%, var(--card));
+:where([data-slot='admin-table-row'])[data-selected] {
+  --admin-row-bg: color-mix(in oklab, var(--primary) 14%, transparent);
 }
 :where([data-slot='admin-row-link']) {
   border-radius: var(--radius-control);
@@ -287,16 +331,20 @@
   margin-inline-start: auto;
 }
 
-/* The bulk bar: over the header row (which stays for screen readers), sliding in. */
+/*
+ * The bulk bar: over the header row (which stays for screen readers), sticking with it, sliding in.
+ * Its negative margin lays it on the header instead of above it.
+ */
 :where([data-slot='admin-bulk-bar']) {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  inset-inline: var(--admin-select-width) 0;
+  position: sticky;
+  z-index: 3;
+  top: var(--admin-topbar-height, 0px);
   display: flex;
   align-items: center;
   gap: var(--space-2);
   height: 2.5rem;
+  margin-bottom: -2.5rem;
+  margin-inline-start: var(--admin-select-width);
   padding-inline: var(--space-3) var(--space-2);
   background: var(--muted);
   color: var(--foreground);
@@ -361,32 +409,135 @@
   opacity: 0.5;
 }
 
-/* Phones: rows instead of the table, a Select button, the bulk bar fixed at the bottom. */
-:where([data-slot='admin-list-rows']) {
-  display: none;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  view-transition-name: admin-rows-phone;
-}
-:where([data-slot='admin-list-empty'], [data-phone-only]) {
+/* The Select button (and its mode) only where the table stacks. */
+:where([data-slot='admin-select-toggle']) {
   display: none;
 }
-@media (max-width: 639.98px) {
-  :where([data-slot='admin-table']) {
+
+/*
+ * Stacked: under 600 px of room (a phone, or a narrow card on a desktop) each row is a card: the
+ * title and second line, the badge at the end, then "Column: value" lines. Same table, same
+ * semantics (the component sets the table roles, as some browsers drop them on display changes).
+ */
+@container admin-index (width < 600px) {
+  :where([data-slot='admin-select-toggle']) {
+    display: block;
+  }
+  :where([data-slot='admin-table'], [data-slot='admin-table'] tbody) {
+    display: block;
+  }
+  :where([data-slot='admin-table'] thead) {
     display: none;
   }
-  :where([data-slot='admin-list-rows']) {
+  :where([data-slot='admin-table'] tbody tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'title badge' 'line badge';
+    column-gap: var(--space-3);
+    align-items: center;
+    min-height: 3.75rem;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(var(--admin-row-bg, transparent), var(--admin-row-bg, transparent)), var(--card);
+  }
+  :where([data-slot='admin-table'] tbody tr:last-child) {
+    border-bottom: 0;
+  }
+  :where([data-slot='admin-table'] tbody :is(th, td)) {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: start;
+  }
+  :where([data-slot='admin-table'] tbody [data-slot='admin-select-cell']) {
+    display: none;
+    grid-area: check;
+    width: auto;
+    min-width: 0;
+  }
+  :where([data-slot='admin-index'][data-selecting] [data-slot='admin-table'] tbody [data-slot='admin-select-cell']) {
     display: block;
   }
-  :where([data-slot='admin-list-empty']) {
-    display: block;
-    padding: var(--space-8) var(--space-4);
+  :where([data-slot='admin-index'][data-selecting] [data-slot='admin-table'] tbody tr) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'check title badge' 'check line badge';
   }
-  :where([data-phone-only]) {
+  :where([data-slot='admin-table'] tbody [data-phone='title']) {
+    grid-area: title;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='line']) {
+    grid-area: line;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+    text-overflow: ellipsis;
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='badge']) {
+    grid-area: badge;
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='value']) {
+    grid-column: title / badge;
+    color: var(--muted-foreground);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='value'])::before {
+    content: attr(data-label) ': ';
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='hide']) {
+    display: none;
+  }
+  /* The link covers the card, so a tap anywhere opens the record. */
+  :where([data-slot='admin-table'] tbody [data-slot='admin-row-link'])::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  :where([data-slot='admin-table'] tbody tr) {
+    position: relative;
+  }
+  :where([data-slot='admin-table'] tbody [data-slot='admin-select-cell']) {
+    position: relative;
+    z-index: 1;
+  }
+  :where([data-slot='admin-table'] [data-slot='admin-skeleton-row'] [data-phone]:not([data-phone='title'], [data-phone='line'])) {
+    display: none;
+  }
+  :where([data-slot='admin-table'] [data-slot='admin-skeleton-row'] [data-phone='line'] [data-slot='skeleton']) {
+    width: 45%;
+  }
+  :where([data-slot='admin-table'] [data-slot='admin-empty-row']) {
     display: block;
   }
-  /* Phones: the menus in one row that scrolls sideways (a sheet once kit/ui's lands). */
+  /* Bulk bar: in the flow above the cards, a full row. */
+  :where([data-slot='admin-bulk-bar']) {
+    flex-wrap: wrap;
+    height: auto;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  :where([data-slot='admin-bulk-clear']) {
+    margin-inline-start: auto;
+  }
+  /* The actions share the row equally (a grid, so no button rule of kit/ui's can undo it). */
+  :where([data-slot='admin-bulk-actions']) {
+    display: grid;
+    flex-basis: 100%;
+    order: 1;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    margin-inline-start: 0;
+  }
+  :where([data-slot='admin-filter-controls'] > [data-slot='input']) {
+    flex-basis: 12rem;
+  }
+  /* The menus in one row that scrolls sideways (a sheet once kit/ui's lands). */
   :where([data-slot='admin-filter-menus']) {
     flex-basis: 100%;
     overflow-x: auto;
@@ -395,29 +546,20 @@
   :where([data-slot='admin-filter-menus'] > *) {
     flex: none;
   }
+}
+
+/* Phones: the bulk bar is fixed at the bottom, within thumb's reach. */
+@media (max-width: 639.98px) {
   :where([data-slot='admin-bulk-bar']) {
     position: fixed;
     z-index: 15;
     inset: auto 0 0;
-    flex-wrap: wrap;
-    height: auto;
-    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--border);
+    border-bottom: 0;
     background: var(--card);
     box-shadow: var(--elevation-3);
     animation-name: admin-bulk-up;
-  }
-  /* The count and Clear on top, the actions under them, side by side. */
-  :where([data-slot='admin-bulk-bar'] > [data-slot='button']:last-child) {
-    margin-inline-start: auto;
-  }
-  :where([data-slot='admin-bulk-actions']) {
-    flex-basis: 100%;
-    order: 1;
-    margin-inline-start: 0;
-  }
-  :where([data-slot='admin-bulk-actions'] > *) {
-    flex: 1;
   }
   :where([data-slot='admin-index'][data-selecting]) {
     padding-bottom: 7rem;
@@ -428,62 +570,12 @@
     transform: translateY(100%);
   }
 }
-:where([data-slot='admin-list-row']) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 3.75rem;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
-}
-:where([data-slot='admin-list-row'] > [data-slot='admin-row-link']) {
-  flex: 1;
-  min-width: 0;
-}
-:where([data-slot='admin-list-row-body']) {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-:where([data-slot='admin-list-row-primary']) {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-:where([data-slot='admin-list-row-secondary']) {
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-:where([data-slot='admin-list-row-end']) {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-}
-:where([data-slot='admin-list-row'] [data-slot='skeleton']) {
-  display: block;
-  width: 60%;
-  height: 0.75rem;
-}
-:where([data-slot='admin-list-row'] [data-slot='skeleton'][data-shape='short']) {
-  width: 35%;
-}
-:where([data-slot='admin-list-row'] [data-slot='admin-list-row-body']) {
-  flex: 1;
-}
 
 /* Page changes: the old rows fade out as the new ones fade in. */
-::view-transition-old(admin-rows),
-::view-transition-old(admin-rows-phone) {
+::view-transition-old(admin-rows) {
   animation: admin-fade-out var(--duration-base) var(--easing-in) both;
 }
-::view-transition-new(admin-rows),
-::view-transition-new(admin-rows-phone) {
+::view-transition-new(admin-rows) {
   animation: admin-fade-in var(--duration-base) var(--easing-out) both;
 }
 @keyframes admin-fade-out {

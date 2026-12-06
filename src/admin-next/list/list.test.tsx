@@ -62,7 +62,6 @@ const render = (props: Partial<ResourceIndexProps<Row>> = {}, search = '') =>
       rowId={(row) => row.id}
       rowLabel={(row) => row.name}
       rowHref={(row) => `/admin/users/${row.id}`}
-      rowToMobile={(row) => ({ primary: row.name })}
       total={31_487}
       pageInfo={{ next: 'u2' }}
       bulkActions={[{ key: 'suspend', label: 'Suspend', run: () => {} }]}
@@ -73,9 +72,9 @@ const render = (props: Partial<ResourceIndexProps<Row>> = {}, search = '') =>
 describe('ResourceIndex', () => {
   test('a real table: caption, column headers, each row named by its linked primary cell', () => {
     const html = render()
-    expect(html).toContain('<caption><span data-slot="visually-hidden">Users</span></caption>')
-    expect(html).toContain('<th scope="col" data-align="end"')
-    expect(html).toMatch(/<th scope="row"[^>]*><a href="\/admin\/users\/u1" data-slot="admin-row-link">Ada<\/a><\/th>/)
+    expect(html).toMatch(/<caption id="[^"]+"><span data-slot="visually-hidden">Users<\/span><\/caption>/)
+    expect(html).toContain('<th scope="col" role="columnheader" data-align="end"')
+    expect(html).toMatch(/<th scope="row" role="rowheader"[^>]*><a href="\/admin\/users\/u1" data-slot="admin-row-link">Ada<\/a><\/th>/)
     expect(html).toContain('aria-label="Select Ada"')
     expect(html).toContain('aria-label="Select all on this page"')
   })
@@ -113,6 +112,14 @@ describe('ResourceIndex', () => {
     expect(filtered).not.toContain('No users yet')
     expect(filtered).toContain('Nothing matches “zed”.')
     expect(filtered).toContain('Clear filters')
+  })
+
+  test('one table for every width: each cell says its part and its column for the stacked cards', () => {
+    const html = render()
+    expect(html).not.toContain('admin-list-rows')
+    expect(html).toContain('data-phone="title"')
+    expect(html).toContain('data-phone="value" data-label="Posts"')
+    expect(html.match(/role="row"/g)).toHaveLength(3)
   })
 
   test('no bulk actions, no checkboxes', () => {

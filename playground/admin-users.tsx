@@ -183,11 +183,12 @@ const columns: ListColumn<User>[] = [
       </span>
     ),
   },
-  { key: 'email', header: 'Email', cell: (user) => <span style={{ color: 'var(--muted-foreground)' }}>{user.email}</span> },
-  { key: 'role', header: 'Role', cell: (user) => (user.role === 'admin' ? <Badge variant="info">Admin</Badge> : 'User') },
+  { key: 'email', header: 'Email', phone: 'line', cell: (user) => <span style={{ color: 'var(--muted-foreground)' }}>{user.email}</span> },
+  { key: 'role', header: 'Role', phone: 'hide', cell: (user) => (user.role === 'admin' ? <Badge variant="info">Admin</Badge> : 'User') },
   {
     key: 'status',
     header: 'Status',
+    phone: 'badge',
     cell: (user) => <Badge variant={statusBadge[user.status].variant}>{statusBadge[user.status].label}</Badge>,
   },
   { key: 'posts', header: 'Posts', align: 'end', sort: 'posts', cell: (user) => number.format(user.posts) },
@@ -278,11 +279,6 @@ export function UsersPage({
       rowId={(user) => user.id}
       rowLabel={(user) => user.name}
       rowHref={(user) => `/admin/users/${user.id}`}
-      rowToMobile={(user) => ({
-        primary: user.name,
-        secondary: user.email,
-        badge: <Badge variant={statusBadge[user.status].variant}>{statusBadge[user.status].label}</Badge>,
-      })}
       total={empty ? 0 : data?.total}
       totalExact
       pageInfo={data?.pageInfo}

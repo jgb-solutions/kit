@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Button, Checkbox, Empty, EmptyActions, EmptyDescription, EmptyTitle, Skeleton, VisuallyHidden } from '../../ui'
 import { editable, plainAdminLink, type AdminLink } from '../frame/AdminFrame'
@@ -16,12 +16,18 @@ export type ListColumn<Row> = {
   align?: 'start' | 'end' | undefined
   /** A key from the spec's `sorts`: the header becomes a sort button. */
   sort?: string | undefined
+  /**
+   * Its part when the table stacks into cards (under 600 px of room): `line` is the second line,
+   * `badge` sits at the card's end, `value` shows "Column: value", `hide` leaves it out. The
+   * primary column is always the card's title. Default `value`.
+   */
+  phone?: Exclude<PhonePart, 'title'> | undefined
 }
 
-export type ListView = { key: string; label: string }
+/** Where a cell goes in the stacked layout. */
+export type PhonePart = 'title' | 'line' | 'badge' | 'value' | 'hide'
 
-/** A row on a phone: the main words, a second line, a status badge, and something at the end. */
-export type MobileRow = { primary: ReactNode; secondary?: ReactNode; badge?: ReactNode; end?: ReactNode }
+export type ListView = { key: string; label: string }
 
 /** What a bulk action works on: the rows picked, or every row matching the list. */
 export type BulkTarget = { ids: readonly string[]; all: boolean; count: number; query: ListQuery }
@@ -65,7 +71,6 @@ export type ResourceIndexProps<Row> = {
   /** The row's name for its checkbox ("Select Ada Lovelace"). */
   rowLabel: (row: Row) => string
   rowHref: (row: Row) => string
-  rowToMobile: (row: Row) => MobileRow
   /** The column whose cell links to the record; the first by default. */
   primaryColumn?: string | undefined
   /** The list's count (exact up to 1,000, then shown as "about"). */
@@ -83,7 +88,7 @@ export type ResourceIndexProps<Row> = {
 
 /**
  * A list page (admin-patterns, pattern 3; spec items 5–8): views as tabs, the search and filters,
- * the table with its bulk bar, the phone's rows, the count and the pages. Every change updates the
+ * the table with its bulk bar (one table: it restyles into cards where it has under 600 px), the count and the pages. Every change updates the
  * rows in place: the previous rows stay with a thin loading bar until the new ones arrive, and pages
  * change with a view transition where the browser has one. Keyboard: / searches, j and k move between
  * rows, x (or Space on a row) selects it, Shift adds the range, Enter opens it.
@@ -103,7 +108,6 @@ export function ResourceIndex<Row>({
   rowId,
   rowLabel,
   rowHref,
-  rowToMobile,
   primaryColumn,
   total,
   totalExact = false,
@@ -114,6 +118,20 @@ export function ResourceIndex<Row>({
   text = adminListTextEn,
 }: ResourceIndexProps<Row>) {
   const root = useRef<HTMLDivElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  const captionId = useId()
+  // A table wider than its room scrolls sideways in a named region a keyboard can focus.
+  const [scrolls, setScrolls] = useState(false)
+  useEffect(() => {
+    const element = wrap.current
+    if (!element || typeof ResizeObserver !== 'function') return
+    const measure = () => setScrolls(element.scrollWidth > element.clientWidth + 1)
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    const table = element.firstElementChild
+    if (table) observer.observe(table)
+    return () => observer.disconnect()
+  }, [])
   const searchRef = useRef<HTMLInputElement>(null)
   const counted = (n: number) => (totalExact ? n.toLocaleString('en-US') : roughCount(n))
   const href = (next: ListQuery) => `${pathname}${listQueryString(next, spec)}`
@@ -266,6 +284,7 @@ export function ResourceIndex<Row>({
       data-slot="admin-index"
       data-refreshing={refreshing ? '' : undefined}
       data-selecting={selecting || count > 0 ? '' : undefined}
+      data-has-select={selectable ? '' : undefined}
     >
       <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -298,8 +317,8 @@ export function ResourceIndex<Row>({
             searchRef={searchRef}
             text={text}
             end={
-              selectable && !empty ? (
-                <span data-phone-only="">
+              selectable && shown !== undefined && shown.length > 0 ? (
+                <span data-slot="admin-select-toggle">
                   <Button
                     variant="outline"
                     size="sm"
@@ -317,33 +336,33 @@ export function ResourceIndex<Row>({
           />
         </div>
         <div data-slot="admin-list-progress" aria-hidden="true" />
-        <div data-slot="admin-table-wrap">
-          {selectable && count > 0 && (
-            <div data-slot="admin-bulk-bar">
-              <span data-slot="admin-bulk-count">
-                {selection.all ? text.allSelected(counted(count), resource.plural) : text.selected(counted(count))}
-              </span>
-              {state === 'page' && total !== undefined && total > pageIds.length && (
-                <Button variant="link" size="sm" onClick={() => setSelection({ ids: new Set(pageIds), all: true })}>
-                  {text.selectAll(counted(total), resource.plural)}
+        {selectable && count > 0 && (
+          <div data-slot="admin-bulk-bar">
+            <span data-slot="admin-bulk-count">
+              {selection.all ? text.allSelected(counted(count), resource.plural) : text.selected(counted(count))}
+            </span>
+            {state === 'page' && total !== undefined && total > pageIds.length && (
+              <Button variant="link" size="sm" onClick={() => setSelection({ ids: new Set(pageIds), all: true })}>
+                {text.selectAll(counted(total), resource.plural)}
+              </Button>
+            )}
+            <span data-slot="admin-bulk-actions">
+              {bulkActions.map((action) => (
+                <Button
+                  key={action.key}
+                  size="sm"
+                  variant={action.destructive ? 'destructive' : 'outline'}
+                  onClick={() => {
+                    action.run(target())
+                    setSelection(noSelection)
+                    setSelecting(false)
+                  }}
+                >
+                  {action.label}
                 </Button>
-              )}
-              <span data-slot="admin-bulk-actions">
-                {bulkActions.map((action) => (
-                  <Button
-                    key={action.key}
-                    size="sm"
-                    variant={action.destructive ? 'destructive' : 'outline'}
-                    onClick={() => {
-                      action.run(target())
-                      setSelection(noSelection)
-                      setSelecting(false)
-                    }}
-                  >
-                    {action.label}
-                  </Button>
-                ))}
-              </span>
+              ))}
+            </span>
+            <span data-slot="admin-bulk-clear">
               <Button
                 variant="ghost"
                 size="sm"
@@ -354,16 +373,24 @@ export function ResourceIndex<Row>({
               >
                 {text.clearSelection}
               </Button>
-            </div>
-          )}
-          <table data-slot="admin-table" aria-busy={loading || refreshing || undefined}>
-            <caption>
+            </span>
+          </div>
+        )}
+        {/* One table for every width: below 600 px of room it restyles into cards (CSS only). */}
+        <div
+          ref={wrap}
+          data-slot="admin-table-wrap"
+          data-scrolls={scrolls ? '' : undefined}
+          {...(scrolls ? { role: 'region', tabIndex: 0, 'aria-labelledby': captionId } : {})}
+        >
+          <table data-slot="admin-table" role="table" aria-busy={loading || refreshing || undefined}>
+            <caption id={captionId}>
               <VisuallyHidden>{resource.title}</VisuallyHidden>
             </caption>
             <thead>
-              <tr>
+              <tr role="row">
                 {selectable && (
-                  <th scope="col" data-slot="admin-select-cell">
+                  <th scope="col" role="columnheader" data-slot="admin-select-cell">
                     <Checkbox
                       aria-label={text.selectPage}
                       checked={state === 'page' || state === 'all'}
@@ -384,18 +411,25 @@ export function ResourceIndex<Row>({
                     <th
                       key={column.key}
                       scope="col"
+                      role="columnheader"
                       data-align={column.align ?? 'start'}
+                      data-primary={column.key === primary ? '' : undefined}
                       aria-sort={sorted ? (query.sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}
                     >
                       {column.sort ? (
                         <button
                           type="button"
                           data-slot="admin-sort-button"
-                          data-sorted={sorted ? '' : undefined}
                           onClick={() => onQueryChange(changeList(query, { type: 'sort', key: column.sort! }, spec))}
                         >
                           {column.header}
-                          {sorted && query.sort.direction === 'desc' ? <ArrowDownIcon /> : <ArrowUpIcon />}
+                          {/* The header's aria-sort picks which arrow shows (CSS). */}
+                          <span data-slot="admin-sort-icon" data-direction="ascending">
+                            <ArrowUpIcon />
+                          </span>
+                          <span data-slot="admin-sort-icon" data-direction="descending">
+                            <ArrowDownIcon />
+                          </span>
                         </button>
                       ) : (
                         column.header
@@ -408,22 +442,22 @@ export function ResourceIndex<Row>({
             <tbody>
               {loading &&
                 Array.from({ length: 8 }, (_, index) => (
-                  <tr key={index} data-slot="admin-skeleton-row">
+                  <tr key={index} role="row" data-slot="admin-skeleton-row">
                     {selectable && (
-                      <td data-slot="admin-select-cell">
+                      <td role="cell" data-slot="admin-select-cell">
                         <Skeleton data-shape="box" />
                       </td>
                     )}
                     {columns.map((column) => (
-                      <td key={column.key} data-align={column.align ?? 'start'}>
+                      <td key={column.key} role="cell" data-align={column.align ?? 'start'} data-phone={phoneRole(column, primary)}>
                         <Skeleton />
                       </td>
                     ))}
                   </tr>
                 ))}
               {empty && (
-                <tr>
-                  <td colSpan={colSpan} data-slot="admin-empty-cell">
+                <tr role="row" data-slot="admin-empty-row">
+                  <td role="cell" colSpan={colSpan} data-slot="admin-empty-cell">
                     {filtered || !emptyState ? (
                       <NoResults
                         text={text}
@@ -443,6 +477,7 @@ export function ResourceIndex<Row>({
                 return (
                   <tr
                     key={id}
+                    role="row"
                     data-row-id={id}
                     data-slot="admin-table-row"
                     data-selected={on ? '' : undefined}
@@ -450,7 +485,7 @@ export function ResourceIndex<Row>({
                     onKeyDown={rowKey}
                   >
                     {selectable && (
-                      <td data-slot="admin-select-cell">
+                      <td role="cell" data-slot="admin-select-cell">
                         <Checkbox
                           aria-label={text.selectRow(rowLabel(row))}
                           checked={on}
@@ -464,11 +499,35 @@ export function ResourceIndex<Row>({
                     )}
                     {columns.map((column) =>
                       column.key === primary ? (
-                        <th key={column.key} scope="row" data-align={column.align ?? 'start'} data-slot="admin-primary-cell">
-                          {renderLink({ href: rowHref(row), 'data-slot': 'admin-row-link', children: column.cell(row) })}
+                        <th
+                          key={column.key}
+                          scope="row"
+                          role="rowheader"
+                          data-align={column.align ?? 'start'}
+                          data-slot="admin-primary-cell"
+                          data-phone="title"
+                        >
+                          {renderLink({
+                            href: rowHref(row),
+                            'data-slot': 'admin-row-link',
+                            // In Select mode a tap selects; the link stays out of the way.
+                            tabIndex: selecting ? -1 : undefined,
+                            onClick: (event) => {
+                              if (!selecting) return
+                              event.preventDefault()
+                              pick(id, event.shiftKey)
+                            },
+                            children: column.cell(row),
+                          })}
                         </th>
                       ) : (
-                        <td key={column.key} data-align={column.align ?? 'start'}>
+                        <td
+                          key={column.key}
+                          role="cell"
+                          data-align={column.align ?? 'start'}
+                          data-phone={phoneRole(column, primary)}
+                          data-label={column.header}
+                        >
                           {column.cell(row)}
                         </td>
                       ),
@@ -478,80 +537,6 @@ export function ResourceIndex<Row>({
               })}
             </tbody>
           </table>
-          <ul data-slot="admin-list-rows" aria-label={resource.title} aria-busy={loading || refreshing || undefined}>
-            {loading &&
-              Array.from({ length: 8 }, (_, index) => (
-                <li key={index} data-slot="admin-list-row" aria-hidden="true">
-                  <span data-slot="admin-list-row-body">
-                    <Skeleton data-shape="line" />
-                    <Skeleton data-shape="short" />
-                  </span>
-                </li>
-              ))}
-            {shown?.map((row) => {
-              const id = rowId(row)
-              const on = isSelected(selection, id)
-              const mobile = rowToMobile(row)
-              return (
-                <li
-                  key={id}
-                  data-slot="admin-list-row"
-                  data-row-id={id}
-                  data-selected={on ? '' : undefined}
-                  onClick={openRow}
-                  onKeyDown={rowKey}
-                >
-                  {selectable && (selecting || count > 0) && (
-                    <Checkbox
-                      aria-label={text.selectRow(rowLabel(row))}
-                      checked={on}
-                      onChange={() => undefined}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        pick(id, event.shiftKey)
-                      }}
-                    />
-                  )}
-                  {renderLink({
-                    href: rowHref(row),
-                    'data-slot': 'admin-row-link',
-                    tabIndex: selecting ? -1 : undefined,
-                    onClick: (event) => {
-                      if (!selecting) return
-                      event.preventDefault()
-                      pick(id, event.shiftKey)
-                    },
-                    children: (
-                      <span data-slot="admin-list-row-body">
-                        <span data-slot="admin-list-row-primary">{mobile.primary}</span>
-                        {mobile.secondary && <span data-slot="admin-list-row-secondary">{mobile.secondary}</span>}
-                      </span>
-                    ),
-                  })}
-                  {(mobile.badge || mobile.end) && (
-                    <span data-slot="admin-list-row-end">
-                      {mobile.badge}
-                      {mobile.end}
-                    </span>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          {empty && (
-            <div data-slot="admin-list-empty">
-              {filtered || !emptyState ? (
-                <NoResults
-                  text={text}
-                  plural={resource.plural}
-                  search={query.search}
-                  onClear={() => onQueryChange(changeList(query, { type: 'clearFilters' }, spec))}
-                />
-              ) : (
-                emptyState
-              )}
-            </div>
-          )}
         </div>
         {!loading && !empty && (
           <div data-slot="admin-index-footer">
@@ -565,6 +550,11 @@ export function ResourceIndex<Row>({
       </div>
     </div>
   )
+}
+
+/** A column's part in the stacked (card) layout; the primary column is always the title. */
+function phoneRole<Row>(column: ListColumn<Row>, primary: string | undefined): PhonePart {
+  return column.key === primary ? 'title' : (column.phone ?? 'value')
 }
 
 function NoResults({ text, plural, search, onClear }: { text: AdminListText; plural: string; search: string; onClear: () => void }) {

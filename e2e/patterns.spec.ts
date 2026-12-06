@@ -93,11 +93,13 @@ test('share buttons are plain links in the one order; copy says so', async ({ pa
       .evaluate((use) => (use as SVGUseElement).href.baseVal),
   ).toBe('/share-icons.svg#whatsapp')
 
+  // Copy says so whichever way the browser allows it: its clipboard API, or a selected field.
   if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  test.skip(browserName !== 'chromium', 'only Chromium lets a test grant the clipboard')
   await share.getByRole('button', { name: 'Copy link' }).click()
   await expect(share.getByRole('status')).toHaveText('Link copied')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/shows/morning-jazz')
+  // Only Chromium lets a test read the clipboard back.
+  if (browserName === 'chromium')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/shows/morning-jazz')
 })
 
 test('on a phone the share buttons wrap into even rows: none is left alone on a line', async ({ page }, testInfo) => {

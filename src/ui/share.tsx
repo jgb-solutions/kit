@@ -65,6 +65,26 @@ export function shareEmailHref({ url, title }: { url: string; title: string }): 
 
 const noSubscribe = () => () => {}
 
+/** Copies through a selected, off-screen field: for browsers that refuse the clipboard API. True when it worked. */
+function copyWithSelection(value: string): boolean {
+  const field = document.createElement('textarea')
+  field.value = value
+  field.readOnly = true
+  field.style.position = 'fixed'
+  field.style.opacity = '0'
+  document.body.append(field)
+  field.select()
+  let done = false
+  try {
+    done = document.execCommand('copy')
+  } catch {
+    // Refused here too: the caller falls back to the browser's own box.
+    done = false
+  }
+  field.remove()
+  return done
+}
+
 function escapeAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
@@ -101,14 +121,26 @@ export function ShareButtons({ url, title, image, sprite, text, size = 'md', ...
   const count = links.length + 2 + (sheet === 'no' ? 0 : 1)
 
   async function copy() {
+    let done = false
     try {
       await navigator.clipboard.writeText(url)
+      done = true
+    } catch {
+      // No clipboard access (an old browser, a page inside a frame, a refused permission): the older way.
+      done = copyWithSelection(url)
+    }
+    if (done) {
       setCopied(true)
       clearTimeout(timer.current)
       timer.current = setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // No clipboard access (an old browser, a page inside a frame): the browser's own box, with the address selected.
+      return
+    }
+    try {
+      // The browser's own box, with the address selected, to copy by hand.
       window.prompt(text.copyLink, url)
+    } catch {
+      // Some embedded browsers have no prompt either. Nothing is left to try, and nothing was copied,
+      // so the status line stays silent rather than claim it.
     }
   }
 

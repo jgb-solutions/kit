@@ -2,6 +2,12 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased (0.9.0)
+
+- `kit/ui/overlays` (new): `Dialog`, `AlertDialog`, `ConfirmDialog`, `Drawer`, `Menu`, `Popover` and `Tooltip` on UI SDK's behaviours, styled by `@jgb-solutions/kit/ui/overlays.css`. `@ui-sdk/core` and `@ui-sdk/react` are new optional peer dependencies, pinned to the exact version the kit is tested with, and needed only by this module.
+- `kit/ui`: `lazyOverlay`, `useOverlay` and `LazyOverlay` keep an app's overlays (and UI SDK) out of its first load: the code arrives when the browser is idle or on hover, focus or touch of the button that opens it.
+- `kit/tokens`: `destructiveSolid` and `destructiveSolidForeground` (`--destructive-solid`), the fill of the solid delete button. Optional: they fall back to `destructive`. The shipped dark themes set a strong red with white text, in place of the pale red a dark theme's `destructive` gives.
+
 ## 0.9.0-beta.0
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

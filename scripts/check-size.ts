@@ -20,6 +20,7 @@ const FILES: [path: string, budget: number][] = [
   ['dist/tokens/themes/admin.css', 2 * 1024],
   ['dist/tokens/tailwind.css', 1 * 1024],
   ['dist/ui/core.css', 8 * 1024],
+  ['dist/ui/overlays.css', 4 * 1024],
 ]
 for (const [path, budget] of FILES) {
   if (!existsSync(path)) {
@@ -30,7 +31,7 @@ for (const [path, budget] of FILES) {
 }
 
 /** What an app's bundle gains from an import: minified and gzipped, React left out (the app already has it). */
-async function cost(what: string, source: string, budget: number) {
+async function cost(what: string, source: string, budget: number, behaviours: 'none' | 'allowed' = 'none') {
   const dir = mkdtempSync(join(tmpdir(), 'kit-size-'))
   try {
     await Bun.write(join(dir, 'entry.ts'), source)
@@ -47,7 +48,9 @@ async function cost(what: string, source: string, budget: number) {
       return
     }
     const code = await result.outputs[0]!.text()
-    if (/@ui-sdk\//.test(code)) problems.push(`${what}: pulls in @ui-sdk, which must stay out of the first load`)
+    // Bundled in, UI SDK leaves no import to look for, but its slot names come with it. The core must stay tiny.
+    if (behaviours === 'none' && /@ui-sdk\/|dialog-content|menu-content/.test(code))
+      problems.push(`${what}: pulls in UI SDK, which must stay out of the first load`)
     rows.push({ what, size: gzipSync(code).length, budget })
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -63,6 +66,18 @@ await cost(
   'kit/tokens: nativeTheme + a theme',
   `import { nativeTheme, neutralTheme } from ${tokens}; globalThis.__keep = [nativeTheme, neutralTheme]`,
   3 * 1024,
+)
+
+// The overlays, with UI SDK bundled in: what the lazy chunk costs once it does load.
+const overlays = JSON.stringify(resolve('dist/ui/overlays.js'))
+const overlay = (names: string) => `import { ${names} } from ${overlays}; globalThis.__keep = [${names}]`
+await cost('kit/ui/overlays: ConfirmDialog alone', overlay('ConfirmDialog'), 60 * 1024, 'allowed')
+await cost('kit/ui/overlays: Menu alone', overlay('Menu, MenuContent, MenuItem'), 75 * 1024, 'allowed')
+await cost(
+  'kit/ui/overlays: all six (the lazy chunk)',
+  `import * as all from ${overlays}; globalThis.__keep = Object.values(all)`,
+  100 * 1024,
+  'allowed',
 )
 
 const width = Math.max(...rows.map((row) => row.what.length))

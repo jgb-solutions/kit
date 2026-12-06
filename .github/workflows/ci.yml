@@ -54,6 +54,15 @@ jobs:
           name: ui-screenshots
           path: .screenshots/ui/
           retention-days: 14
+      # kit/ui/overlays' review screenshots: each overlay open, in five themes, desktop and phone.
+      - run: bun run screenshots:overlays
+        if: github.event_name == 'pull_request'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: overlays-screenshots
+          path: .screenshots/overlays/
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:

@@ -464,6 +464,55 @@ Plain HTML elements with `data-slot`, `data-variant` and state attributes, style
 - **Words** in the four languages every app ships: `uiTextEn`, `uiTextFr`, `uiTextEs`, `uiTextHt` (each its own export, so a page bundles one).
 - **Content policy.** The stylesheet has no images and no inline styles: a strict Content-Security-Policy needs no exception for it.
 
+### `@jgb-solutions/kit/ui/overlays`: dialogs, drawers, menus, popovers, tooltips (React 19, UI SDK)
+
+The overlays, on [UI SDK](https://ui-sdk.dev)'s behaviours (focus, dismissal, positioning, ARIA) and styled by `@jgb-solutions/kit/ui/overlays.css` from the same tokens: `Dialog`, `AlertDialog` and `ConfirmDialog`, `Drawer` (any edge), `Menu`, `Popover`, `Tooltip`, each with its parts, plus `OverlayHeader`, `OverlayBody` and `OverlayFooter`. Needs `@ui-sdk/core` and `@ui-sdk/react` at the exact version in `peerDependencies` (optional peers: only this module uses them). Import overlays from here, never from `@ui-sdk/*`.
+
+This is the only part of the design system that carries a behaviour library (about 78 kB gzipped for all six), so it stays out of an app's first load. Each overlay lives in its own file and opens through three helpers from `kit/ui`, which carry none of that code:
+
+```tsx
+// DeleteStation.tsx: loaded later
+import { ConfirmDialog, focusBackTo } from '@jgb-solutions/kit/ui/overlays'
+import type { OverlayProps } from '@jgb-solutions/kit/ui'
+
+export default function DeleteStation({ open, onOpenChange, anchor }: OverlayProps) {
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      {...focusBackTo(anchor)}
+      title="Delete this station?"
+      description="This can't be undone."
+      cancelLabel="Keep it"
+      confirmLabel="Delete station"
+      tone="destructive"
+      onConfirm={deleteStation}
+    />
+  )
+}
+
+// The page: in the first load
+import { Button, LazyOverlay, lazyOverlay, useOverlay } from '@jgb-solutions/kit/ui'
+const deleteStation = lazyOverlay(() => import('./DeleteStation'))
+
+function DeleteButton() {
+  const overlay = useOverlay(deleteStation) // fetches the code when the browser is idle, or on hover, focus or touch
+  return (
+    <>
+      <Button variant="destructive" {...overlay.triggerProps} busy={overlay.loading}>
+        Delete
+      </Button>
+      <LazyOverlay state={overlay} />
+    </>
+  )
+}
+```
+
+- The button is plain HTML from the first paint. Nothing of the overlay renders, on the server or in the browser, until it is first opened. A failed download closes the overlay and the next press tries again.
+- A menu or popover opens next to its button with `<MenuContent {...anchoredTo(anchor)}>`; `useOverlay(menu, { popup: 'menu' })` also opens it with the arrow keys.
+- `ConfirmDialog` starts on Cancel, ignores a press outside, and stays open and busy while `onConfirm`'s promise runs. Its `tone="destructive"` is the one place for the solid red button (`--destructive-solid`, which a dark theme sets to a strong red).
+- The page's global stylesheet starts with `@layer ui-sdk;`. Under a Content-Security-Policy, pages with overlays need `style-src-attr 'unsafe-inline'` and a `<meta property="csp-nonce" nonce="…">`: UI SDK positions popups with inline styles. The core components need neither.
+
 ## What goes in, and what never goes in
 
 **In:** generic plumbing that several apps need in the same shape, written once and tested: checking a signed token, parsing a header, a retry or rate-limit helper, a typed client for a public protocol. Every module:
@@ -488,7 +537,7 @@ Bun only: `bun install`, `bun run test`, `bun run typecheck` (`bun check`), `bun
 
 kit/admin: `bun run playground` (every component with sample data, http://127.0.0.1:4400), `bun run test:e2e` (axe in light and dark, phone width and behaviour, against the playground), `bun run screenshots`.
 
-kit/tokens and kit/ui: the playground's `/ui` page shows every component in five themes (`?theme=`, `?scheme=`, `?long=1` for labels as long as translations run, `?view=themes` for all five side by side); `bun run check:size` holds the size budgets; `bun run screenshots:ui` takes the review screenshots. Before working with UI SDK, read its official skill (`.claude/skills/ui-sdk`, restored with `bunx skills install`).
+kit/tokens and kit/ui: the playground's `/ui` page shows every component in five themes (`?theme=`, `?scheme=`, `?long=1` for labels as long as translations run, `?view=themes` for all five side by side); `bun run check:size` holds the size budgets; `bun run screenshots:ui` takes the review screenshots. kit/ui/overlays: the playground's `/overlays` page opens each overlay the lazy way; `bun run screenshots:overlays`. Before working with UI SDK, read its official skill (`.claude/skills/ui-sdk`, restored with `bunx skills install`).
 
 A new module goes in `src/<name>.ts` (or `src/<group>/<name>.ts`) with its test next to it. It gets its own subpath in `package.json`'s `exports` (`./<name>` pointing at `./dist/<name>.js` and `./dist/<name>.d.ts`), and its allowed imports in `IMPORTS` in `scripts/check-package.ts`. A library it needs is an optional peer dependency, unless every module needs it.
 

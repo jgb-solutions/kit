@@ -30,8 +30,8 @@ export function Button({ variant = 'primary', size = 'md', busy = false, render,
     'data-slot': 'button',
     'data-variant': variant,
     'data-size': size,
-    'data-busy': busy ? '' : undefined,
-    'aria-busy': busy || undefined,
+    // Only when busy: a part that draws itself as this button (a dialog's Close with an action) sets its own.
+    ...(busy ? { 'data-busy': '', 'aria-busy': true } : {}),
     children: (
       <>
         <span data-slot="button-label">{children}</span>

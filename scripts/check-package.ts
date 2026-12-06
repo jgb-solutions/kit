@@ -42,8 +42,20 @@ const IMPORTS: Record<string, readonly string[]> = {
   './account/native': ['react', 'react-native', 'react-native-svg'],
   './tokens': [],
   './ui': ['react'],
+  // The one module that carries a behaviour library: an app loads it after first paint.
+  './ui/overlays': ['react', '@ui-sdk/react'],
 }
-const OPTIONAL_PEERS = ['better-auth', '@better-auth/passkey', '@orpc/server', 'react', 'react-dom', 'react-native', 'react-native-svg']
+const OPTIONAL_PEERS = [
+  'better-auth',
+  '@better-auth/passkey',
+  '@orpc/server',
+  'react',
+  'react-dom',
+  'react-native',
+  'react-native-svg',
+  '@ui-sdk/core',
+  '@ui-sdk/react',
+]
 /** Modules that only load inside their platform: React Native's own code doesn't run in Bun, so they're checked by their imports alone. */
 const NOT_LOADED_HERE = ['./account/native']
 
@@ -143,13 +155,17 @@ for (const path of ['dist/tokens.css', 'dist/tokens/themes/neutral.css', 'dist/t
   for (const [, property] of css.matchAll(/[{;]\s*([\w-]+)\s*:/g))
     if (!property!.startsWith('--') && property !== 'color-scheme') problems.push(`${path}: sets ${property}, which is not a token`)
 }
-if (existsSync('dist/ui/core.css')) {
-  const css = readFileSync('dist/ui/core.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+for (const sheet of ['dist/ui/core.css', 'dist/ui/overlays.css']) {
+  if (!existsSync(sheet)) {
+    problems.push(`${sheet} is missing (bun run build)`)
+    continue
+  }
+  const css = readFileSync(sheet, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   for (const [, selector] of css.matchAll(/(?:^|[{};])\s*([^\s{};@][^{};]*)\{/g)) {
     const part = selector!.trim()
     if (/^(from|to|\d+%)$/.test(part)) continue
     if (!part.startsWith(':where(') || !part.includes('data-slot'))
-      problems.push(`ui/core.css: "${part}" doesn't target a data-slot inside :where()`)
+      problems.push(`${sheet}: "${part}" doesn't target a data-slot inside :where()`)
   }
 }
 if (existsSync('dist/ui.js')) {
@@ -221,7 +237,7 @@ if (pack.exitCode !== 0) problems.push(`bun pm pack failed: ${pack.stderr.toStri
 const files = [...pack.stdout.toString().matchAll(/^packed\s+\S+\s+(\S+)$/gm)].map((match) => match[1]!)
 if (files.length === 0) problems.push('bun pm pack listed no files')
 const publishable =
-  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/core\.css|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays)\.css|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
 for (const file of files) if (!publishable.test(file)) problems.push(`the tarball would include ${file}`)
 
 const forbidden: [RegExp, string][] = [

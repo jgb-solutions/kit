@@ -114,6 +114,11 @@
       "import": "./dist/ui.js"
     },
     "./ui/core.css": "./dist/ui/core.css",
+    "./ui/overlays": {
+      "types": "./dist/ui/overlays.d.ts",
+      "import": "./dist/ui/overlays.js"
+    },
+    "./ui/overlays.css": "./dist/ui/overlays.css",
     "./package.json": "./package.json"
   },
   "engines": {
@@ -138,7 +143,8 @@
     "playground": "bun playground/serve.ts",
     "screenshots": "bun --bun playwright test e2e/screenshots.spec.ts",
     "screenshots:account": "bun --bun playwright test e2e/account-screenshots.spec.ts",
-    "screenshots:ui": "bun --bun playwright test e2e/ui-screenshots.spec.ts"
+    "screenshots:ui": "bun --bun playwright test e2e/ui-screenshots.spec.ts",
+    "screenshots:overlays": "bun --bun playwright test e2e/overlays-screenshots.spec.ts"
   },
   "dependencies": {
     "jose": "6.2.19"
@@ -150,7 +156,9 @@
     "react": ">=19 <20",
     "react-dom": ">=19 <20",
     "react-native": ">=0.79 <1",
-    "react-native-svg": ">=15 <16"
+    "react-native-svg": ">=15 <16",
+    "@ui-sdk/core": "0.1.0-beta.23",
+    "@ui-sdk/react": "0.1.0-beta.23"
   },
   "peerDependenciesMeta": {
     "better-auth": {
@@ -173,6 +181,12 @@
     },
     "react-native-svg": {
       "optional": true
+    },
+    "@ui-sdk/core": {
+      "optional": true
+    },
+    "@ui-sdk/react": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -184,6 +198,8 @@
     "@types/bun": "1.4.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@ui-sdk/core": "0.1.0-beta.23",
+    "@ui-sdk/react": "0.1.0-beta.23",
     "better-auth": "1.7.29",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -10,6 +10,7 @@ import { dirname, resolve } from 'node:path'
 import page from './index.html'
 import account from './account.html'
 import ui from './ui.html'
+import adminNext from './admin-next.html'
 import overlays from './overlays.html'
 
 const reactNativeWeb: BunPlugin = {
@@ -55,9 +56,12 @@ Bun.serve({
     '/account': account,
     '/ui': ui,
     '/overlays': overlays,
+    '/admin-next': adminNext,
     '/account-native': () => new Response(nativeHtml, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
     '/account-native.js': () => new Response(nativeJs, { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
   },
   development: process.env.NODE_ENV !== 'production',
 })
-console.log(`Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui, /overlays)`)
+console.log(
+  `Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui, /overlays; new admin: /admin-next)`,
+)

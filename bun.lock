@@ -30,6 +30,8 @@
       "peerDependencies": {
         "@better-auth/passkey": ">=1.7.22 <2",
         "@orpc/server": ">=2.0.0-beta.52 <3",
+        "@ui-sdk/core": "0.1.0-beta.23",
+        "@ui-sdk/react": "0.1.0-beta.23",
         "better-auth": ">=1.7.22 <2",
         "react": ">=19 <20",
         "react-dom": ">=19 <20",
@@ -39,6 +41,8 @@
       "optionalPeers": [
         "@better-auth/passkey",
         "@orpc/server",
+        "@ui-sdk/core",
+        "@ui-sdk/react",
         "better-auth",
         "react",
         "react-dom",

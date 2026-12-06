@@ -16,4 +16,6 @@
   // The production site is the custom domain only; pull requests get their own preview addresses.
   "workers_dev": false,
   "preview_urls": true,
+  // `wrangler preview` (the build of every branch but `showcase`) needs this block, even empty.
+  "previews": {},
 }

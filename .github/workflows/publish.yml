@@ -49,7 +49,7 @@ jobs:
       # The namespaces without their optional peers, the tree-shaking check, kit/admin with React alone.
       - run: bun run check:install
       # kit/admin in a real browser (axe, light and dark, desktop and phone) before anything is published.
-      - run: bunx playwright install --with-deps chromium
+      - run: bunx playwright install --with-deps chromium firefox webkit
       - run: bun run test:e2e
       # Trusted publishing needs the npm CLI (11.5.1 or later, on Node 22.14 or later); `bun publish`
       # isn't a documented trusted-publishing client.

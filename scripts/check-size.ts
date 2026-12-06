@@ -61,6 +61,9 @@ const tokens = JSON.stringify(resolve('dist/tokens.js'))
 const keep = (names: string) => `import { ${names} } from ${ui}; globalThis.__keep = [${names}]`
 await cost('kit/ui: Button alone', keep('Button'), 1.5 * 1024)
 await cost('kit/ui: Field + Input alone', keep('Field, FieldLabel, FieldError, Input'), 1.5 * 1024)
+// Dialogs are the browser's own <dialog>: no behaviour library, so a confirm is part of the first load.
+await cost('kit/ui: ConfirmDialog alone', keep('ConfirmDialog'), 3 * 1024)
+await cost('kit/ui: Dialog and its parts', keep('Dialog, DialogHeader, DialogTitle, DialogBody, DialogFooter, DialogClose'), 3 * 1024)
 await cost('kit/ui: every core component', `import * as all from ${ui}; globalThis.__keep = Object.values(all)`, 6 * 1024)
 await cost(
   'kit/tokens: nativeTheme + a theme',
@@ -68,13 +71,13 @@ await cost(
   3 * 1024,
 )
 
-// The overlays, with UI SDK bundled in: what the lazy chunk costs once it does load.
+// Menus, popovers and tooltips, with UI SDK bundled in: what the lazy chunk costs once it does load.
 const overlays = JSON.stringify(resolve('dist/ui/overlays.js'))
 const overlay = (names: string) => `import { ${names} } from ${overlays}; globalThis.__keep = [${names}]`
-await cost('kit/ui/overlays: ConfirmDialog alone', overlay('ConfirmDialog'), 60 * 1024, 'allowed')
+await cost('kit/ui/overlays: Popover alone', overlay('Popover, PopoverContent, PopoverTitle'), 60 * 1024, 'allowed')
 await cost('kit/ui/overlays: Menu alone', overlay('Menu, MenuContent, MenuItem'), 75 * 1024, 'allowed')
 await cost(
-  'kit/ui/overlays: all six (the lazy chunk)',
+  'kit/ui/overlays: all three (the lazy chunk)',
   `import * as all from ${overlays}; globalThis.__keep = Object.values(all)`,
   100 * 1024,
   'allowed',

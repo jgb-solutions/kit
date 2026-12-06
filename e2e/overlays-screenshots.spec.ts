@@ -22,7 +22,7 @@ for (const [label, viewport, mobile] of SIZES) {
       for (const overlay of OVERLAYS) {
         await page.goto(`/overlays?theme=${theme}&scheme=${scheme}`)
         await page.getByTestId(`open-${overlay}`).click()
-        await page.locator('[data-slot$="-content"]').first().waitFor()
+        await page.locator('dialog[open], [data-slot$="-content"]').first().waitFor()
         // Fades are CSS transitions; a drawer slides in on a spring, which takes a little longer.
         await page.evaluate(() =>
           Promise.race([

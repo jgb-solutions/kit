@@ -30,11 +30,13 @@ jobs:
       # kit/tokens and kit/ui: each file's gzipped size against its budget, one component's cost to an app
       # that imports only that one, and no behaviour library in the core components (scripts/check-size.ts).
       - run: bun run check:size
+      # The public showcase (showcase/): builds as a static site, within its own size budget.
+      - run: bun run build:showcase
       # The namespaces installed without their optional peers (kit/access, kit/auth/rules, kit/auth/expo),
       # an app bundle using them holds no admin or React code, and kit/admin renders with React alone.
       - run: bun run check:install
       # kit/admin and kit/account in a real browser: axe (WCAG 2.1 AA) in light and dark, desktop and phone, and each component's behaviour.
-      - run: bunx playwright install --with-deps chromium
+      - run: bunx playwright install --with-deps chromium firefox webkit
       - run: bun run test:e2e
       # kit/account's review screenshots (both themes, desktop and phone, web and Expo) for the owner's UI review.
       - run: bun run screenshots:account
@@ -62,6 +64,15 @@ jobs:
         with:
           name: overlays-screenshots
           path: .screenshots/overlays/
+          retention-days: 14
+      # The showcase's review screenshots: every page, light and dark, desktop and phone.
+      - run: bun run screenshots:showcase
+        if: github.event_name == 'pull_request'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: showcase-screenshots
+          path: .screenshots/showcase/
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()

@@ -1,53 +1,17 @@
 import { createRoot } from 'react-dom/client'
 import { scaleCss, themeCss } from '../src/tokens'
-import {
-  Button,
-  Chip,
-  LazyOverlay,
-  lazyOverlay,
-  useOverlay,
-  type LazyOverlayModule,
-  type OverlayProps,
-  type UseOverlayOptions,
-} from '../src/ui'
+import { Chip } from '../src/ui'
+import { OverlayButtons } from './overlay-openers'
 import { LOOK_NAMES, lookOf, LOOKS } from './ui-themes'
 
 /**
- * kit/ui/overlays, opened the way an app opens them: every button below is a plain kit/ui Button
- * that was on the page from the start, and its overlay's code arrives on idle or on intent.
+ * The playground's /overlays page: the overlay openers (overlay-openers.tsx) in one theme.
  * `?theme=`, `?scheme=light|dark`.
  */
 const params = new URLSearchParams(location.search)
 const name = lookOf(params.get('theme'))
 const look = LOOKS[name]
 const scheme = params.get('scheme') === 'dark' ? 'dark' : params.get('scheme') === 'light' ? 'light' : null
-
-const demo = <K extends keyof typeof import('./overlays-demos')>(key: K) =>
-  lazyOverlay<OverlayProps>(() => import('./overlays-demos').then((module) => ({ default: module[key] })))
-const OVERLAYS = {
-  confirm: [demo('ConfirmDelete'), 'Delete station', { variant: 'destructive' }, {}],
-  settings: [demo('SettingsDialog'), 'Playback settings', { variant: 'outline' }, {}],
-  side: [demo('SideMenu'), 'Open menu', { variant: 'outline' }, {}],
-  filters: [demo('FiltersSheet'), 'Filters', { variant: 'outline' }, {}],
-  menu: [demo('AccountMenu'), 'Account', { variant: 'secondary' }, { popup: 'menu' }],
-  info: [demo('InfoPopover'), 'About this list', { variant: 'ghost' }, {}],
-} as const satisfies Record<
-  string,
-  readonly [LazyOverlayModule<OverlayProps>, string, { variant: 'destructive' | 'outline' | 'secondary' | 'ghost' }, UseOverlayOptions]
->
-
-function Opener({ id }: { id: keyof typeof OVERLAYS }) {
-  const [overlay, label, look, options] = OVERLAYS[id]
-  const state = useOverlay(overlay, options)
-  return (
-    <>
-      <Button {...state.triggerProps} variant={look.variant} busy={state.loading} data-testid={`open-${id}`}>
-        {label}
-      </Button>
-      <LazyOverlay state={state} />
-    </>
-  )
-}
 
 function Page() {
   return (
@@ -67,12 +31,7 @@ function Page() {
           ))}
         </nav>
       </header>
-      <div className="demo-row">
-        {(Object.keys(OVERLAYS) as (keyof typeof OVERLAYS)[]).map((id) => (
-          <Opener key={id} id={id} />
-        ))}
-      </div>
-      <p id="log" role="status" style={{ minHeight: '1.5em' }} />
+      <OverlayButtons />
     </main>
   )
 }

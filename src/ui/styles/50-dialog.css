@@ -1,0 +1,197 @@
+/*
+ * Dialogs, confirm dialogs and drawers: the browser's own <dialog>, opened as a modal (kit/ui's
+ * Dialog, AlertDialog, Drawer). The browser puts it above the page and makes the page inert; this
+ * file gives it its look. `display` is set only while it is open: a closed <dialog> must stay hidden.
+ *
+ * Enter: `@starting-style`, where the browser has it; elsewhere it just appears. Exit: the component
+ * sets `data-closing`, waits for these transitions, then closes, so it plays in every browser. Only
+ * opacity, transform and translate move, and the durations are tokens (1 ms with reduced motion).
+ */
+:where([data-slot='dialog'], [data-slot='alert-dialog'], [data-slot='drawer']) {
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: var(--space-6);
+  overflow: auto;
+  /* Scrolling to the end of the dialog doesn't start scrolling the page behind it. */
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--elevation-3);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  transition:
+    opacity var(--duration-popover) var(--easing-out),
+    transform var(--duration-popover) var(--easing-out),
+    translate var(--duration-sheet) var(--easing-out);
+}
+:where([data-slot='dialog'][open], [data-slot='alert-dialog'][open], [data-slot='drawer'][open]) {
+  display: flex;
+}
+/* Leaving: nothing inside can be pressed twice. */
+:where([data-slot='dialog'][data-closing], [data-slot='alert-dialog'][data-closing], [data-slot='drawer'][data-closing]) {
+  pointer-events: none;
+}
+
+/* The dimmed page behind. */
+:where([data-slot='dialog'], [data-slot='alert-dialog'], [data-slot='drawer'])::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: var(--overlay);
+  transition: opacity var(--duration-popover) var(--easing-out);
+}
+:where([data-slot='dialog'][data-closing], [data-slot='alert-dialog'][data-closing], [data-slot='drawer'][data-closing])::backdrop {
+  opacity: 0;
+}
+@starting-style {
+  :where([data-slot='dialog'][open], [data-slot='alert-dialog'][open], [data-slot='drawer'][open])::backdrop {
+    opacity: 0;
+  }
+}
+
+/* Dialog and confirm dialog: centred. */
+:where([data-slot='dialog'], [data-slot='alert-dialog']) {
+  width: min(32rem, calc(100vw - var(--space-8)));
+  max-height: min(42rem, calc(100dvh - var(--space-8)));
+}
+:where([data-slot='alert-dialog']) {
+  width: min(26rem, calc(100vw - var(--space-8)));
+}
+:where([data-slot='dialog'][data-closing], [data-slot='alert-dialog'][data-closing]) {
+  opacity: 0;
+  transform: translateY(0.5rem) scale(0.97);
+}
+@starting-style {
+  :where([data-slot='dialog'][open], [data-slot='alert-dialog'][open]) {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.97);
+  }
+}
+
+/* On phones a dialog is a sheet from the bottom. A confirm dialog stays centred: it is two lines and two buttons. */
+@media (max-width: 640px) {
+  :where([data-slot='dialog']) {
+    width: 100%;
+    max-height: calc(100dvh - var(--space-10));
+    margin: auto 0 0;
+    padding-block-end: max(var(--space-6), env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+  :where([data-slot='dialog'][data-closing]) {
+    opacity: 1;
+    transform: none;
+    translate: 0 100%;
+  }
+  @starting-style {
+    :where([data-slot='dialog'][open]) {
+      opacity: 1;
+      transform: none;
+      translate: 0 100%;
+    }
+  }
+}
+
+/* Drawer: a sheet from an edge. It slides; it doesn't fade. */
+:where([data-slot='drawer']) {
+  border-width: 0;
+  border-radius: 0;
+}
+:where([data-slot='drawer']):where([data-side='start'], [data-side='end']) {
+  width: min(22rem, calc(100vw - var(--space-12)));
+  height: 100dvh;
+  margin-block: 0;
+}
+:where([data-slot='drawer'][data-side='start']) {
+  --drawer-from: -100% 0;
+  margin-inline: 0 auto;
+  border-inline-end-width: 1px;
+}
+:where([data-slot='drawer'][data-side='end']) {
+  --drawer-from: 100% 0;
+  margin-inline: auto 0;
+  border-inline-start-width: 1px;
+}
+:where([data-slot='drawer'][data-side='start']:dir(rtl)) {
+  --drawer-from: 100% 0;
+}
+:where([data-slot='drawer'][data-side='end']:dir(rtl)) {
+  --drawer-from: -100% 0;
+}
+:where([data-slot='drawer']):where([data-side='bottom'], [data-side='top']) {
+  width: 100%;
+  max-height: calc(100dvh - var(--space-10));
+  margin-inline: 0;
+}
+:where([data-slot='drawer'][data-side='bottom']) {
+  --drawer-from: 0 100%;
+  margin-block: auto 0;
+  padding-block-end: max(var(--space-6), env(safe-area-inset-bottom));
+  border-block-start-width: 1px;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+:where([data-slot='drawer'][data-side='top']) {
+  --drawer-from: 0 -100%;
+  margin-block: 0 auto;
+  border-block-end-width: 1px;
+  border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+}
+:where([data-slot='drawer'][data-closing]) {
+  translate: var(--drawer-from);
+}
+@starting-style {
+  :where([data-slot='drawer'][open]) {
+    translate: var(--drawer-from);
+  }
+}
+:where([data-slot='drawer-handle']) {
+  flex: none;
+  align-self: center;
+  width: 2.5rem;
+  height: 0.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+
+/* What dialogs and drawers share inside. */
+:where([data-slot='dialog-header']) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+:where([data-slot='dialog-title']) {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-lg);
+  text-wrap: balance;
+}
+:where([data-slot='dialog-description']) {
+  margin: 0;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+:where([data-slot='dialog-body']) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+/* The main action last; on phones the buttons stack with the main action on top. */
+:where([data-slot='dialog-footer']) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+@media (max-width: 640px) {
+  :where([data-slot='dialog-footer']) {
+    flex-direction: column-reverse;
+  }
+}

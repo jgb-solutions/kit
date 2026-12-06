@@ -1,0 +1,216 @@
+/*
+ * The showcase's own frame: header, navigation, the controls, the phone-size preview, the footer.
+ * Everything inside the specimens is the kit's (core.css, overlays.css) and the playground's layout
+ * (playground/ui.css). Tokens only, like the kit.
+ */
+.site-skip {
+  position: absolute;
+  inset-inline-start: var(--space-4);
+  inset-block-start: -10rem;
+  z-index: 2;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+.site-skip:focus {
+  inset-block-start: var(--space-2);
+}
+.site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border);
+  background: var(--background);
+}
+.site-brand {
+  color: inherit;
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-lg);
+  text-decoration: none;
+}
+.site-wide {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+}
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+/* Only a narrow screen shows the menu button; its drawer holds the pages and the controls. */
+.site-menu-button {
+  display: none;
+  margin-inline-start: auto;
+}
+.site-menu :is(.site-nav, .site-controls) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.site-menu .site-controls {
+  margin-block-start: var(--space-6);
+  padding-block-start: var(--space-6);
+  border-block-start: 1px solid var(--border);
+}
+.site-footer .site-nav {
+  flex-basis: 100%;
+  margin-inline-start: calc(var(--space-3) * -1);
+}
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-md);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+  font-weight: 600;
+  text-decoration: none;
+}
+.site-nav a:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.site-nav a[aria-current='page'] {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.site-nav a:focus-visible,
+.site-brand:focus-visible,
+.site-footer a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.site-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.site-chips {
+  display: flex;
+  gap: var(--space-1);
+}
+@media (pointer: coarse) {
+  .site-nav a {
+    min-height: var(--hit-min);
+  }
+}
+/* On a narrow screen the header is one row: the name and the menu button. It stays in view. */
+@media (max-width: 767.98px) {
+  .site-header {
+    padding-block: var(--space-2);
+  }
+  .site-wide {
+    display: none;
+  }
+  .site-menu-button {
+    display: inline-flex;
+  }
+  .site-code {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+  }
+}
+.site-main {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: var(--space-8) var(--space-4) var(--space-16);
+}
+.site-main:focus {
+  outline: none;
+}
+.site-intro h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-display);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.site-intro p {
+  max-width: 42rem;
+  margin: var(--space-3) 0 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+  text-wrap: pretty;
+}
+.site-code {
+  max-width: 42rem;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  /* Long lines wrap: no sideways scrolling, which a keyboard couldn't reach. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted);
+  font-family: var(--font-code);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+.site-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
+}
+/* The same page in a frame as wide as a phone. */
+.site-phone {
+  display: flex;
+  justify-content: center;
+  margin-block-start: var(--space-8);
+}
+.site-phone iframe {
+  box-sizing: content-box;
+  width: 390px;
+  max-width: 100%;
+  height: min(760px, 80dvh);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--elevation-2);
+}
+/* Inside that frame the page shows its content only. */
+[data-frame] :is(.site-header, .site-footer, .site-intro, .site-skip) {
+  display: none;
+}
+[data-frame] .site-main {
+  padding: var(--space-4);
+}
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-6) var(--space-4);
+  border-block-start: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.site-footer p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+}
+.site-footer a {
+  color: var(--primary-text);
+}
+/* The page links in the footer look like the header's, not like the two outside links. */
+.site-footer .site-nav a {
+  color: var(--muted-foreground);
+}
+.site-footer .site-nav a[aria-current='page'] {
+  color: var(--secondary-foreground);
+}

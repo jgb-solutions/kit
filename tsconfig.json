@@ -23,6 +23,8 @@
     "scripts/**/*.ts",
     "playground/**/*.ts",
     "playground/**/*.tsx",
+    "showcase/**/*.ts",
+    "showcase/**/*.tsx",
     "e2e/**/*.ts",
     "playwright.config.ts"
   ]

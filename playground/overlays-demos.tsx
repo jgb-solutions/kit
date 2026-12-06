@@ -1,21 +1,28 @@
 import { useState } from 'react'
-import { Button, Checkbox, Field, FieldGroup, FieldLabel, Input, type OverlayProps } from '../src/ui'
+import {
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Drawer,
+  DrawerHandle,
+  Field,
+  FieldGroup,
+  FieldLabel,
+  focusBackTo,
+  Input,
+  type OverlayProps,
+} from '../src/ui'
 import {
   AnchoredMenu,
   anchoredTo,
-  ConfirmDialog,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHandle,
-  DrawerTitle,
-  focusBackTo,
+  Menu,
   MenuCheckboxItem,
   MenuContent,
   MenuGroup,
@@ -24,9 +31,7 @@ import {
   MenuItemIndicator,
   MenuSeparator,
   MenuShortcut,
-  OverlayBody,
-  OverlayFooter,
-  OverlayHeader,
+  MenuTrigger,
   Popover,
   PopoverClose,
   PopoverContent,
@@ -37,7 +42,11 @@ import {
   TooltipTrigger,
 } from '../src/ui/overlays'
 
-/** The playground's overlays. Each is loaded on its own through `lazyOverlay`, as an app would. */
+/**
+ * The playground's overlays, loaded through `lazyOverlay` as an app would load a menu or a popover.
+ * The dialogs and drawers here are the browser's own `<dialog>` (kit/ui) and would not need it: the
+ * Rename dialog on the page itself shows one opened with no loading step.
+ */
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 const say = (text: string) => {
   document.getElementById('log')!.textContent = text
@@ -64,87 +73,81 @@ export function ConfirmDelete({ open, onOpenChange, anchor }: OverlayProps) {
 
 export function SettingsDialog({ open, onOpenChange, anchor }: OverlayProps) {
   return (
-    <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
-      <DialogContent {...focusBackTo(anchor)}>
-        <OverlayHeader>
-          <DialogTitle>Playback</DialogTitle>
-          <DialogDescription>These apply on this device.</DialogDescription>
-        </OverlayHeader>
-        <OverlayBody>
-          <FieldGroup>
-            <Field>
-              <FieldLabel>Display name</FieldLabel>
-              <Input name="name" defaultValue="Ada Lovelace" />
-            </Field>
-            <Field orientation="horizontal">
-              <Checkbox name="autoplay" defaultChecked />
-              <FieldLabel>Autoplay the next one</FieldLabel>
-            </Field>
-          </FieldGroup>
-        </OverlayBody>
-        <OverlayFooter>
-          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Tooltip>
-            <TooltipTrigger render={<DialogClose render={<Button />} />}>Save</TooltipTrigger>
-            <TooltipContent>Saves and closes</TooltipContent>
-          </Tooltip>
-        </OverlayFooter>
-      </DialogContent>
+    <Dialog open={open} onOpenChange={onOpenChange} {...focusBackTo(anchor)}>
+      <DialogHeader>
+        <DialogTitle>Playback</DialogTitle>
+        <DialogDescription>These apply on this device.</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <FieldGroup>
+          <Field>
+            <FieldLabel>Display name</FieldLabel>
+            <Input name="name" defaultValue="Ada Lovelace" />
+          </Field>
+          <Field orientation="horizontal">
+            <Checkbox name="autoplay" defaultChecked />
+            <FieldLabel>Autoplay the next one</FieldLabel>
+          </Field>
+        </FieldGroup>
+      </DialogBody>
+      <DialogFooter>
+        <DialogClose>Cancel</DialogClose>
+        <Tooltip>
+          <TooltipTrigger render={<DialogClose render={<Button />} />}>Save</TooltipTrigger>
+          <TooltipContent>Saves and closes</TooltipContent>
+        </Tooltip>
+      </DialogFooter>
     </Dialog>
   )
 }
 
 export function SideMenu({ open, onOpenChange, anchor }: OverlayProps) {
   return (
-    <Drawer side="end" open={open} onOpenChange={(next) => onOpenChange(next)}>
-      <DrawerContent {...focusBackTo(anchor)}>
-        <OverlayHeader>
-          <DrawerTitle>Menu</DrawerTitle>
-          <DrawerDescription>Account, language and the rest.</DrawerDescription>
-        </OverlayHeader>
-        <OverlayBody>
-          <FieldGroup>
-            <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#account" />}>
-              Your account
-            </Button>
-            <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#language" />}>
-              Language
-            </Button>
-            <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#about" />}>
-              About
-            </Button>
-          </FieldGroup>
-        </OverlayBody>
-        <OverlayFooter>
-          <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>
-        </OverlayFooter>
-      </DrawerContent>
+    <Drawer side="end" open={open} onOpenChange={onOpenChange} {...focusBackTo(anchor)}>
+      <DialogHeader>
+        <DialogTitle>Menu</DialogTitle>
+        <DialogDescription>Account, language and the rest.</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <FieldGroup>
+          <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#account" />}>
+            Your account
+          </Button>
+          <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#language" />}>
+            Language
+          </Button>
+          <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#about" />}>
+            About
+          </Button>
+        </FieldGroup>
+      </DialogBody>
+      <DialogFooter>
+        <DialogClose>Close</DialogClose>
+      </DialogFooter>
     </Drawer>
   )
 }
 
 export function FiltersSheet({ open, onOpenChange, anchor }: OverlayProps) {
   return (
-    <Drawer side="bottom" open={open} onOpenChange={(next) => onOpenChange(next)}>
-      <DrawerContent {...focusBackTo(anchor)}>
-        <DrawerHandle />
-        <OverlayHeader>
-          <DrawerTitle>Filters</DrawerTitle>
-        </OverlayHeader>
-        <FieldGroup>
-          <Field orientation="horizontal">
-            <Checkbox name="live" defaultChecked />
-            <FieldLabel>Live now</FieldLabel>
-          </Field>
-          <Field orientation="horizontal">
-            <Checkbox name="hd" />
-            <FieldLabel>High quality only</FieldLabel>
-          </Field>
-        </FieldGroup>
-        <OverlayFooter>
-          <DrawerClose render={<Button />}>Show results</DrawerClose>
-        </OverlayFooter>
-      </DrawerContent>
+    <Drawer side="bottom" open={open} onOpenChange={onOpenChange} {...focusBackTo(anchor)}>
+      <DrawerHandle />
+      <DialogHeader>
+        <DialogTitle>Filters</DialogTitle>
+      </DialogHeader>
+      <FieldGroup>
+        <Field orientation="horizontal">
+          <Checkbox name="live" defaultChecked />
+          <FieldLabel>Live now</FieldLabel>
+        </Field>
+        <Field orientation="horizontal">
+          <Checkbox name="hd" />
+          <FieldLabel>High quality only</FieldLabel>
+        </Field>
+      </FieldGroup>
+      <DialogFooter>
+        <DialogClose render={<Button />}>Show results</DialogClose>
+      </DialogFooter>
     </Drawer>
   )
 }
@@ -186,5 +189,29 @@ export function InfoPopover({ open, onOpenChange, anchor }: OverlayProps) {
         <PopoverClose render={<Button size="sm" variant="outline" />}>Got it</PopoverClose>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** A menu inside a dialog: Escape closes the menu first, then the dialog. */
+export function ShareDialog({ open, onOpenChange, anchor }: OverlayProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} {...focusBackTo(anchor)}>
+      <DialogHeader>
+        <DialogTitle>Share this list</DialogTitle>
+        <DialogDescription>Anyone with the link can listen.</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <Menu onAction={(value) => say(`chose ${String(value)}`)}>
+          <MenuTrigger render={<Button variant="outline" />}>Who can open it</MenuTrigger>
+          <MenuContent sideOffset={6}>
+            <MenuItem value="anyone">Anyone with the link</MenuItem>
+            <MenuItem value="people">Only people I add</MenuItem>
+          </MenuContent>
+        </Menu>
+      </DialogBody>
+      <DialogFooter>
+        <DialogClose>Done</DialogClose>
+      </DialogFooter>
+    </Dialog>
   )
 }

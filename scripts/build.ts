@@ -44,6 +44,14 @@ const uiSheets = readdirSync('src/ui/styles')
   .filter((name) => name.endsWith('.css'))
   .sort()
 await Bun.write('dist/ui/core.css', (await Promise.all(uiSheets.map((name) => Bun.file(`src/ui/styles/${name}`).text()))).join('\n'))
+// kit/ui/overlays: its own stylesheet, loaded with the overlays' code, after first paint.
+const overlaySheets = readdirSync('src/ui/overlay/styles')
+  .filter((name) => name.endsWith('.css'))
+  .sort()
+await Bun.write(
+  'dist/ui/overlays.css',
+  (await Promise.all(overlaySheets.map((name) => Bun.file(`src/ui/overlay/styles/${name}`).text()))).join('\n'),
+)
 
 // kit/tokens: the fixed scales, the two themes the kit ships and the Tailwind mapping. The CSS is written
 // from the same data the contrast check and the native theme read, so the three can't drift apart.

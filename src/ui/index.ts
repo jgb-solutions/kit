@@ -63,5 +63,15 @@ export {
   type FieldProps,
   type NativeSelectProps,
 } from './field'
+export {
+  LazyOverlay,
+  lazyOverlay,
+  useOverlay,
+  type LazyOverlayModule,
+  type LazyOverlayProps,
+  type OverlayProps,
+  type OverlayState,
+  type UseOverlayOptions,
+} from './lazy'
 export { cx, type RenderProp } from './render'
 export { uiTextEn, uiTextEs, uiTextFr, uiTextHt, type UiText } from './text'

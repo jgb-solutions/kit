@@ -75,9 +75,9 @@
 }
 /* The confirming button of a confirm dialog only. */
 :where([data-slot='button'][data-variant='destructive-solid']) {
-  --button-bg: var(--destructive);
-  --button-fg: var(--destructive-foreground);
-  --button-hover: color-mix(in oklab, var(--destructive) 88%, var(--destructive-foreground));
+  --button-bg: var(--destructive-solid);
+  --button-fg: var(--destructive-solid-foreground);
+  --button-hover: color-mix(in oklab, var(--destructive-solid) 88%, var(--destructive-solid-foreground));
 }
 
 :where([data-slot='button'][data-size='sm'], [data-slot='button'][data-size='icon-sm']) {

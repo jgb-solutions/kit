@@ -24,6 +24,8 @@ export const COLOR_TOKENS = [
   'accentForeground',
   'destructive',
   'destructiveForeground',
+  'destructiveSolid',
+  'destructiveSolidForeground',
   'success',
   'successForeground',
   'warning',
@@ -53,6 +55,10 @@ export type ColorToken = (typeof COLOR_TOKENS)[number]
 
 /** The colours a theme may leave out: each falls back to another colour of the same scheme. */
 const FALLBACKS = {
+  // The fill of a solid delete button. A dark theme's `destructive` is a light red (it must read as text),
+  // which makes a weak button: such a theme sets a stronger fill here.
+  destructiveSolid: 'destructive',
+  destructiveSolidForeground: 'destructiveForeground',
   popover: 'card',
   popoverForeground: 'cardForeground',
   chart1: 'primary',

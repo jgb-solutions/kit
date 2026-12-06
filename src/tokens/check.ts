@@ -23,6 +23,7 @@ const TEXT_PAIRS: readonly (readonly [ColorToken, ColorToken])[] = [
   ['destructive', 'background'],
   ['destructive', 'card'],
   ['destructiveForeground', 'destructive'],
+  ['destructiveSolidForeground', 'destructiveSolid'],
   ['success', 'background'],
   ['success', 'card'],
   ['successForeground', 'success'],
@@ -111,7 +112,7 @@ export function checkTheme(theme: Theme): ThemeReport {
       report.warnings.push(
         `${at}: primary is close to the page colour. Give filled buttons an edge in the app's skin (a border or a shadow).`,
       )
-    if (distance(colour.primary, colour.destructive) < 0.12)
+    if (Math.min(distance(colour.primary, colour.destructive), distance(colour.primary, colour.destructiveSolid)) < 0.12)
       report.warnings.push(
         `${at}: primary and destructive look alike. Destructive buttons stay outline; a solid one belongs only in a confirm dialog.`,
       )

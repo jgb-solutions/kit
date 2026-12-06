@@ -141,10 +141,14 @@
     "check:size": "bun scripts/check-size.ts",
     "test:e2e": "bun --bun playwright test",
     "playground": "bun playground/serve.ts",
+    "build:showcase": "bun scripts/build-showcase.ts",
+    "showcase": "bun scripts/build-showcase.ts && bun showcase/serve.ts",
+    "showcase:og": "bun scripts/showcase-og.ts",
     "screenshots": "bun --bun playwright test e2e/screenshots.spec.ts",
     "screenshots:account": "bun --bun playwright test e2e/account-screenshots.spec.ts",
     "screenshots:ui": "bun --bun playwright test e2e/ui-screenshots.spec.ts",
-    "screenshots:overlays": "bun --bun playwright test e2e/overlays-screenshots.spec.ts"
+    "screenshots:overlays": "bun --bun playwright test e2e/overlays-screenshots.spec.ts",
+    "screenshots:showcase": "bun --bun playwright test e2e/showcase-screenshots.spec.ts"
   },
   "dependencies": {
     "jose": "6.2.19"

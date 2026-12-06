@@ -582,9 +582,9 @@ function Gallery() {
 }
 
 /** Every theme in its own column, each one scoped to its part of the page: one set of components, five faces. */
-function Themes() {
+function Themes({ as: Tag = 'main' }: { as?: 'main' | 'div' }) {
   return (
-    <main className="demo-themes">
+    <Tag className="demo-themes">
       {LOOK_NAMES.map((key) => (
         <section
           key={key}
@@ -633,7 +633,7 @@ function Themes() {
           </Alert>
         </section>
       ))}
-    </main>
+    </Tag>
   )
 }
 

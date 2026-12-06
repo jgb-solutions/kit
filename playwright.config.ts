@@ -6,6 +6,7 @@ import { defineConfig, devices } from '@playwright/test'
  * behaviour. `bun run test:e2e`.
  */
 const PORT = 4401
+const SHOWCASE_PORT = 4402
 /** The tests of what the browser itself does: dialogs and drawers, and the overlays next to them. */
 const OVERLAY_TESTS = /(overlays|dialog)\.spec\.ts$/
 export default defineConfig({
@@ -25,10 +26,19 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1366, height: 900 } }, testMatch: OVERLAY_TESTS },
     { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: OVERLAY_TESTS },
   ],
-  webServer: {
-    command: 'bun playground/serve.ts',
-    url: `http://127.0.0.1:${PORT}/`,
-    env: { PORT: String(PORT), NODE_ENV: 'production' },
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'bun playground/serve.ts',
+      url: `http://127.0.0.1:${PORT}/`,
+      env: { PORT: String(PORT), NODE_ENV: 'production' },
+      reuseExistingServer: !process.env.CI,
+    },
+    // The public showcase, built and served as its host will serve it (e2e/showcase.spec.ts).
+    {
+      command: 'bun scripts/build-showcase.ts && bun showcase/serve.ts',
+      url: `http://127.0.0.1:${SHOWCASE_PORT}/`,
+      env: { PORT: String(SHOWCASE_PORT), NODE_ENV: 'production' },
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 })

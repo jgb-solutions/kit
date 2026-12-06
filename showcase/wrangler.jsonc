@@ -16,6 +16,7 @@
   // The production site is the custom domain only; pull requests get their own preview addresses.
   "workers_dev": false,
   "preview_urls": true,
-  // `wrangler preview` (the build of every branch but `showcase`) needs this block, even empty.
+  // `wrangler preview` needs this block, even empty. Branch builds use `wrangler versions upload` instead
+  // (README, "Developing"): `wrangler preview` uploads `_headers` as a module (cloudflare/workers-sdk#15791).
   "previews": {},
 }

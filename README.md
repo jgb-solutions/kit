@@ -567,7 +567,7 @@ How the showcase is deployed: it is a Cloudflare Worker with static assets only 
 | Root directory                   | `/`                                                                                                                |
 | Build command                    | `bun run build:showcase`                                                                                           |
 | Deploy command                   | `bunx --bun wrangler@4.170.0 deploy --config showcase/wrangler.jsonc`                                              |
-| Preview command (other branches) | `bunx --bun wrangler@4.170.0 preview --config showcase/wrangler.jsonc`                                             |
+| Preview command (other branches) | `bunx --bun wrangler@4.170.0 versions upload --config showcase/wrangler.jsonc`                                     |
 | Variables                        | `CF_BEACON_TOKEN` (the Web Analytics site token; it is public, it sits in the page), `WRANGLER_SEND_METRICS=false` |
 
 Bun's version comes from `packageManager` in `package.json`. Wrangler is pinned in the commands rather than installed here, so this package's own installs stay small; raise it by hand.

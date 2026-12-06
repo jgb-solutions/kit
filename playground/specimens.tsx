@@ -32,6 +32,7 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
+  Highlight,
   Input,
   Kbd,
   NativeSelect,
@@ -47,12 +48,18 @@ import {
   RailMore,
   RailTitle,
   RailTrack,
+  ResultGroup,
+  ResultItem,
+  ResultLink,
+  ResultList,
+  Results,
   Separator,
   ShareButtons,
   Skeleton,
   Spinner,
   Switch,
   Textarea,
+  TopResult,
   uiTextEn,
   uiTextEs,
   uiTextFr,
@@ -595,6 +602,74 @@ function Ads() {
   )
 }
 
+function SearchResults() {
+  const query = 'moon'
+  const lists = [
+    ['Top 10 Largest Moons in the Solar System', 'Space', 'Ganymede, Titan, Callisto, Io, the Moon'],
+    ['Top 10 Films Set in Space', 'Film', '#4 Moon (2009) · #7 Apollo 13'],
+    ['Top 10 Most-Played Songs of 1969', 'Music', '#2 Bad Moon Rising'],
+    ['Top 10 Night Hikes', 'Travel', 'Best under a full moon'],
+  ] as const
+  return (
+    <Section title="Search results">
+      <Results>
+        <TopResult
+          label={t('Top result')}
+          media={<Poster name="Paper Moon" ratio="portrait" decorative />}
+          kind={t('Film · 1973')}
+          title={
+            <ResultLink href="#results">
+              <Highlight text="Paper Moon" query={query} />
+            </ResultLink>
+          }
+          description={t('A con man and a nine-year-old cross Kansas selling Bibles.')}
+          actions={
+            <>
+              <Button size="sm">{t('Where to watch')}</Button>
+              <Button size="sm" variant="outline">
+                {t('Save')}
+              </Button>
+            </>
+          }
+        />
+        <ResultGroup title={t('Lists')} count={t('4 matches')} more={<a href="#results">{text.seeAll}</a>}>
+          <ResultList>
+            {lists.map(([title, kind, why]) => (
+              <ResultItem
+                key={title}
+                media={<Poster name={kind} decorative />}
+                title={
+                  <ResultLink href="#results">
+                    <Highlight text={t(title)} query={query} />
+                  </ResultLink>
+                }
+                subtitle={t(kind)}
+                match={<Highlight text={why} query={query} />}
+              />
+            ))}
+          </ResultList>
+        </ResultGroup>
+        <ResultGroup title={t('Stations')} count={t('3 matches')}>
+          <ResultList layout="grid">
+            {['Moonlight Jazz', 'Half Moon Radio', 'Radio Luna'].map((name) => (
+              <ResultItem
+                key={name}
+                media={<Poster name={name} ratio="wide" decorative />}
+                title={
+                  <ResultLink href="#results">
+                    <Highlight text={name} query={query} />
+                  </ResultLink>
+                }
+                subtitle={t('Live')}
+              />
+            ))}
+          </ResultList>
+        </ResultGroup>
+      </Results>
+    </Section>
+  )
+}
+
 function EmptyState() {
   return (
     <Section title="Empty state">
@@ -793,4 +868,21 @@ export function specimenCss({ theme, scoped = false }: { theme?: LookName | null
   ].join('\n')
 }
 
-export { Ads, Alerts, Badges, Buttons, Cards, EmptyState, Forms, Gallery, Posters, Report, Rows, Sharing, Themes, Tokens, Words }
+export {
+  Ads,
+  Alerts,
+  Badges,
+  Buttons,
+  Cards,
+  EmptyState,
+  Forms,
+  Gallery,
+  Posters,
+  Report,
+  Rows,
+  SearchResults,
+  Sharing,
+  Themes,
+  Tokens,
+  Words,
+}

@@ -13,6 +13,7 @@ import {
   Posters,
   Report,
   Rows,
+  SearchResults,
   Sharing,
   Themes,
   Tokens,
@@ -349,6 +350,7 @@ function Content({ page }: { page: PageId }) {
     return (
       <>
         <Rows />
+        <SearchResults />
         <Sharing />
         <Posters />
         <Ads />

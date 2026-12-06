@@ -8,7 +8,7 @@ import { defineConfig, devices } from '@playwright/test'
 const PORT = 4401
 const SHOWCASE_PORT = 4402
 /** The tests of what the browser itself does: dialogs and drawers, the overlays next to them, and rows that scroll. */
-const OVERLAY_TESTS = /(overlays|dialog|patterns|frame)\.spec\.ts$/
+const OVERLAY_TESTS = /(overlays|dialog|patterns|frame|results)\.spec\.ts$/
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,

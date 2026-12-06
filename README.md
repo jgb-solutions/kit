@@ -564,6 +564,50 @@ Styled by its own stylesheet, `@jgb-solutions/kit/ui/frame.css` (import it after
 - The two navs carry the same name ("Sections"); only one is shown at a time.
 - `--header-height` and `--tab-bar-height` size them. The swap at 768 px is a media query: to move it, restyle the three parts in your own CSS.
 
+#### A search results page
+
+Styled by its own stylesheet, `@jgb-solutions/kit/ui/results.css`. The page answers before it lists: the best match first and large, then each kind of result as a group, in the order people want on that site.
+
+```tsx
+<Results>
+  <TopResult
+    label="Top result"
+    media={<Poster name={top.name} src={top.image} decorative />}
+    kind="Radio station"
+    title={
+      <ResultLink href={top.href}>
+        <Highlight text={top.name} query={q} />
+      </ResultLink>
+    }
+    actions={<Button size="sm">Listen</Button>}
+  />
+  <ResultGroup title="Stations" count="12 matches" more={<a href="/radio?q=…">{text.seeAll}</a>}>
+    <ResultList>
+      {stations.map((station) => (
+        <ResultItem
+          key={station.id}
+          media={<Poster name={station.name} src={station.logo} decorative />}
+          title={
+            <ResultLink href={station.href}>
+              <Highlight text={station.name} query={q} />
+            </ResultLink>
+          }
+          subtitle={station.country}
+          match={<Highlight text={station.tags} query={q} />}
+        />
+      ))}
+    </ResultList>
+  </ResultGroup>
+</Results>
+```
+
+- A result is one link (`ResultLink` covers its row); its buttons stay their own targets.
+- `match` shows why a result is there when its name alone doesn't: the line that holds the searched words.
+- `Highlight` ignores case and accents, and writes the text as text: nothing in it or in the query is read as HTML.
+- Leave `count` out when the number is a cap ("1000+") and not a count.
+- Rows are one per line on a phone and two side by side from 768 px; `layout="grid"` makes cards.
+- Ads go between groups, never before the third result: `adsAfterContent({ before: 3, content: '[data-slot="result-item"]' })` checks it.
+
 ### `@jgb-solutions/kit/testing`: checks for an app's browser tests
 
 Self-contained functions a test runner sends into the page, so every app holds the same line. No dependency.

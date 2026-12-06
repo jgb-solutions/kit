@@ -82,6 +82,16 @@
     min-height: var(--hit-min);
   }
 }
+/* On a narrow screen the header takes several rows: it scrolls away with the page instead of covering it. */
+@media (max-width: 767.98px) {
+  .site-header {
+    position: static;
+  }
+  .site-code {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+  }
+}
 .site-main {
   max-width: 72rem;
   margin-inline: auto;
@@ -111,7 +121,9 @@
   max-width: 42rem;
   margin: 0 0 var(--space-3);
   padding: var(--space-3) var(--space-4);
-  overflow-x: auto;
+  /* Long lines wrap: no sideways scrolling, which a keyboard couldn't reach. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--muted);
@@ -131,6 +143,7 @@
   margin-block-start: var(--space-8);
 }
 .site-phone iframe {
+  box-sizing: content-box;
   width: 390px;
   max-width: 100%;
   height: min(760px, 80dvh);

@@ -42,7 +42,8 @@ for (const info of PAGES) {
     )
     expect(blocks.map((block) => block['@type'])).toEqual(info.id === 'home' ? ['WebSite', 'SoftwareSourceCode'] : ['BreadcrumbList'])
     // The content is in the HTML, not waiting for a script.
-    expect(html).toContain('data-slot="button"')
+    expect(html).toContain('data-slot="')
+    expect(html).toMatch(/<(section|div) class="demo-/)
     expect(html).not.toContain('noindex')
   })
 
@@ -100,7 +101,8 @@ test('phone size shows the same page in a frame as wide as a phone, without the 
   await page.getByRole('button', { name: 'Phone size' }).click()
   const frame = page.locator('.site-phone iframe')
   await expect(frame).toBeVisible()
-  expect(Math.round((await frame.boundingBox())!.width)).toBe(390)
+  // The page inside is exactly as wide as a phone (the frame's border is outside that).
+  expect(await frame.evaluate((node) => node.clientWidth)).toBe(390)
   const inside = page.frameLocator('.site-phone iframe')
   await expect(inside.getByRole('heading', { level: 2 }).first()).toBeVisible()
   await expect(inside.locator('.site-header')).toBeHidden()

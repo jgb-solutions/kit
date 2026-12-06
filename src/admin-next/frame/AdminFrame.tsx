@@ -311,12 +311,7 @@ export function AdminSearch({ onOpen, text = adminFrameTextEn }: AdminSearchProp
     return () => document.removeEventListener('keydown', onKey)
   }, [])
   return (
-    <button
-      type="button"
-      data-slot="admin-search"
-      aria-keyshortcuts="Meta+K Control+K /"
-      onClick={onOpen}
-    >
+    <button type="button" data-slot="admin-search" aria-keyshortcuts="Meta+K Control+K /" onClick={onOpen}>
       <SearchIcon />
       <span data-slot="admin-search-label">{text.search}</span>
       <Kbd aria-hidden="true">{mac ? '⌘K' : 'Ctrl K'}</Kbd>

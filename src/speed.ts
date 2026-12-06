@@ -1,29 +1,42 @@
 /**
  * Speed: the clients for JGB Solutions' Speed service, one per feature, called from an app's server.
  *
- * Social cards: share images (og:image, twitter:image, pins, stories) for pages without an image of
- * their own. Speed draws each card once, stores it and answers with its public URL; the same input
- * always gives the same URL. A page never waits on Speed for long (a 1.5 s deadline, no retries), and
- * `socialCardOr` falls back to the app's own default card when Speed is slow or down.
+ * Every feature has the same failover: `…Or` calls return the app's own image (or a colour) when Speed
+ * is slow, failing or not set up yet, never throw and never wait past the deadline (1.5 s, no retries).
+ * A circuit breaker per client skips Speed for 30 s after 3 failures in 30 s, so a down Speed costs
+ * page views nothing.
  *
- *   import { createSocialCardsClient, socialCardOr } from '@jgb-solutions/kit/speed'
+ * Social cards: share images (og:image, twitter:image, pins, stories) for pages without one of their own.
+ *
+ *   import { createSocialCardsClient } from '@jgb-solutions/kit/speed'
  *   const cards = createSocialCardsClient({ url: env.SPEED_URL, token: env.SPEED_TOKEN })
- *   const image = await socialCardOr('https://example.com/og.png', cards.getCard({ locale: 'en', page: { title: 'Animals' } }))
+ *   const image = await cards.getCardOr({ locale: 'en', page: { title: 'Animals' } }, { url: 'https://example.com/og.png' })
  *
  * Needs @connectrpc/connect, @connectrpc/connect-web and @bufbuild/protobuf (optional peers). See docs/speed.md.
  */
+export { SpeedError, type SpeedErrorCode } from './speed/errors'
+export {
+  withFallback,
+  colorImage,
+  CircuitBreaker,
+  FALLBACK_TTL_SECONDS,
+  type SpeedImage,
+  type Fallback,
+  type FallbackReason,
+  type OnFallback,
+  type CircuitBreakerOptions,
+  type WithFallbackOptions,
+} from './speed/fallback'
+export { DEFAULT_TIMEOUT_MS, type SpeedClientOptions } from './speed/transport'
 export {
   createSocialCardsClient,
-  socialCardOr,
-  SpeedError,
-  DEFAULT_TIMEOUT_MS,
+  CARD_SIZES,
   type CardLocale,
   type CardShape,
+  type CardFallback,
   type EmojiCardInput,
   type PageCardInput,
   type GetCardInput,
   type SocialCard,
   type SocialCardsClient,
-  type SpeedClientOptions,
-  type SpeedErrorCode,
 } from './speed/social-cards'

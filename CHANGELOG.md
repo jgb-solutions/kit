@@ -4,7 +4,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## Unreleased
 
-- `kit/speed` (new): typed clients for the Speed service, starting with social cards. `createSocialCardsClient({ url, token, timeoutMs? })` and `.getCard(input)` speak gRPC-Web over `fetch` (Connect-ES 2.3, protobuf-es 2.17), so they run on Workers, Bun and Node; one call, no retries, a 1.5 s deadline; `SpeedError` with typed codes; `socialCardOr(defaultUrl, promise)` never throws and falls back to the app's own card. `@connectrpc/connect`, `@connectrpc/connect-web` and `@bufbuild/protobuf` are new optional peer dependencies, needed only by this module. About 35 kB gzipped with them bundled, held by `check:size`.
+- `kit/speed` (new): typed clients for the Speed service, one per feature, starting with social cards. `createSocialCardsClient({ url, token, timeoutMs?, onFallback? })` speaks gRPC-Web over `fetch` (Connect-ES 2.3, protobuf-es 2.17), so it runs on Workers, Bun and Node: one call, no retries, a 1.5 s deadline, no redirects followed. `getCardOr(input, fallback)` never throws and never waits past the deadline: when Speed is slow, failing or not set up yet, it returns the app's own image or a colour, sized to the format, with `fromSpeed: false`. A circuit breaker per client skips Speed for 30 s after 3 failures in 30 s. `withFallback`, `CircuitBreaker` and `colorImage` are shared by every feature client. `getCard` throws a `SpeedError` with typed codes. `@connectrpc/connect`, `@connectrpc/connect-web` and `@bufbuild/protobuf` are new optional peer dependencies, needed only by this module. About 35 kB gzipped with them bundled, held by `check:size`.
 
 ## 0.9.0-beta.2
 

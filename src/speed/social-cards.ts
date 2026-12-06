@@ -1,5 +1,7 @@
-import { Code, ConnectError, createClient, type Interceptor } from '@connectrpc/connect'
-import { createGrpcWebTransport } from '@connectrpc/connect-web'
+import { createClient } from '@connectrpc/connect'
+import { SpeedError } from './errors'
+import { withFallback, type SpeedImage } from './fallback'
+import { callSpeed, checkImageUrl, connect, type SpeedClientOptions } from './transport'
 import { CardFormat, Locale, SocialCardService, type GetCardRequest } from './gen/speed/socialcards/v1/social_cards_pb.js'
 
 /** The languages a card can be drawn in. Its text arrives already translated into it. */
@@ -50,48 +52,34 @@ export type SocialCard = {
   contentType: string
   /** True when this call drew and stored the card, false when it already existed. */
   created: boolean
-  /** Where Speed stored it: `<app>/socialcards/<format>/<locale>/<hash>.png`. A good cache key's value. */
+  /** Where Speed stored it: `<app>/socialcards/<format>/<locale>/<hash>.png`. An identifier, never a file path. */
   key: string
 }
 
 /**
- * Why a call failed. `timeout`: no answer within the deadline. `unauthenticated` / `forbidden`: the
- * token is wrong or isn't allowed this. `invalid_input`: Speed refused the input (too long, an emoji it
- * has no artwork for). `rate_limited`, `unavailable`: try again later. `bad_response`: Speed answered
- * with something that isn't a card. `failed`: anything else.
+ * What a card falls back to, sized to the card's format unless a size is given: the app's own image
+ * (its logo on its brand colour is the recommended share image) or a hex colour (for images inside the
+ * app's pages only: social networks don't read the inline image a colour becomes).
  */
-export type SpeedErrorCode =
-  'timeout' | 'unauthenticated' | 'forbidden' | 'invalid_input' | 'rate_limited' | 'unavailable' | 'bad_response' | 'failed'
-
-/** A Speed call that failed. The message never holds the token. */
-export class SpeedError extends Error {
-  override readonly name = 'SpeedError'
-  constructor(
-    readonly code: SpeedErrorCode,
-    message: string,
-    options?: { cause?: unknown },
-  ) {
-    super(message, options)
-  }
-}
-
-export type SpeedClientOptions = {
-  /** Speed's base address (`SPEED_URL`): `https://…`, or `http://` on localhost for development. */
-  url: string
-  /** The app's key (`SPEED_TOKEN`), sent as `authorization: Bearer …`. A secret: keep it server-side. */
-  token: string
-  /** How long a call may take before it gives up, in milliseconds. 1500 by default. No call is retried. */
-  timeoutMs?: number
-  /** The fetch to call through. The runtime's own by default; tests pass a fake. */
-  fetch?: typeof globalThis.fetch
-}
+export type CardFallback = { url: string; width?: number; height?: number } | { color: string }
 
 export type SocialCardsClient = {
   /** The card for this input, drawn first if Speed doesn't have it yet. Throws a SpeedError. */
   getCard(input: GetCardInput, options?: { signal?: AbortSignal }): Promise<SocialCard>
+  /**
+   * The card, or `fallback` when Speed is slow, failing, skipped by the circuit breaker or not set up.
+   * Never throws, never waits past the client's deadline. Check `fromSpeed` before caching it.
+   */
+  getCardOr(input: GetCardInput, fallback: CardFallback): Promise<SpeedImage>
 }
 
-export const DEFAULT_TIMEOUT_MS = 1500
+/** Each format's size in pixels, as Speed draws it. */
+export const CARD_SIZES: Readonly<Record<CardShape, { width: number; height: number }>> = {
+  link: { width: 1200, height: 630 },
+  square: { width: 1080, height: 1080 },
+  portrait: { width: 1000, height: 1500 },
+  story: { width: 1080, height: 1920 },
+}
 
 const LOCALES: Record<CardLocale, Locale> = { en: Locale.EN, fr: Locale.FR, es: Locale.ES, ht: Locale.HT }
 const FORMATS: Record<CardShape, CardFormat> = {
@@ -100,33 +88,7 @@ const FORMATS: Record<CardShape, CardFormat> = {
   portrait: CardFormat.PORTRAIT,
   story: CardFormat.STORY,
 }
-const CODES: Partial<Record<Code, SpeedErrorCode>> = {
-  [Code.DeadlineExceeded]: 'timeout',
-  [Code.Canceled]: 'timeout',
-  [Code.Unauthenticated]: 'unauthenticated',
-  [Code.PermissionDenied]: 'forbidden',
-  [Code.InvalidArgument]: 'invalid_input',
-  [Code.OutOfRange]: 'invalid_input',
-  [Code.FailedPrecondition]: 'invalid_input',
-  [Code.ResourceExhausted]: 'rate_limited',
-  [Code.Unavailable]: 'unavailable',
-}
-
-/** The base address, checked: HTTPS, or plain HTTP on the machine itself; no user name, password, query or fragment. */
-function baseUrl(raw: string): string {
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    throw new SpeedError('failed', 'Speed: url is not an address')
-  }
-  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local))
-    throw new SpeedError('failed', 'Speed: url must use https (http only on localhost)')
-  if (url.username || url.password || url.search || url.hash)
-    throw new SpeedError('failed', 'Speed: url must not carry a user name, password, query or fragment')
-  return url.href.replace(/\/+$/, '')
-}
+const KEY = /^(?!.*\.\.)[\w./-]+$/
 
 /** The wire request for an input. */
 export function toRequest(input: GetCardInput): Omit<GetCardRequest, '$typeName'> {
@@ -154,101 +116,42 @@ export function toRequest(input: GetCardInput): Omit<GetCardRequest, '$typeName'
 }
 
 /**
- * The fetch the transport calls. Connect asks for `redirect: 'error'`, which Cloudflare Workers refuse
- * before any request is sent unless the Worker sets the `fetch_redirect_error` flag (on by default only
- * from the 2026-12-22 compatibility date). So the request goes out with `redirect: 'manual'`, and a
- * redirect is refused here: the token is never sent on to another address, on any runtime. The
- * runtime's fetch is looked up at call time and called as a plain function (no `this` to lose on Workers).
- */
-function noRedirects(given: typeof globalThis.fetch | undefined): typeof globalThis.fetch {
-  const send = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const fetch = given ?? globalThis.fetch
-    const response = await fetch(input, { ...init, redirect: 'manual' })
-    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400))
-      throw new ConnectError(`Speed answered with a redirect (${response.status})`, Code.Unavailable)
-    return response
-  }
-  // Typed as the runtime's fetch (Bun's carries extra members such as `preconnect`).
-  return Object.assign(send, globalThis.fetch)
-}
-
-/** A Connect error, or anything else a call threw, as a SpeedError. */
-export function toSpeedError(error: unknown): SpeedError {
-  if (error instanceof SpeedError) return error
-  const connect = ConnectError.from(error)
-  return new SpeedError(CODES[connect.code] ?? 'failed', `Speed: ${connect.rawMessage || Code[connect.code]}`, { cause: error })
-}
-
-/**
- * A client for Speed's social cards, over gRPC-Web on fetch (Cloudflare Workers, Bun, Node). Call it
- * on the server only: the token is the app's key.
+ * A client for Speed's social cards, over gRPC-Web on fetch (Cloudflare Workers, Bun, Node). Server
+ * side only: the token is the app's key. Create it once per isolate or process, so its circuit breaker
+ * remembers failures across requests.
  *
  *   const cards = createSocialCardsClient({ url: env.SPEED_URL, token: env.SPEED_TOKEN })
- *   const image = await socialCardOr('/og.png', cards.getCard({ locale: 'en', page: { title: 'Animals' } }))
+ *   const image = await cards.getCardOr({ locale: 'en', page: { title: 'Animals' } }, { url: 'https://example.com/og.png' })
  */
-export function createSocialCardsClient(options: SpeedClientOptions): SocialCardsClient {
-  const base = baseUrl(options.url)
-  const token = options.token.trim()
-  if (!token || /[\s\u0000-\u001f\u007f]/.test(token))
-    throw new SpeedError('failed', 'Speed: token is empty or has spaces or control characters')
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  if (!(timeoutMs > 0)) throw new SpeedError('failed', 'Speed: timeoutMs must be above 0')
-  const auth: Interceptor = (next) => (request) => {
-    request.header.set('authorization', `Bearer ${token}`)
-    return next(request)
-  }
-  const client = createClient(
-    SocialCardService,
-    createGrpcWebTransport({
-      baseUrl: base,
-      fetch: noRedirects(options.fetch),
-      interceptors: [auth],
-      defaultTimeoutMs: timeoutMs,
-    }),
-  )
-  return {
-    async getCard(input, callOptions = {}) {
-      const request = toRequest(input)
-      let response
-      try {
-        response = await client.getCard(request, callOptions.signal ? { signal: callOptions.signal } : {})
-      } catch (error) {
-        throw toSpeedError(error)
-      }
-      let url: URL | undefined
-      try {
-        url = new URL(response.url)
-      } catch {
-        url = undefined
-      }
-      if (url?.protocol !== 'https:' || !response.width || !response.height)
-        throw new SpeedError('bad_response', 'Speed: the answer has no HTTPS card address or no size')
-      return {
-        url: url.href,
-        width: response.width,
-        height: response.height,
-        contentType: response.contentType,
-        created: response.created,
-        key: response.key,
-      }
-    },
-  }
-}
+export function createSocialCardsClient(options: SpeedClientOptions = {}): SocialCardsClient {
+  const { transport, timeoutMs, breaker, onFallback } = connect(options)
+  const client = transport ? createClient(SocialCardService, transport) : null
 
-/**
- * The card's URL, or `fallback` (the app's own default card) when the call fails or times out, so a
- * page never fails or waits because of Speed. Never throws; `onError` hears what went wrong (log its
- * `code`, never the request's token).
- */
-export async function socialCardOr(fallback: string, card: Promise<SocialCard>, onError?: (error: SpeedError) => void): Promise<string> {
-  try {
-    return (await card).url
-  } catch (error) {
-    try {
-      onError?.(toSpeedError(error))
-    } catch {
-      // A logger that throws must not break the page either.
+  async function getCard(input: GetCardInput, callOptions: { signal?: AbortSignal } = {}): Promise<SocialCard> {
+    const request = toRequest(input)
+    if (!client) throw new SpeedError('not_configured', 'Speed: SPEED_URL or SPEED_TOKEN is not set')
+    const response = await callSpeed(timeoutMs, callOptions.signal, (signal) => client.getCard(request, { signal }))
+    if (!response.width || !response.height || !KEY.test(response.key))
+      throw new SpeedError('bad_response', 'Speed: the answer has no size or a malformed key')
+    return {
+      url: checkImageUrl(response.url),
+      width: response.width,
+      height: response.height,
+      contentType: response.contentType,
+      created: response.created,
+      key: response.key,
     }
-    return fallback
+  }
+
+  return {
+    getCard,
+    getCardOr(input, fallback) {
+      const size = CARD_SIZES[input.format ?? 'link'] ?? CARD_SIZES.link
+      const sized =
+        'color' in fallback
+          ? { color: fallback.color, ...size }
+          : { url: fallback.url, width: fallback.width ?? size.width, height: fallback.height ?? size.height }
+      return withFallback(client ? (signal) => getCard(input, { signal }) : null, sized, { timeoutMs, breaker, onFallback })
+    },
   }
 }

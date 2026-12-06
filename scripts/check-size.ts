@@ -87,7 +87,7 @@ await cost(
 const speed = JSON.stringify(resolve('dist/speed.js'))
 await cost(
   'kit/speed: the social cards client',
-  `import { createSocialCardsClient, socialCardOr } from ${speed}; globalThis.__keep = [createSocialCardsClient, socialCardOr]`,
+  `import { createSocialCardsClient } from ${speed}; globalThis.__keep = [createSocialCardsClient]`,
   40 * 1024,
 )
 

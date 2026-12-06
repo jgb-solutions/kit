@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
-import { createSocialCardsClient, socialCardOr, SpeedError, type SocialCard, type SpeedErrorCode } from './speed'
+import {
+  CircuitBreaker,
+  colorImage,
+  createSocialCardsClient,
+  SpeedError,
+  withFallback,
+  type FallbackReason,
+  type SocialCard,
+  type SpeedErrorCode,
+} from './speed'
 import {
   CardFormat,
   GetCardRequestSchema,
@@ -171,6 +180,7 @@ describe('createSocialCardsClient', () => {
     const ok = { url: URL_BASE, token: TOKEN }
     for (const url of [
       'http://speed.example.com',
+      'http://localhost.example.com',
       'ftp://speed.example.com',
       'not a url',
       'https://user:pw@speed.example.com',
@@ -178,7 +188,7 @@ describe('createSocialCardsClient', () => {
       'https://speed.example.com/#x',
     ])
       expect(() => createSocialCardsClient({ ...ok, url })).toThrow(SpeedError)
-    for (const token of ['', '  ', 'a b', 'a\r\nx-evil: 1']) expect(() => createSocialCardsClient({ ...ok, token })).toThrow(SpeedError)
+    for (const token of ['a b', 'a\r\nx-evil: 1', 'tokĀen']) expect(() => createSocialCardsClient({ ...ok, token })).toThrow(SpeedError)
     expect(() => createSocialCardsClient({ ...ok, timeoutMs: 0 })).toThrow(SpeedError)
     // Plain HTTP is allowed on the machine itself, for development.
     expect(() => createSocialCardsClient({ ...ok, url: 'http://localhost:8080' })).not.toThrow()
@@ -192,43 +202,189 @@ describe('createSocialCardsClient', () => {
       expect(String(error)).not.toContain(TOKEN)
     }
   })
-})
 
-describe('socialCardOr', () => {
-  const input = { locale: 'en', page: { title: 'Home' } } as const
-
-  test("returns the card's URL when Speed answers", async () => {
-    const cards = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: fakeSpeed(() => card()).fetch })
-    expect(await socialCardOr('https://example.com/og.png', cards.getCard(input))).toBe(
-      'https://cards.example.com/app/socialcards/link/en/abc.png',
-    )
+  test('a malformed key or an address with a password is a bad response', async () => {
+    for (const fields of [{ key: '../../etc/passwd' }, { key: 'a b.png' }, { url: 'https://u:p@cards.example.com/a.png' }]) {
+      const cards = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: fakeSpeed(() => card(fields)).fetch })
+      expect(((await cards.getCard({ locale: 'en', page: { title: 'Home' } }).catch((e: unknown) => e)) as SpeedError).code).toBe(
+        'bad_response',
+      )
+    }
   })
 
-  test('returns the default card on an error or a timeout, and reports why', async () => {
-    const seen: SpeedErrorCode[] = []
-    const down = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: fakeSpeed(() => failure(14, 'down')).fetch })
-    expect(await socialCardOr('https://example.com/og.png', down.getCard(input), (e) => seen.push(e.code))).toBe(
-      'https://example.com/og.png',
-    )
+  test('ends on time even with a fetch that ignores the abort signal', async () => {
+    const deaf = (() => new Promise<Response>(() => {})) as unknown as typeof globalThis.fetch
+    const cards = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: deaf, timeoutMs: 30 })
+    const started = performance.now()
+    expect(((await cards.getCard({ locale: 'en', page: { title: 'Home' } }).catch((e: unknown) => e)) as SpeedError).code).toBe('timeout')
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
+  test("the caller's own signal cancels the call", async () => {
     const hang = ((_: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_, reject) =>
         init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
       )) as typeof globalThis.fetch
-    const slow = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: hang, timeoutMs: 20 })
-    expect(await socialCardOr('https://example.com/og.png', slow.getCard(input), (e) => seen.push(e.code))).toBe(
-      'https://example.com/og.png',
-    )
-    expect(seen).toEqual(['unavailable', 'timeout'])
+    const cards = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: hang })
+    const controller = new AbortController()
+    const call = cards.getCard({ locale: 'en', page: { title: 'Home' } }, { signal: controller.signal }).catch((e: unknown) => e)
+    controller.abort()
+    expect(((await call) as SpeedError).code).toBe('canceled')
   })
 
-  test('never throws, even when the logger does or the input was refused', async () => {
-    expect(
-      await socialCardOr('/og.png', Promise.reject(new Error('boom')), () => {
-        throw new Error('logger down')
-      }),
-    ).toBe('/og.png')
+  test('without SPEED_URL or SPEED_TOKEN, getCard says so', async () => {
+    for (const settings of [{}, { url: URL_BASE }, { token: TOKEN }, { url: '', token: '' }]) {
+      const cards = createSocialCardsClient(settings)
+      expect(((await cards.getCard({ locale: 'en', page: { title: 'Home' } }).catch((e: unknown) => e)) as SpeedError).code).toBe(
+        'not_configured',
+      )
+    }
+  })
+})
+
+describe('getCardOr: the failover', () => {
+  const input = { locale: 'en', page: { title: 'Home' } } as const
+  const hang = ((_: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_, reject) =>
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+    )) as typeof globalThis.fetch
+
+  test("Speed's card, marked as from Speed", async () => {
     const cards = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: fakeSpeed(() => card()).fetch })
+    expect(await cards.getCardOr(input, { url: 'https://example.com/og.png' })).toEqual({
+      url: 'https://cards.example.com/app/socialcards/link/en/abc.png',
+      width: 1200,
+      height: 630,
+      fromSpeed: true,
+    })
+  })
+
+  test("the app's image, sized to the format, on an error or a timeout; and why", async () => {
+    const reasons: FallbackReason[] = []
+    const onFallback = (reason: FallbackReason) => reasons.push(reason)
+    const down = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: fakeSpeed(() => failure(14, 'down')).fetch, onFallback })
+    expect(await down.getCardOr({ ...input, format: 'square' }, { url: 'https://example.com/logo-on-brand.png' })).toEqual({
+      url: 'https://example.com/logo-on-brand.png',
+      width: 1080,
+      height: 1080,
+      fromSpeed: false,
+    })
+    const slow = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: hang, timeoutMs: 20, onFallback })
+    const started = performance.now()
+    expect((await slow.getCardOr(input, { url: 'https://example.com/og.png', width: 600, height: 315 })).width).toBe(600)
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(reasons).toEqual(['error', 'timeout'])
+  })
+
+  test('a colour becomes an inline image of the format', async () => {
+    const down = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: fakeSpeed(() => failure(13, 'oops')).fetch })
+    const image = await down.getCardOr({ ...input, format: 'story' }, { color: '#1f6feb' })
+    expect(image).toMatchObject({ width: 1080, height: 1920, fromSpeed: false })
+    expect(decodeURIComponent(image.url)).toBe(
+      'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><rect width="100%" height="100%" fill="#1f6feb"/></svg>',
+    )
+  })
+
+  test('not set up yet: the fallback at once, without a call', async () => {
+    const reasons: FallbackReason[] = []
+    const cards = createSocialCardsClient({ url: undefined, token: undefined, onFallback: (reason) => reasons.push(reason) })
+    expect((await cards.getCardOr(input, { url: '/og.png' })).url).toBe('/og.png')
+    expect(reasons).toEqual(['not-configured'])
+  })
+
+  test('never throws: a refused input, a throwing counter, a bad colour', async () => {
+    const cards = createSocialCardsClient({
+      url: URL_BASE,
+      token: TOKEN,
+      fetch: fakeSpeed(() => card()).fetch,
+      onFallback: () => {
+        throw new Error('counter down')
+      },
+    })
     // @ts-expect-error: a locale Speed doesn't have
-    expect(await socialCardOr('/og.png', cards.getCard({ locale: 'de', page: { title: 'Start' } }))).toBe('/og.png')
+    expect((await cards.getCardOr({ locale: 'de', page: { title: 'Start' } }, { url: '/og.png' })).url).toBe('/og.png')
+    const down = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: fakeSpeed(() => failure(14, 'down')).fetch })
+    expect((await down.getCardOr(input, { color: 'red"/><script>' })).url).toStartWith('data:image/svg+xml,')
+  })
+
+  test('after 3 failures in 30 s, Speed is skipped for 30 s, then tried once', async () => {
+    let now = 1_000_000
+    const reasons: FallbackReason[] = []
+    let answer: () => Response = () => failure(14, 'down')
+    const speed = fakeSpeed(() => answer())
+    const cards = createSocialCardsClient({
+      url: URL_BASE,
+      token: TOKEN,
+      fetch: speed.fetch,
+      breaker: new CircuitBreaker({ now: () => now }),
+      onFallback: (reason) => reasons.push(reason),
+    })
+    for (let i = 0; i < 4; i++) await cards.getCardOr(input, { url: '/og.png' })
+    expect(speed.seen).toHaveLength(3)
+    expect(reasons).toEqual(['error', 'error', 'error', 'breaker-open'])
+    now += 29_000
+    await cards.getCardOr(input, { url: '/og.png' })
+    expect(speed.seen).toHaveLength(3)
+    now += 2_000
+    answer = () => card()
+    expect((await cards.getCardOr(input, { url: '/og.png' })).fromSpeed).toBe(true)
+    expect(speed.seen).toHaveLength(4)
+    expect((await cards.getCardOr(input, { url: '/og.png' })).fromSpeed).toBe(true)
+  })
+})
+
+describe('CircuitBreaker', () => {
+  test('failures spread over more than the window never open it', () => {
+    let now = 0
+    const breaker = new CircuitBreaker({ now: () => now })
+    for (let i = 0; i < 10; i++) {
+      breaker.failure()
+      now += 16_000
+    }
+    expect(breaker.state).toBe('closed')
+  })
+
+  test('half-open lets one trial through; a failed trial opens it again', () => {
+    let now = 0
+    const breaker = new CircuitBreaker({ now: () => now })
+    for (let i = 0; i < 3; i++) breaker.failure()
+    expect(breaker.allow()).toBe(false)
+    now += 30_000
+    expect(breaker.state).toBe('half-open')
+    expect(breaker.allow()).toBe(true)
+    expect(breaker.allow()).toBe(false)
+    breaker.failure()
+    expect(breaker.state).toBe('open')
+    now += 30_000
+    expect(breaker.allow()).toBe(true)
+    breaker.success()
+    expect(breaker.state).toBe('closed')
+  })
+})
+
+describe('withFallback, for any Speed feature', () => {
+  test('never waits past its deadline, even for a call that never settles', async () => {
+    const started = performance.now()
+    const image = await withFallback(() => new Promise(() => {}), { url: '/poster.png', width: 400, height: 600 }, { timeoutMs: 20 })
+    expect(image).toEqual({ url: '/poster.png', width: 400, height: 600, fromSpeed: false })
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
+  test('an invalid input falls back without counting against Speed', async () => {
+    const breaker = new CircuitBreaker()
+    for (let i = 0; i < 5; i++)
+      await withFallback(
+        () => Promise.reject(new SpeedError('invalid_input', 'too long')),
+        { color: '#000', width: 1, height: 1 },
+        { timeoutMs: 50, breaker },
+      )
+    expect(breaker.state).toBe('closed')
+  })
+
+  test('colorImage accepts hex colours only', () => {
+    expect(() => colorImage('#abc', 10, 10)).not.toThrow()
+    expect(() => colorImage('#aabbccdd', 10, 10)).not.toThrow()
+    for (const color of ['red', '#ab', 'url(x)', '#abc"/><script>']) expect(() => colorImage(color, 10, 10)).toThrow(SpeedError)
+    expect(() => colorImage('#abc', 0, 10)).toThrow(SpeedError)
   })
 })

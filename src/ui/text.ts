@@ -25,6 +25,13 @@ export type UiText = {
   copy: string
   copied: string
   share: string
+  /** `{network}` is replaced by the network's name: "Share on WhatsApp". */
+  shareOn: string
+  shareByEmail: string
+  copyLink: string
+  linkCopied: string
+  /** The phone's own share sheet. */
+  shareMore: string
 }
 
 export const uiTextEn: UiText = {
@@ -48,6 +55,11 @@ export const uiTextEn: UiText = {
   copy: 'Copy',
   copied: 'Copied',
   share: 'Share',
+  shareOn: 'Share on {network}',
+  shareByEmail: 'Share by email',
+  copyLink: 'Copy link',
+  linkCopied: 'Link copied',
+  shareMore: 'More ways to share',
 }
 
 export const uiTextFr: UiText = {
@@ -71,6 +83,11 @@ export const uiTextFr: UiText = {
   copy: 'Copier',
   copied: 'Copié',
   share: 'Partager',
+  shareOn: 'Partager sur {network}',
+  shareByEmail: 'Partager par e-mail',
+  copyLink: 'Copier le lien',
+  linkCopied: 'Lien copié',
+  shareMore: 'Plus d’options de partage',
 }
 
 export const uiTextEs: UiText = {
@@ -94,6 +111,11 @@ export const uiTextEs: UiText = {
   copy: 'Copiar',
   copied: 'Copiado',
   share: 'Compartir',
+  shareOn: 'Compartir en {network}',
+  shareByEmail: 'Compartir por correo',
+  copyLink: 'Copiar enlace',
+  linkCopied: 'Enlace copiado',
+  shareMore: 'Más formas de compartir',
 }
 
 /** Haitian Creole. To be read by a native speaker before 1.0. */
@@ -118,4 +140,9 @@ export const uiTextHt: UiText = {
   copy: 'Kopye',
   copied: 'Kopye',
   share: 'Pataje',
+  shareOn: 'Pataje sou {network}',
+  shareByEmail: 'Pataje pa imèl',
+  copyLink: 'Kopye lyen an',
+  linkCopied: 'Lyen an kopye',
+  shareMore: 'Plis fason pou pataje',
 }

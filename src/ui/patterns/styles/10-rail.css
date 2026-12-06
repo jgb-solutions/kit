@@ -1,0 +1,185 @@
+/*
+ * @jgb-solutions/kit/ui/patterns.css: the styles of kit/ui's patterns for content sites (rails,
+ * share buttons, ad slots). Load it after core.css, the same way:
+ *
+ *   @import "@jgb-solutions/kit/ui/patterns.css" layer(components);
+ *
+ * Same rules as core.css: `data-slot` parts only, inside `:where()`, tokens only.
+ */
+
+/* Rail: a row that moves sideways, with its arrows at the top right.
+   Component tokens: --rail-gap, --rail-item-width (unset: each item is as wide as its content). */
+:where([data-slot='rail']) {
+  --rail-gap: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* A row of chips with no heading: the row, then its arrows, on one line. */
+:where([data-slot='rail'][data-layout='inline']) {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+:where([data-slot='rail'][data-layout='inline']) :where([data-slot='rail-track']) {
+  flex: 1;
+}
+
+:where([data-slot='rail-header']) {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+:where([data-slot='rail-heading']) {
+  flex: 1;
+  min-width: 0;
+}
+:where([data-slot='rail-title']) {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display, var(--font-body));
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  line-height: var(--line-height-xl);
+  letter-spacing: -0.01em;
+}
+:where([data-slot='rail-description']) {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='rail-more']) {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted-foreground);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  line-height: var(--line-height-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  :where([data-slot='rail-more']):hover {
+    color: var(--foreground);
+  }
+}
+
+:where([data-slot='rail-arrows']) {
+  display: flex;
+  flex: none;
+}
+/* The whole row fits: no arrows, but their space stays, so the header doesn't move when it stops fitting. */
+:where([data-slot='rail-arrows'][data-idle]) {
+  visibility: hidden;
+}
+/* A 44 px button around a 32 px circle. */
+:where([data-slot='rail-arrow']) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--foreground);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+:where([data-slot='rail-arrow']) :where([data-icon]) {
+  box-sizing: content-box;
+  width: 1rem;
+  height: 1rem;
+  padding: calc(0.5rem - 1px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  transition:
+    border-color var(--duration-base) var(--easing-out),
+    color var(--duration-base) var(--easing-out);
+}
+:where([data-slot='rail-arrow'][data-side='previous']) :where([data-icon]),
+:where([dir='rtl']) :where([data-slot='rail-arrow'][data-side='next'], [data-slot='rail-more']) :where([data-icon]) {
+  scale: -1 1;
+}
+:where([dir='rtl']) :where([data-slot='rail-arrow'][data-side='previous']) :where([data-icon]) {
+  scale: 1;
+}
+@media (hover: hover) {
+  :where([data-slot='rail-arrow']):hover:not(:disabled) :where([data-icon]) {
+    border-color: var(--primary);
+    color: var(--primary-text);
+  }
+}
+:where([data-slot='rail-arrow']):disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+:where([data-slot='rail-arrow'], [data-slot='rail-more']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+:where([data-slot='rail-track']) {
+  display: flex;
+  gap: var(--rail-gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+:where([data-slot='rail-track'])::-webkit-scrollbar {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where([data-slot='rail-track']) {
+    scroll-behavior: smooth;
+  }
+}
+/* While more of the row is hidden past its far edge, that edge fades out. */
+:where([data-slot='rail-track'][data-more]) {
+  mask-image: linear-gradient(to right, black 88%, transparent);
+}
+:where([dir='rtl']) :where([data-slot='rail-track'][data-more]) {
+  mask-image: linear-gradient(to left, black 88%, transparent);
+}
+:where([data-slot='rail-item']) {
+  flex: none;
+  width: var(--rail-item-width, auto);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+/* Touch screens: the arrows are compact, so they don't take a phone row's width, and their touch
+   area stays 44 px; "See all" gets the same height to touch. */
+@media (pointer: coarse) {
+  :where([data-slot='rail-arrow']) {
+    width: 2rem;
+    height: 2rem;
+  }
+  :where([data-slot='rail-arrow']) :where([data-icon]) {
+    padding: calc(0.375rem - 1px);
+  }
+  :where([data-slot='rail-arrow'], [data-slot='rail-more'])::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--hit-min));
+    height: max(100%, var(--hit-min));
+    translate: -50% -50%;
+  }
+}

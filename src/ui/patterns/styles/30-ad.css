@@ -1,0 +1,102 @@
+/* Ad slot: a reserved height, a label, the network's element over a house ad.
+   Component tokens: --ad-height, --ad-radius. */
+:where([data-slot='ad-slot']) {
+  --ad-height: 15.625rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+:where([data-slot='ad-slot'][data-size='banner']) {
+  --ad-height: 6.25rem;
+}
+:where([data-slot='ad-slot'][data-size='leaderboard']) {
+  --ad-height: 5.625rem;
+}
+:where([data-slot='ad-slot'][data-size='fluid']) {
+  --ad-height: 17.5rem;
+}
+:where([data-slot='ad-label']) {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: var(--line-height-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* The house ad and the network's element share one cell. They are never seen together: the house
+   ad leaves the moment the element is marked as filled. */
+:where([data-slot='ad-frame']) {
+  display: grid;
+  min-height: var(--ad-height);
+  overflow: hidden;
+  border-radius: var(--ad-radius, var(--radius-card));
+}
+:where([data-slot='ad-frame']) > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+:where([data-slot='ad-unit']) {
+  display: flex;
+  justify-content: center;
+}
+/* Above the still-empty element, so it can be clicked until an ad arrives. */
+:where([data-slot='ad-house']) {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  background: var(--card);
+  color: var(--card-foreground);
+  font-family: var(--font-body);
+  text-decoration: none;
+  transition: border-color var(--duration-base) var(--easing-out);
+}
+:where([data-slot='ad-frame']:has([data-ad-status='filled'])) :where([data-slot='ad-house']) {
+  display: none;
+}
+@media (hover: hover) {
+  :where([data-slot='ad-house']):hover {
+    border-color: var(--primary);
+  }
+}
+:where([data-slot='ad-house']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:where([data-slot='ad-house-icon']) {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-control);
+}
+:where([data-slot='ad-house-text']) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+:where([data-slot='ad-house-label']) {
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:where([data-slot='ad-house-name']) {
+  font-family: var(--font-display, var(--font-body));
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  line-height: var(--line-height-lg);
+}
+:where([data-slot='ad-house-tagline']) {
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}

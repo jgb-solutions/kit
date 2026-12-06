@@ -44,6 +44,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   './ui': ['react'],
   // The one module that carries a behaviour library: an app loads it after first paint.
   './ui/overlays': ['react', '@ui-sdk/react'],
+  // Checks a test runner sends into the page: no import at all, so they stay self-contained.
+  './testing': [],
 }
 const OPTIONAL_PEERS = [
   'better-auth',
@@ -143,6 +145,7 @@ for (const path of [
   'dist/tokens/themes/neutral.css',
   'dist/tokens/themes/admin.css',
   'dist/ui/core.css',
+  'dist/ui/share-icons.svg',
 ])
   if (!existsSync(path)) problems.push(`${path} is missing (bun run build)`)
 for (const path of ['dist/tokens.css', 'dist/tokens/themes/neutral.css', 'dist/tokens/themes/admin.css'].filter((file) =>
@@ -155,7 +158,7 @@ for (const path of ['dist/tokens.css', 'dist/tokens/themes/neutral.css', 'dist/t
   for (const [, property] of css.matchAll(/[{;]\s*([\w-]+)\s*:/g))
     if (!property!.startsWith('--') && property !== 'color-scheme') problems.push(`${path}: sets ${property}, which is not a token`)
 }
-for (const sheet of ['dist/ui/core.css', 'dist/ui/overlays.css']) {
+for (const sheet of ['dist/ui/core.css', 'dist/ui/overlays.css', 'dist/ui/patterns.css']) {
   if (!existsSync(sheet)) {
     problems.push(`${sheet} is missing (bun run build)`)
     continue
@@ -194,6 +197,12 @@ if (existsSync('dist/ui.js')) {
     'ConfirmDialog',
     'Drawer',
     'DialogClose',
+    'Rail',
+    'RailTrack',
+    'RailArrows',
+    'Poster',
+    'ShareButtons',
+    'AdSlot',
     'uiTextEn',
     'uiTextFr',
     'uiTextEs',
@@ -242,7 +251,7 @@ if (pack.exitCode !== 0) problems.push(`bun pm pack failed: ${pack.stderr.toStri
 const files = [...pack.stdout.toString().matchAll(/^packed\s+\S+\s+(\S+)$/gm)].map((match) => match[1]!)
 if (files.length === 0) problems.push('bun pm pack listed no files')
 const publishable =
-  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays)\.css|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
 for (const file of files) if (!publishable.test(file)) problems.push(`the tarball would include ${file}`)
 
 const forbidden: [RegExp, string][] = [

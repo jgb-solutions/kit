@@ -44,6 +44,17 @@ const uiSheets = readdirSync('src/ui/styles')
   .filter((name) => name.endsWith('.css'))
   .sort()
 await Bun.write('dist/ui/core.css', (await Promise.all(uiSheets.map((name) => Bun.file(`src/ui/styles/${name}`).text()))).join('\n'))
+// kit/ui's patterns for content sites (rails, share buttons, ad slots): their own stylesheet, so a
+// page without them (the admin) doesn't carry their rules.
+const patternSheets = readdirSync('src/ui/patterns/styles')
+  .filter((name) => name.endsWith('.css'))
+  .sort()
+await Bun.write(
+  'dist/ui/patterns.css',
+  (await Promise.all(patternSheets.map((name) => Bun.file(`src/ui/patterns/styles/${name}`).text()))).join('\n'),
+)
+// The share buttons' icons: one file an app serves and the browser caches.
+await Bun.write('dist/ui/share-icons.svg', Bun.file('src/ui/share-icons.svg'))
 // kit/ui/overlays: its own stylesheet, loaded with the overlays' code, after first paint.
 const overlaySheets = readdirSync('src/ui/overlay/styles')
   .filter((name) => name.endsWith('.css'))

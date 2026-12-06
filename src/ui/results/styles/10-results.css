@@ -1,0 +1,252 @@
+/*
+ * @jgb-solutions/kit/ui/results.css: the styles of a search results page (the top result, groups,
+ * rows, the marked words). Its own file, so a page without results doesn't carry its rules. Load it
+ * after core.css, the same way:
+ *
+ *   @import "@jgb-solutions/kit/ui/results.css" layer(components);
+ *
+ * Component tokens: --results-gap, --result-media (the width of a row's picture).
+ */
+:where([data-slot='results']) {
+  --results-gap: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--results-gap);
+  min-width: 0;
+  font-family: var(--font-body);
+}
+
+/* The searched words, where they occur: marked without relying on colour alone (a heavier weight). */
+:where([data-slot='highlight']) {
+  border-radius: 0.2em;
+  background: color-mix(in oklab, var(--primary) 18%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+
+/* The answer, first and large. One link covers it; its buttons stay above that link. */
+:where([data-slot='top-result']) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: linear-gradient(135deg, color-mix(in oklab, var(--primary) 10%, var(--card)), var(--card) 65%);
+  color: var(--card-foreground);
+}
+:where([data-slot='top-result-media']) {
+  flex: none;
+  width: clamp(5.5rem, 22vw, 9rem);
+}
+:where([data-slot='top-result-text']) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+:where([data-slot='top-result-label']) {
+  margin: 0;
+  color: var(--primary-text);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  line-height: var(--line-height-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+:where([data-slot='top-result-title']) {
+  margin: 0;
+  font-family: var(--font-display, var(--font-body));
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+  line-height: var(--line-height-2xl);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+:where([data-slot='top-result-kind'], [data-slot='top-result-description']) {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='top-result-actions']) {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* A kind of result. */
+:where([data-slot='result-group']) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+:where([data-slot='result-group-header']) {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+:where([data-slot='result-group-heading']) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+:where([data-slot='result-group-title']) {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display, var(--font-body));
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  line-height: var(--line-height-xl);
+  letter-spacing: -0.01em;
+}
+:where([data-slot='result-group-count']) {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='result-group-more']) {
+  flex: none;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='result-group-more']) :where(a) {
+  position: relative;
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  :where([data-slot='result-group-more']) :where(a):hover {
+    color: var(--foreground);
+  }
+}
+
+/* The list: one per line on a phone; on a wide screen two side by side, so the page's width is used. */
+:where([data-slot='result-list']) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (width >= 48rem) {
+  :where([data-slot='result-list'][data-layout='rows']) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-4);
+  }
+}
+:where([data-slot='result-list'][data-layout='grid']) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-4);
+}
+
+/* One result: a row that is one link. */
+:where([data-slot='result-item']) {
+  --result-media: 3.5rem;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 4.5rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--card-foreground);
+  transition: border-color var(--duration-base) var(--easing-out);
+}
+@media (hover: hover) {
+  :where([data-slot='result-item'], [data-slot='top-result']):hover {
+    border-color: color-mix(in oklab, var(--foreground) 30%, var(--border));
+  }
+}
+:where([data-slot='result-item']):has([data-slot='result-link']:focus-visible),
+:where([data-slot='top-result']):has([data-slot='result-link']:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+:where([data-slot='result-item-media']) {
+  flex: none;
+  width: var(--result-media);
+}
+:where([data-slot='result-item-text']) {
+  flex: 1;
+  min-width: 0;
+}
+:where([data-slot='result-item-title']) {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  line-height: var(--line-height-base);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where([data-slot='result-item-subtitle'], [data-slot='result-item-match']) {
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where([data-slot='result-item-match']) {
+  color: var(--card-foreground);
+}
+:where([data-slot='result-item-actions']) {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* In a grid the result is a card: its picture on top. */
+:where([data-slot='result-list'][data-layout='grid']) :where([data-slot='result-item']) {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--space-3);
+}
+:where([data-slot='result-list'][data-layout='grid']) :where([data-slot='result-item-media']) {
+  width: 100%;
+}
+
+/* The one link of a result: its touch area is the whole block; the focus ring is drawn on the block. */
+:where([data-slot='result-link']) {
+  color: inherit;
+  text-decoration: none;
+}
+:where([data-slot='result-link'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+:where([data-slot='result-link']):focus-visible {
+  outline: none;
+}
+/* "See all" takes 44 px to touch. */
+@media (pointer: coarse) {
+  :where([data-slot='result-group-more']) :where(a)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--hit-min));
+    height: max(100%, var(--hit-min));
+    translate: -50% -50%;
+  }
+}

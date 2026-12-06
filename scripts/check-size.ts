@@ -23,6 +23,7 @@ const FILES: [path: string, budget: number][] = [
   ['dist/ui/overlays.css', 4 * 1024],
   ['dist/ui/patterns.css', 4 * 1024],
   ['dist/ui/frame.css', 2 * 1024],
+  ['dist/ui/results.css', 2 * 1024],
 ]
 for (const [path, budget] of FILES) {
   if (!existsSync(path)) {

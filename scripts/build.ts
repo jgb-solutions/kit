@@ -61,6 +61,14 @@ await Bun.write(
   'dist/ui/frame.css',
   (await Promise.all(frameSheets.map((name) => Bun.file(`src/ui/frame/styles/${name}`).text()))).join('\n'),
 )
+// kit/ui's search results page: its own stylesheet as well.
+const resultSheets = readdirSync('src/ui/results/styles')
+  .filter((name) => name.endsWith('.css'))
+  .sort()
+await Bun.write(
+  'dist/ui/results.css',
+  (await Promise.all(resultSheets.map((name) => Bun.file(`src/ui/results/styles/${name}`).text()))).join('\n'),
+)
 // The share buttons' icons: one file an app serves and the browser caches.
 await Bun.write('dist/ui/share-icons.svg', Bun.file('src/ui/share-icons.svg'))
 // kit/ui/overlays: its own stylesheet, loaded with the overlays' code, after first paint.

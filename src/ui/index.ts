@@ -111,6 +111,21 @@ export {
   type RailProps,
 } from './rail'
 export { cx, type RenderProp } from './render'
+export {
+  Highlight,
+  matchRanges,
+  ResultGroup,
+  ResultItem,
+  ResultLink,
+  ResultList,
+  Results,
+  TopResult,
+  type HighlightProps,
+  type ResultGroupProps,
+  type ResultItemProps,
+  type ResultListProps,
+  type TopResultProps,
+} from './results'
 export { ShareButtons, shareEmailHref, shareLinks, type ShareButtonsProps, type ShareNetwork } from './share'
 export {
   DrawerNav,

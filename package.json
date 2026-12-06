@@ -121,6 +121,7 @@
     "./ui/overlays.css": "./dist/ui/overlays.css",
     "./ui/patterns.css": "./dist/ui/patterns.css",
     "./ui/frame.css": "./dist/ui/frame.css",
+    "./ui/results.css": "./dist/ui/results.css",
     "./ui/share-icons.svg": "./dist/ui/share-icons.svg",
     "./testing": {
       "types": "./dist/testing.d.ts",

@@ -58,24 +58,6 @@
   text-decoration: none;
   transition: border-color var(--duration-base) var(--easing-out);
 }
-/* The tall slots: stacked, with a bigger name. */
-:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house']) {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding: var(--space-6);
-}
-:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-name']) {
-  font-size: var(--font-size-2xl);
-  line-height: var(--line-height-2xl);
-}
-:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-icon']) {
-  width: 4rem;
-  height: 4rem;
-}
-:where([data-slot='ad-frame']:has([data-ad-status='filled'])) :where([data-slot='ad-house']) {
-  display: none;
-}
 @media (hover: hover) {
   :where([data-slot='ad-house']):hover {
     border-color: var(--primary);
@@ -119,9 +101,6 @@
 :where([data-slot='ad-house-text']) {
   flex: 1;
 }
-:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-text']) {
-  flex: none;
-}
 /* Looks like a button; the whole ad is the link. */
 :where([data-slot='ad-house-cta']) {
   display: inline-flex;
@@ -137,4 +116,26 @@
   font-weight: 600;
   line-height: var(--line-height-sm);
   white-space: nowrap;
+}
+
+/* The tall slots: stacked, with a bigger name. */
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house']) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-6);
+}
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-name']) {
+  font-size: var(--font-size-2xl);
+  line-height: var(--line-height-2xl);
+}
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-icon']) {
+  width: 4rem;
+  height: 4rem;
+}
+:where([data-slot='ad-frame']:has([data-ad-status='filled'])) :where([data-slot='ad-house']) {
+  display: none;
+}
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-text']) {
+  flex: none;
 }

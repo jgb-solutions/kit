@@ -37,6 +37,7 @@ const IMPORTS: Record<string, readonly string[]> = {
   './auth/rules': [],
   './auth/expo': [],
   './i18n': [],
+  './i18n/names': [],
   './admin': ['react'],
   './account': ['react'],
   './account/native': ['react', 'react-native', 'react-native-svg'],

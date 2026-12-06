@@ -2,6 +2,17 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.5
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- `kit/i18n/names` (new): country, month and weekday names in English, French, Spanish and Haitian Creole from fixed tables, so the server, every browser and the Expo app write them the same way. Engines disagree on these: for `ht`, Bun and Safari print "M09", "Sun" and bare codes ("US"), Chrome uses the visitor's own language, and Hermes has no `Intl.DisplayNames`; a page whose server and browser word a name differently fails to hydrate (React #418).
+  - `countryName(code, locale)`: 250 countries (ISO 3166-1 alpha-2, plus XK for Kosovo), any case; null for an unknown code, never the code itself. `countriesByName(locale)` lists them in each language's alphabetical order, worked out in advance. `isCountryCode`, `COUNTRY_CODES`, `CountryCode`.
+  - `monthName(month, locale, width?)` (January = 0) and `weekdayName(day, locale, width?)` (Sunday = 0), `long` or `short`.
+  - English, French and Spanish come from CLDR 49 (`bun run generate:names` rebuilds the tables); Creole from a hand-kept list (`src/i18n/names/ht.ts`), with English names for the countries it doesn't list, never French. Creole names are drafts still marked for a native speaker's review.
+  - A separate entry, so pages that don't show these names don't carry the tables: about 6 kB gzipped, held by `check:size`.
+- **To know when adopting:** replace `Intl.DisplayNames` for regions, and `Intl.DateTimeFormat` month and weekday names, with these wherever the text is rendered on the server and in the browser. Apps that kept their own Creole lists can drop them.
+
 ## 0.9.0-beta.4
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

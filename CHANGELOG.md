@@ -2,7 +2,9 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## Unreleased (0.9.0)
+## 0.9.0-beta.3
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 
 - `kit/ui`: patterns for content sites, styled by the new `@jgb-solutions/kit/ui/patterns.css` (load it after `core.css`; a page without them, such as the admin, doesn't carry their rules):
   - `Rail` and its parts (`RailHeader`, `RailHeading`, `RailTitle`, `RailDescription`, `RailMore`, `RailArrows`, `RailTrack`, `RailItem`): a row that scrolls sideways with no scrollbar and its two arrows at the top right on every screen size, compact on touch screens with a 44 px touch area, each disabled at its end, both hidden while the whole row fits. `layout="inline"` puts a row of chips and its arrows on one line. Right-to-left pages work; people who ask for less motion get instant scrolling.

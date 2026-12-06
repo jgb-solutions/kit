@@ -69,7 +69,13 @@ const entryUrl = asset(entry.path)
 
 // 2. One stylesheet: the scales, every theme under its own `data-kit-theme`, the kit's sheets, the page's own.
 const sheetsIn = (dir: string) => [...new Glob('*.css').scanSync({ cwd: dir })].sort().map((name) => `${dir}/${name}`)
-const sources = [...sheetsIn('src/ui/styles'), ...sheetsIn('src/ui/overlay/styles'), 'playground/ui.css', 'showcase/showcase.css']
+const sources = [
+  ...sheetsIn('src/ui/styles'),
+  ...sheetsIn('src/ui/patterns/styles'),
+  ...sheetsIn('src/ui/overlay/styles'),
+  'playground/ui.css',
+  'showcase/showcase.css',
+]
 const css = [
   // UI SDK's own rules go in this layer, under everything of ours (its docs ask for this first line).
   '@layer ui-sdk;',
@@ -195,6 +201,8 @@ await Bun.write(
   `${OUT}/favicon.svg`,
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#18181b"/><rect x="7" y="9" width="18" height="6" rx="3" fill="#fafafa"/><rect x="7" y="18" width="11" height="6" rx="3" fill="#a1a1aa"/></svg>\n',
 )
+// The share buttons' icons, where the specimens look for them.
+await Bun.write(`${OUT}/share-icons.svg`, Bun.file('src/ui/share-icons.svg'))
 for (const file of new Glob('**/*').scanSync({ cwd: 'showcase/public', onlyFiles: true }))
   await Bun.write(`${OUT}/${file}`, Bun.file(`showcase/public/${file}`))
 

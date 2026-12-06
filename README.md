@@ -483,6 +483,64 @@ Plain HTML elements with `data-slot`, `data-variant` and state attributes, style
 - **Words** in the four languages every app ships: `uiTextEn`, `uiTextFr`, `uiTextEs`, `uiTextHt` (each its own export, so a page bundles one).
 - **Content policy.** The stylesheet has no images and no inline styles: a strict Content-Security-Policy needs no exception for it.
 
+#### Patterns for content sites
+
+Parts a media or reference site is built from, in `kit/ui` like the rest (no behaviour library), with their own stylesheet so a page without them doesn't carry their rules:
+
+```css
+@import '@jgb-solutions/kit/ui/core.css' layer(components);
+@import '@jgb-solutions/kit/ui/patterns.css' layer(components);
+```
+
+- **`Rail`**: a row that scrolls sideways. No scrollbar; two arrows at the top right on every screen size (compact on touch screens, with a 44 px touch area), each disabled at its end, both hidden while the whole row fits. Swiping, the trackpad and the keyboard still scroll it, and it stays a real list.
+
+  ```tsx
+  <Rail>
+    <RailHeader>
+      <RailHeading>
+        <RailTitle>New this week</RailTitle>
+      </RailHeading>
+      <RailMore render={<a href="/new" />}>{text.seeAll}</RailMore>
+      <RailArrows previous="Scroll new this week back" next="Scroll new this week on" />
+    </RailHeader>
+    <RailTrack>
+      {items.map((item) => (
+        <RailItem key={item.id}>…</RailItem>
+      ))}
+    </RailTrack>
+  </Rail>
+  ```
+
+  `layout="inline"` puts a row of chips and its arrows on one line. `--rail-item-width` and `--rail-gap` size it.
+
+- **`ShareButtons`**: WhatsApp, Facebook, X, Telegram, Pinterest (when the page has a picture), LinkedIn, email, copy link, then the phone's share sheet where the browser has one. Plain links that open in a new tab; no third-party script. Serve the icons once: import `@jgb-solutions/kit/ui/share-icons.svg` as a URL with your bundler and pass it as `sprite`. To colour one network, set `--share-tone` on `[data-slot='share-button'][data-network='…']` (check its contrast in both schemes).
+
+  The email link is written between `<!--email_off-->` comments: Cloudflare's email obfuscation otherwise rewrites every `mailto:` link into one that works only after its script runs.
+
+- **`Poster`**: a cover (`square`), an upright poster (`portrait`) or a still (`wide`). The box keeps its shape before the picture arrives, and shows the title's initials on a colour made from the title when there is none.
+
+- **`AdSlot`**: the frame around one ad. It reserves the height (`banner`, `leaderboard`, `rectangle`, `fluid`, or `--ad-height`), so an ad never moves the page, and shows a `house` ad (one of your own products, a plain link) until the network marks its element as filled (`data-ad-status="filled"`, which AdSense sets). `enabled={false}` renders nothing and reserves nothing. `pickHouseAd(ads, path)` gives a page the same house ad every time. Needs `:has()` (every browser on our floor has it).
+
+  Where slots go is the page's job: never before the first block of real content, and never before the third result of a search.
+
+### `@jgb-solutions/kit/testing`: checks for an app's browser tests
+
+Self-contained functions a test runner sends into the page, so every app holds the same line. No dependency.
+
+```ts
+import { adsAfterContent, checkTouchTargets } from '@jgb-solutions/kit/testing'
+
+// At a phone size, on a touch device profile.
+const report = await page.evaluate(checkTouchTargets, { within: 'header, main' })
+expect(report.small).toEqual([]) // controls a finger can't reach (under 44 px each way)
+expect(report.covered).toEqual([]) // buttons under a neighbour's touch area
+expect(report.tiny).toEqual([]) // text under 12 px
+
+expect(await page.evaluate(adsAfterContent, { before: 1 })).toEqual([])
+```
+
+A control counts by its box or by the touch area a `::before` / `::after` gives it. Links inside a sentence are left out.
+
 ### `@jgb-solutions/kit/ui/overlays`: menus, popovers, tooltips (React 19, UI SDK)
 
 What opens next to a button, on [UI SDK](https://ui-sdk.dev)'s behaviours (focus, dismissal, positioning, ARIA) and styled by `@jgb-solutions/kit/ui/overlays.css` from the same tokens: `Menu` (with `AnchoredMenu`), `Popover` and `Tooltip`, each with its parts. Needs `@ui-sdk/core` and `@ui-sdk/react` at the exact version in `peerDependencies` (optional peers: apps that don't import this module don't install them). Dialogs and drawers are not here: they are in `kit/ui`, on the browser's own `<dialog>`.

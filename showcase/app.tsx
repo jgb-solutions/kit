@@ -1,6 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { OverlayButtons } from '../playground/overlay-openers'
-import { Alerts, Badges, Buttons, Cards, configure, EmptyState, Forms, Report, Themes, Tokens, Words } from '../playground/specimens'
+import {
+  Ads,
+  Alerts,
+  Badges,
+  Buttons,
+  Cards,
+  configure,
+  EmptyState,
+  Forms,
+  Posters,
+  Report,
+  Rows,
+  Sharing,
+  Themes,
+  Tokens,
+  Words,
+} from '../playground/specimens'
 import { LOOK_NAMES, lookOf, LOOKS, type LookName } from '../playground/ui-themes'
 import {
   Button,
@@ -256,6 +272,14 @@ function Intro({ page }: { page: PageId }) {
         Escape closes them. Menus, popovers and tooltips open next to their button and load after the first paint.
       </p>
     )
+  if (page === 'patterns')
+    return (
+      <p>
+        Parts for content sites. A row scrolls sideways with its arrows at the top right, on every screen size. Share buttons are plain
+        links. A poster shows initials until its picture arrives. An ad slot holds its height and shows one of your own products when no ad
+        fills it.
+      </p>
+    )
   if (page === 'themes')
     return <p>One set of components, five faces. Each column below carries its own theme; nothing else differs between them.</p>
   return <p>What every component reads. A theme sets the colours, one radius and the fonts; the scales are the same everywhere.</p>
@@ -281,6 +305,15 @@ function Content({ page }: { page: PageId }) {
         <h2 id="open-one">Open one</h2>
         <OverlayButtons />
       </section>
+    )
+  if (page === 'patterns')
+    return (
+      <>
+        <Rows />
+        <Sharing />
+        <Posters />
+        <Ads />
+      </>
     )
   if (page === 'themes') return <Themes as="div" />
   return (

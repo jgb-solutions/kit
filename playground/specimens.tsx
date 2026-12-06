@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { checkTheme, COLOR_TOKENS, cssVar, FONT_SIZES, scaleCss, themeCss } from '../src/tokens'
 import {
+  AdSlot,
   Alert,
   AlertActions,
   AlertDescription,
@@ -34,8 +35,20 @@ import {
   Input,
   Kbd,
   NativeSelect,
+  pickHouseAd,
+  Poster,
   Radio,
+  Rail,
+  RailArrows,
+  RailDescription,
+  RailHeader,
+  RailHeading,
+  RailItem,
+  RailMore,
+  RailTitle,
+  RailTrack,
   Separator,
+  ShareButtons,
   Skeleton,
   Spinner,
   Switch,
@@ -457,6 +470,131 @@ function Cards() {
   )
 }
 
+/** Where the page serves the share buttons' icons (the showcase copies the kit's file there). */
+const SHARE_ICONS = '/share-icons.svg'
+
+const SHOWS = [
+  ['Morning Jazz', 'Live · jazz'],
+  ['Night Drive', 'Synthwave'],
+  ['The Long Read', 'Podcast · weekly'],
+  ['Harbour News', 'Live · news'],
+  ['Slow Sundays', 'Acoustic'],
+  ['Deep Field', 'Science'],
+  ['Corner Kick', 'Sport · live'],
+  ['Paper Moon', 'Film · 1973'],
+  ['Small Hours', 'Ambient'],
+  ['Open Mic', 'Comedy'],
+] as const
+const GENRES = ['All', 'Jazz', 'News', 'Sport', 'Talk', 'Classical', 'Electronic', 'Kids', 'Culture', 'Comedy', 'Science', 'Film']
+const HOUSE_ADS = [
+  { href: '#pocket-tools', name: 'Pocket Tools', tagline: 'Free tools that run in your browser' },
+  { href: '#field-notes', name: 'Field Notes', tagline: 'Top ten lists about nearly everything' },
+]
+
+function Rows() {
+  return (
+    <Section title="Rows">
+      <Rail className="demo-rail">
+        <RailHeader>
+          <RailHeading>
+            <RailTitle render={<h3 />}>{t('New this week')}</RailTitle>
+            <RailDescription>{t('Swipe, use the arrows, or Tab through the cards')}</RailDescription>
+          </RailHeading>
+          <RailMore render={<a href="#rows" />}>{text.seeAll}</RailMore>
+          <RailArrows previous={`${text.previous}: ${t('New this week')}`} next={`${text.next}: ${t('New this week')}`} />
+        </RailHeader>
+        <RailTrack>
+          {SHOWS.map(([title, hint]) => (
+            <RailItem key={title}>
+              <Card interactive className="demo-rail-card">
+                <Poster name={title} ratio="wide" decorative />
+                <CardHeader>
+                  <CardTitle render={<h4 />}>
+                    <CardLink href="#rows">{t(title)}</CardLink>
+                  </CardTitle>
+                  <CardDescription>{t(hint)}</CardDescription>
+                </CardHeader>
+              </Card>
+            </RailItem>
+          ))}
+        </RailTrack>
+      </Rail>
+      <Rail layout="inline" className="demo-rail">
+        <RailTrack aria-label={t('Genres')}>
+          {GENRES.map((genre, index) => (
+            <RailItem key={genre}>
+              <Chip selected={index === 0} render={<a href="#rows" />}>
+                {t(genre)}
+              </Chip>
+            </RailItem>
+          ))}
+        </RailTrack>
+        <RailArrows previous={`${text.previous}: ${t('Genres')}`} next={`${text.next}: ${t('Genres')}`} />
+      </Rail>
+      <Rail className="demo-rail">
+        <RailHeader>
+          <RailHeading>
+            <RailTitle render={<h3 />}>{t('A row that fits')}</RailTitle>
+            <RailDescription>{t('No arrows when nothing is hidden; their space stays')}</RailDescription>
+          </RailHeading>
+          <RailArrows previous={`${text.previous}: ${t('A row that fits')}`} next={`${text.next}: ${t('A row that fits')}`} />
+        </RailHeader>
+        <RailTrack>
+          {GENRES.slice(1, 3).map((genre) => (
+            <RailItem key={genre}>
+              <Chip render={<a href="#rows" />}>{t(genre)}</Chip>
+            </RailItem>
+          ))}
+        </RailTrack>
+      </Rail>
+    </Section>
+  )
+}
+
+function Posters() {
+  return (
+    <Section title="Posters">
+      <div className="demo-posters">
+        <Poster name="Paper Moon" ratio="portrait" />
+        <Poster name="Morning Jazz" ratio="square" />
+        <Poster name="Harbour News" ratio="wide" />
+        <Poster name="Deep Field" ratio="square" />
+        <Poster name="Night Drive" ratio="portrait" />
+      </div>
+    </Section>
+  )
+}
+
+function Sharing() {
+  const page = { url: 'https://example.com/shows/morning-jazz', title: 'Morning Jazz', image: 'https://example.com/morning-jazz.jpg' }
+  return (
+    <Section title="Share buttons">
+      <div className="demo-row">
+        <ShareButtons {...page} sprite={SHARE_ICONS} text={text} />
+      </div>
+      <div className="demo-row">
+        <ShareButtons {...page} sprite={SHARE_ICONS} text={text} size="sm" />
+      </div>
+    </Section>
+  )
+}
+
+function Ads() {
+  return (
+    <Section title="Ad slots">
+      <div className="demo-ads">
+        <AdSlot
+          size="rectangle"
+          label={t('Advertisement')}
+          house={pickHouseAd(HOUSE_ADS, '/shows/morning-jazz')}
+          houseLabel={t('Also from us')}
+        />
+        <AdSlot size="banner" label={t('Advertisement')} house={pickHouseAd(HOUSE_ADS, '/shows')} houseLabel={t('Also from us')} />
+      </div>
+    </Section>
+  )
+}
+
 function EmptyState() {
   return (
     <Section title="Empty state">
@@ -655,4 +793,4 @@ export function specimenCss({ theme, scoped = false }: { theme?: LookName | null
   ].join('\n')
 }
 
-export { Alerts, Badges, Buttons, Cards, EmptyState, Forms, Gallery, Report, Themes, Tokens, Words }
+export { Ads, Alerts, Badges, Buttons, Cards, EmptyState, Forms, Gallery, Posters, Report, Rows, Sharing, Themes, Tokens, Words }

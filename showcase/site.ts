@@ -14,7 +14,7 @@ export const SITE = {
   packageName: '@jgb-solutions/kit',
 } as const
 
-export type PageId = 'home' | 'components' | 'overlays' | 'themes' | 'tokens'
+export type PageId = 'home' | 'components' | 'overlays' | 'patterns' | 'themes' | 'tokens'
 export type PageInfo = {
   id: PageId
   /** Always with a trailing slash: it is a folder with an index.html. */
@@ -54,6 +54,15 @@ export const PAGES: readonly PageInfo[] = [
     title: 'Dialogs, drawers, menus and popovers | JGB Solutions UI',
     description:
       'Open each one: dialogs, confirm dialogs and drawers on the browser’s own dialog element, and menus, popovers and tooltips that load after the first paint.',
+  },
+  {
+    id: 'patterns',
+    path: '/patterns/',
+    nav: 'Patterns',
+    heading: 'Rows, sharing and ad slots',
+    title: 'Patterns: rows, share buttons, posters and ad slots | JGB Solutions UI',
+    description:
+      'Parts for content sites: rows that scroll sideways with arrows at the top right, share buttons as plain links, posters with a fallback, and ad slots that never show a blank box.',
   },
   {
     id: 'themes',

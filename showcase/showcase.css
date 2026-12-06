@@ -253,3 +253,28 @@
 [data-frame] .demo-app {
   margin: 0;
 }
+.site-parts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-5);
+  max-width: 44rem;
+  margin: 0;
+}
+.site-parts dt {
+  font-family: var(--font-code);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+}
+.site-parts dd {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+@media (width < 34rem) {
+  .site-parts {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+  .site-parts dd {
+    margin-block-end: var(--space-3);
+  }
+}

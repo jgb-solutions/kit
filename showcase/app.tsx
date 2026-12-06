@@ -127,13 +127,28 @@ export function App({ page, version }: { page: PageId | 'not-found'; version: st
   if (page === 'frame' && prefs.frame) return <AppFrame brand={LOOKS[prefs.look].label} />
   const content =
     page === 'frame' ? (
-      // Its frames load the page again in its frame view, so they wait until this page knows it isn't one.
-      alive && (
-        <div className="site-frames">
-          <iframe title="The app frame at a phone’s width" src={withPrefs(info.path, prefs, { frame: '1' })} width={390} height={720} />
-          <iframe title="The app frame on a wide screen" src={withPrefs(info.path, prefs, { frame: '1' })} width={1024} height={560} />
-        </div>
-      )
+      <>
+        {/* Its frames load the page again in its frame view, so they wait until this page knows it isn't one. */}
+        {alive && (
+          <div className="site-frames">
+            <iframe title="The app frame at a phone’s width" src={withPrefs(info.path, prefs, { frame: '1' })} width={390} height={720} />
+            <iframe title="The app frame on a wide screen" src={withPrefs(info.path, prefs, { frame: '1' })} width={1024} height={560} />
+          </div>
+        )}
+        <section className="demo-section" aria-labelledby="frame-parts">
+          <h2 id="frame-parts">The parts</h2>
+          <dl className="site-parts">
+            <dt>SiteHeader</dt>
+            <dd>Sticky, one row, clear of a phone’s notch: the name, the sections on a wide screen, search and the menu button.</dd>
+            <dt>TabBar</dt>
+            <dd>The phone’s bottom bar for the three to five sections people use every day: an icon over a label, 44 px to touch.</dd>
+            <dt>DrawerNav</dt>
+            <dd>What the menu button opens: account, language and the other pages. Nothing sits in both the bar and the drawer.</dd>
+            <dt>SkipLink</dt>
+            <dd>The keyboard’s first stop, straight to the content.</dd>
+          </dl>
+        </section>
+      </>
     ) : (
       <Content page={page} />
     )

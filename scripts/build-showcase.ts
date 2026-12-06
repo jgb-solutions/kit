@@ -237,7 +237,8 @@ const laterJs = [...files.keys()]
   .filter((url) => url.endsWith('.js') && !first.includes(url))
   .reduce((sum, url) => sum + gzip(files.get(url)!), 0)
 const rows: [what: string, size: number, budget: number][] = [
-  ['scripts, first load', firstJs, 95 * 1024],
+  // React and React DOM are most of this. The budget sits just above today's size, so growth is noticed.
+  ['scripts, first load', firstJs, 88 * 1024],
   ['scripts, loaded later (menus and popovers)', laterJs, 100 * 1024],
   ['stylesheet', gzip(files.get(styleUrl)!), 16 * 1024],
   ...written.map(({ path, html }): [string, number, number] => [`${path} (HTML)`, gzip(html), 30 * 1024]),

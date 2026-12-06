@@ -166,6 +166,7 @@ describe('AdSlot', () => {
     name: 'Example Tools',
     tagline: 'Free tools that run in your browser',
     icon: '/tools.svg',
+    cta: 'Try it',
   }
 
   test('ads off: nothing is rendered and nothing is reserved', () => {
@@ -181,6 +182,7 @@ describe('AdSlot', () => {
     expect(markup).toStartWith('<aside data-slot="ad-slot" data-size="banner" aria-label="Advertisement">')
     expect(markup).toContain('<a data-slot="ad-house" href="https://example.com/tools">')
     expect(markup).toContain('<span data-slot="ad-house-label">Also from us</span>')
+    expect(markup).toContain('<span data-slot="ad-house-cta">Try it</span></a>')
     expect(markup).toContain('<div data-slot="ad-unit"><ins class="adsbygoogle"></ins></div>')
   })
 

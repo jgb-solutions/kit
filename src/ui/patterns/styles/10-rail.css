@@ -28,7 +28,8 @@
 
 :where([data-slot='rail-header']) {
   display: flex;
-  align-items: flex-end;
+  /* "See all" and the arrows share the heading block's centre line. */
+  align-items: center;
   gap: var(--space-3);
 }
 :where([data-slot='rail-heading']) {

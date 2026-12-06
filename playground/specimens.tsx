@@ -487,8 +487,8 @@ const SHOWS = [
 ] as const
 const GENRES = ['All', 'Jazz', 'News', 'Sport', 'Talk', 'Classical', 'Electronic', 'Kids', 'Culture', 'Comedy', 'Science', 'Film']
 const HOUSE_ADS = [
-  { href: '#pocket-tools', name: 'Pocket Tools', tagline: 'Free tools that run in your browser' },
-  { href: '#field-notes', name: 'Field Notes', tagline: 'Top ten lists about nearly everything' },
+  { href: '#pocket-tools', name: 'Pocket Tools', tagline: 'Free tools that run in your browser', cta: 'Try it' },
+  { href: '#field-notes', name: 'Field Notes', tagline: 'Top ten lists about nearly everything', cta: 'Read' },
 ]
 
 function Rows() {

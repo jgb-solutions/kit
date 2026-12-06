@@ -11,6 +11,8 @@ export type HouseAd = {
   tagline: string
   /** A square icon (a full address or a path); left out, the name stands alone. */
   icon?: string | undefined
+  /** The words on its button: "Try it", "Open". Left out, there is no button (the whole ad is the link). */
+  cta?: string | undefined
 }
 
 export type AdSlotProps = Omit<ComponentProps<'aside'>, 'children'> & {
@@ -63,6 +65,7 @@ export function AdSlot({ enabled = true, size = 'rectangle', label, house, house
               <span data-slot="ad-house-name">{house.name}</span>
               <span data-slot="ad-house-tagline">{house.tagline}</span>
             </span>
+            {house.cta ? <span data-slot="ad-house-cta">{house.cta}</span> : null}
           </a>
         ) : null}
         {children ? <div data-slot="ad-unit">{children}</div> : null}

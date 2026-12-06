@@ -79,20 +79,26 @@ function Icon({ sprite, id }: { sprite: string; id: string }) {
 
 /**
  * Share buttons for a page: WhatsApp, Facebook, X, Telegram, Pinterest (when the page has a
- * picture), LinkedIn, email, copy link, then the phone's own share sheet where the browser has one.
- * Plain links that open in a new tab, with no third-party script. Each is a 44 px target.
+ * picture), LinkedIn, email, copy link, and the phone's own share sheet where the browser has one
+ * (first on a phone, last on a wide screen). Plain links that open in a new tab, with no third-party
+ * script. Each is a 44 px target. On a phone the buttons wrap into even rows (4 + 4, 5 + 4), never
+ * one left alone on a line.
  */
 export function ShareButtons({ url, title, image, sprite, text, size = 'md', ...props }: ShareButtonsProps) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  // The share sheet exists only in the browser (mostly phones): false on the server, so its button
-  // appears after hydration.
-  const canShare = useSyncExternalStore(
+  // The phone's share sheet exists only in the browser, so the server can't know. Until the page
+  // comes alive its button is `pending`: a phone keeps its place free (nearly every phone has the
+  // sheet, so nothing moves when it appears), a wide screen leaves it out.
+  const sheet = useSyncExternalStore<'pending' | 'yes' | 'no'>(
     noSubscribe,
-    () => typeof navigator.share === 'function',
-    () => false,
+    () => (typeof navigator.share === 'function' ? 'yes' : 'no'),
+    () => 'pending',
   )
+  const links = shareLinks({ url, title, image })
+  // How many buttons there are: the stylesheet wraps them into even rows on a phone.
+  const count = links.length + 2 + (sheet === 'no' ? 0 : 1)
 
   async function copy() {
     try {
@@ -123,9 +129,9 @@ export function ShareButtons({ url, title, image, sprite, text, size = 'md', ...
   )}"></use></svg></a><!--/email_off-->`
 
   return (
-    <div {...props} data-slot="share" data-size={size}>
+    <div {...props} data-slot="share" data-size={size} data-count={count}>
       <ul data-slot="share-list">
-        {shareLinks({ url, title, image }).map(({ network, href }) => {
+        {links.map(({ network, href }) => {
           const name = text.shareOn.replace('{network}', NAMES[network])
           return (
             <li key={network}>
@@ -157,14 +163,20 @@ export function ShareButtons({ url, title, image, sprite, text, size = 'md', ...
             <Icon sprite={sprite} id="copy" />
           </button>
         </li>
-        {canShare && (
-          <li>
+        {sheet !== 'no' && (
+          // Last in the page's order; the stylesheet shows it first on a phone, where it is the one most people want.
+          <li
+            data-slot="share-sheet"
+            data-pending={sheet === 'pending' ? '' : undefined}
+            aria-hidden={sheet === 'pending' ? true : undefined}
+          >
             <button
               type="button"
               data-slot="share-button"
               data-network="more"
               aria-label={text.shareMore}
               title={text.shareMore}
+              disabled={sheet === 'pending'}
               onClick={more}
             >
               <Icon sprite={sprite} id="more" />

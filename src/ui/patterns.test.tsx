@@ -124,7 +124,13 @@ describe('ShareButtons', () => {
 
   test('copy is a button; the share sheet button waits for the browser; the status line starts empty', () => {
     expect(markup).toContain('<button type="button" data-slot="share-button" data-network="copy" aria-label="Copy link"')
-    expect(markup).not.toContain('data-network="more"')
+    // Not known on the server: its place is marked, out of reach until the page comes alive.
+    expect(markup).toContain(
+      '<li data-slot="share-sheet" data-pending="" aria-hidden="true"><button type="button" data-slot="share-button" data-network="more"',
+    )
+    expect(markup).toMatch(/data-network="more"[^>]*disabled=""/)
+    // 6 networks, email, copy and the share sheet: the count the stylesheet wraps into even rows.
+    expect(markup).toContain('data-slot="share" data-size="md" data-count="9"')
     expect(markup).toContain('<span data-slot="share-status" role="status" aria-live="polite"></span>')
   })
 
@@ -182,7 +188,12 @@ describe('AdSlot', () => {
     expect(markup).toStartWith('<aside data-slot="ad-slot" data-size="banner" aria-label="Advertisement">')
     expect(markup).toContain('<a data-slot="ad-house" href="https://example.com/tools">')
     expect(markup).toContain('<span data-slot="ad-house-label">Also from us</span>')
-    expect(markup).toContain('<span data-slot="ad-house-cta">Try it</span></a>')
+    expect(markup).toContain('<span data-slot="ad-house-cta">Try it</span>')
+    // The tall slots' corner mark is decoration: the icon again, or the initials.
+    expect(markup).toContain('<span data-slot="ad-house-mark" aria-hidden="true"><img src="/tools.svg" alt=""')
+    expect(html(<AdSlot label="Advertisement" house={{ ...house, icon: undefined }} />)).toContain(
+      '<span data-slot="ad-house-mark" aria-hidden="true">ET</span>',
+    )
     expect(markup).toContain('<div data-slot="ad-unit"><ins class="adsbygoogle"></ins></div>')
   })
 

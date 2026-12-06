@@ -100,6 +100,31 @@ test('share buttons are plain links in the one order; copy says so', async ({ pa
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/shows/morning-jazz')
 })
 
+test('on a phone the share buttons wrap into even rows: none is left alone on a line', async ({ page }, testInfo) => {
+  test.skip(!['phone', 'iphone'].includes(testInfo.project.name), 'narrow screens')
+  await open(page)
+  for (const share of await page.locator('[data-slot="share"]').all()) {
+    const tops = await share
+      .locator('[data-slot="share-button"]')
+      .evaluateAll((buttons) =>
+        buttons
+          .filter((button) => getComputedStyle(button).visibility !== 'hidden')
+          .map((button) => Math.round(button.getBoundingClientRect().top)),
+      )
+    const rows = [...new Set(tops)].map((top) => tops.filter((value) => value === top).length)
+    expect(rows.length, `rows of ${rows.join(' + ')}`).toBeLessThanOrEqual(2)
+    expect(Math.max(...rows) - Math.min(...rows), `rows of ${rows.join(' + ')}`).toBeLessThanOrEqual(1)
+  }
+  // Where the browser has a share sheet, its button comes first.
+  const sheet = page.locator('[data-slot="share"]').first().locator('[data-slot="share-sheet"]:not([data-pending])')
+  if (await sheet.count()) {
+    const first = await page.locator('[data-slot="share"]').first().locator('[data-slot="share-button"]').first().boundingBox()
+    const box = await sheet.boundingBox()
+    expect(box!.y).toBeLessThanOrEqual(first!.y)
+    expect(box!.x).toBeLessThanOrEqual(first!.x)
+  }
+})
+
 test('an ad slot shows the house ad until an ad fills it, at the same height', async ({ page }) => {
   await open(page)
   const slot = page.locator('[data-slot="ad-slot"]').first()

@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
+import { initials } from './display'
 
 export type AdSize = 'banner' | 'leaderboard' | 'rectangle' | 'fluid'
 
@@ -66,6 +67,10 @@ export function AdSlot({ enabled = true, size = 'rectangle', label, house, house
               <span data-slot="ad-house-tagline">{house.tagline}</span>
             </span>
             {house.cta ? <span data-slot="ad-house-cta">{house.cta}</span> : null}
+            {/* The tall slots' lower corner: the product's icon, or its initials, large. Decoration only. */}
+            <span data-slot="ad-house-mark" aria-hidden="true">
+              {house.icon ? <img src={house.icon} alt="" width="96" height="96" loading="lazy" decoding="async" /> : initials(house.name)}
+            </span>
           </a>
         ) : null}
         {children ? <div data-slot="ad-unit">{children}</div> : null}

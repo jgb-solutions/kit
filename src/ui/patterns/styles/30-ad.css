@@ -44,8 +44,10 @@
 }
 /* Above the still-empty element, so it can be clicked until an ad arrives. */
 :where([data-slot='ad-house']) {
+  position: relative;
   z-index: 1;
   display: flex;
+  overflow: hidden;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-5);
@@ -129,13 +131,40 @@
   font-size: var(--font-size-2xl);
   line-height: var(--line-height-2xl);
 }
-:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-icon']) {
-  width: 4rem;
-  height: 4rem;
-}
 :where([data-slot='ad-frame']:has([data-ad-status='filled'])) :where([data-slot='ad-house']) {
   display: none;
 }
 :where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-text']) {
   flex: none;
+}
+
+/* The house ad's mark: hidden in the short slots; in the tall ones it fills the lower corner, so
+   the card reads as designed, not as a box with space left over. Behind the words. */
+:where([data-slot='ad-house-mark']) {
+  display: none;
+}
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-mark']) {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  bottom: -0.12em;
+  z-index: -1;
+  display: block;
+  color: color-mix(in oklab, var(--primary) 14%, transparent);
+  font-family: var(--font-display, var(--font-body));
+  font-size: 7.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  user-select: none;
+}
+:where([data-slot='ad-house-mark']) :where(img) {
+  display: block;
+  width: 6rem;
+  height: 6rem;
+  margin-bottom: calc(0.12em + var(--space-5));
+  border-radius: var(--radius-card);
+}
+/* The icon is the mark in a tall slot, so it isn't shown twice. */
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-icon']) {
+  display: none;
 }

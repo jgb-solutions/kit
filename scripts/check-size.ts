@@ -21,7 +21,7 @@ const FILES: [path: string, budget: number][] = [
   ['dist/tokens/tailwind.css', 1 * 1024],
   ['dist/ui/core.css', 8 * 1024],
   ['dist/ui/overlays.css', 4 * 1024],
-  ['dist/ui/patterns.css', 3 * 1024],
+  ['dist/ui/patterns.css', 4 * 1024],
 ]
 for (const [path, budget] of FILES) {
   if (!existsSync(path)) {

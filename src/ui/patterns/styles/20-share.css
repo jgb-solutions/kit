@@ -69,6 +69,32 @@
 :where([data-slot='share-status']):empty {
   display: none;
 }
+/* The share sheet's button before the page knows whether the browser has one: left out. */
+:where([data-slot='share-sheet'][data-pending]) {
+  display: none;
+}
+/* Phones: even rows, never one button alone on a line (7 or 8 buttons: rows of 4; 9 or 10: rows
+   of 5). The share sheet comes first, and its place is kept free while the page comes alive, so
+   nothing moves when it appears. The small size fits 7 on one line. */
+@media (width < 34rem) {
+  :where([data-slot='share']:is([data-count='7'], [data-count='8'], [data-count='9'], [data-count='10'])) :where([data-slot='share-list']) {
+    display: grid;
+    grid-template-columns: repeat(4, var(--share-size));
+  }
+  :where([data-slot='share']:is([data-count='9'], [data-count='10'])) :where([data-slot='share-list']) {
+    grid-template-columns: repeat(5, var(--share-size));
+  }
+  :where([data-slot='share'][data-size='sm'][data-count='7']) :where([data-slot='share-list']) {
+    display: flex;
+  }
+  :where([data-slot='share-sheet']) {
+    order: -1;
+  }
+  :where([data-slot='share-sheet'][data-pending]) {
+    display: block;
+    visibility: hidden;
+  }
+}
 /* The small row still gives a finger 44 px. */
 @media (pointer: coarse) {
   :where([data-slot='share-button'])::after {

@@ -29,7 +29,9 @@
     "react-native",
     "grpc-web",
     "connect-rpc",
-    "social-cards"
+    "social-cards",
+    "app-shell",
+    "navigation-drawer"
   ],
   "type": "module",
   "sideEffects": [
@@ -103,6 +105,10 @@
     "./account/native": {
       "types": "./dist/account/native.d.ts",
       "import": "./dist/account/native.js"
+    },
+    "./shell/native": {
+      "types": "./dist/shell/native.d.ts",
+      "import": "./dist/shell/native.js"
     },
     "./tokens": {
       "types": "./dist/tokens.d.ts",

@@ -1,6 +1,6 @@
 # @jgb-solutions/kit
 
-One package for JGB Solutions apps, in tree-shakable namespaces: the generic plumbing web apps need (Cloudflare Access, Better Auth) the admin panel kit (`kit/admin`), the shared sign-in and account pages (`kit/account`) and the design system (`kit/tokens`, `kit/ui`). An app bundles only the subpaths it imports: one using `kit/access` never ships admin or React code (`bun run check:install` proves it). ESM with TypeScript types, one subpath per module, MIT licensed. The modules run anywhere with Web Crypto and `fetch`: Bun, Node and Cloudflare Workers (`kit/auth/bun` on Bun only, `kit/auth/expo` in React Native, `kit/admin` and `kit/account` in React 19 apps, `kit/account/native` in Expo).
+One package for JGB Solutions apps, in tree-shakable namespaces: the generic plumbing web apps need (Cloudflare Access, Better Auth) the admin panel kit (`kit/admin`), the shared sign-in and account pages (`kit/account`) and the design system (`kit/tokens`, `kit/ui`). An app bundles only the subpaths it imports: one using `kit/access` never ships admin or React code (`bun run check:install` proves it). ESM with TypeScript types, one subpath per module, MIT licensed. The modules run anywhere with Web Crypto and `fetch`: Bun, Node and Cloudflare Workers (`kit/auth/bun` on Bun only, `kit/auth/expo` in React Native, `kit/admin` and `kit/account` in React 19 apps, `kit/account/native` and `kit/shell/native` in Expo).
 
 ```bash
 bun add @jgb-solutions/kit
@@ -418,6 +418,41 @@ Google's button keeps Google's own white style and mark in every theme (its bran
 #### `kit/account/native`: the same screen in Expo
 
 `SignInOrUp` (sign-in and sign-up on one screen, with the mode link), `AccountProfile` (the profile, passkeys, Google, the app's `links`, Sign out, and Delete account behind a second step) and the pieces (`NativeField`, `NativeButton`, `NativeGoogleButton`, `NativeNotice`, `NativeError`, `NativeAvatar`). Same `AccountText`, same actions; the theme is a plain object (`accountNativeDark` or `accountNativeLight`, with your colours, radius and fonts). Needs `react-native` and `react-native-svg` (Google's mark), both optional peer dependencies.
+
+### `@jgb-solutions/kit/shell/native`: the app shell for content apps (Expo)
+
+The header, the menu drawer and the search screen of a content-heavy app with user accounts, in Expo. Everything in it is plain JavaScript (`Modal`, `Animated`, `PanResponder`), so an app gets it, and every fix to it, through an over-the-air update. It knows nothing about routing or data fetching: the app passes its path, colours, icons, menu items and search function.
+
+- **Header:** `HeaderTitle` (the screen's title, shortened to the room left by the actions; while search is open it reads "Searching “term”") and `HeaderActions` (search, then the account button that opens the drawer, both on the right, 44 px touch areas). `DrawerButton` shows the person's avatar when signed in, an icon otherwise.
+- **Drawer:** `SideDrawer` slides in from the right: a header row (avatar, name, a line under it), groups of `DrawerItem`s (icon, label, an optional value, `danger` for Sign out) and an optional footer. Back, a tap outside and a swipe right close it; the item's action runs after the drawer has closed; people who ask for less motion get no slide; screen readers land on the header row.
+- **Search:** `SearchOverlay` opens under the header: the field, one row of exactly four equal chips (All and the app's first three content kinds), recent searches, then results grouped by kind (a few each, with See all) or one kind's list, paged as it scrolls. The query settles before searching, a result count is announced to screen readers, and Back closes it.
+- **State:** `openDrawer`/`closeDrawer` and `openSearch`/`closeSearch` work from anywhere (opening one closes the other); call `leaveScreen(pathname)` on navigation so search closes when the person moves on.
+- **Words:** `shellText(locale)` gives every string in English, French, Spanish and Haitian Creole; pass your own `ShellText` to change them.
+
+```tsx
+import { HeaderActions, HeaderTitle, SearchOverlay, ShellProvider, SideDrawer, createFetchSource, shellDark, shellText } from '@jgb-solutions/kit/shell/native'
+
+const source = createFetchSource<'tv' | 'radio' | 'podcast'>({
+  all: (query, signal) => api.search({ query }, { signal }), // { tv: hits, radio: hits, … }
+  list: (kind, query, page, signal) => api.searchKind({ kind, query, page }, { signal }), // { hits, nextPage }
+})
+
+<ShellProvider value={{ theme: { ...shellDark, colors: { ...shellDark.colors, brand: '#e11d48' } }, text: shellText(locale), icon: (name, size, color) => <Icon name={name} size={size} color={color} /> }}>
+  {/* in each screen's header */}
+  <HeaderTitle>{title}</HeaderTitle>
+  <HeaderActions pathname={pathname} avatar={user ? <Avatar /> : undefined} name={user?.name} />
+  {/* once, at the root */}
+  <SearchOverlay top={insets.top + HEADER_HEIGHT} bottomInset={insets.bottom} kinds={kinds} source={source} recents={recents} onOpen={(hit) => router.push(`/${hit.kind}/${hit.id}`)} placeholder={t.search} label={t.search} prompt={{ title: t.findTitle, body: t.findBody }} />
+  <SideDrawer header={{ title: user.name, subtitle: user.email, avatar: <Avatar />, label: t.account, onPress: openAccount }} groups={[[{ key: 'favorites', icon: 'heart', label: t.favorites, onPress: openFavorites }]]} insets={insets} />
+</ShellProvider>
+```
+
+- **Search source:** a `SearchSource` is two hooks, `useAll(query, enabled)` and `useList(kind, query, enabled)`. `createFetchSource` builds them from two plain fetch functions (newest request wins, a cancelled request is never an error, retry built in); an app with its own query cache (TanStack Query) can write the two hooks over it instead.
+- **Icons:** the shell asks for `search`, `close`, `account`, `chevron` (pointing forward) and `history`, plus each `DrawerItem`'s `icon`; map them to your icon set in `icon`.
+- **Recent searches:** the app keeps them (in its own storage) and passes `{ items, add, remove, clear }`; `parseRecent`, `withRecent` and `withoutRecent` hold the rules (8 kept, newest first, no duplicates, 100 characters at most, a broken saved value reads as empty).
+- **Not covered:** the bottom tabs and the screens themselves, which stay the app's.
+
+Needs `react` and `react-native` (optional peer dependencies). About 8 kB gzipped, held by `check:size`.
 
 ### `@jgb-solutions/kit/tokens`: the design tokens (web and Expo)
 

@@ -40,6 +40,7 @@ const IMPORTS: Record<string, readonly string[]> = {
   './admin': ['react'],
   './account': ['react'],
   './account/native': ['react', 'react-native', 'react-native-svg'],
+  './shell/native': ['react', 'react-native'],
   './tokens': [],
   './ui': ['react'],
   // The one module that carries a behaviour library: an app loads it after first paint.
@@ -64,7 +65,10 @@ const OPTIONAL_PEERS = [
   '@connectrpc/connect-web',
 ]
 /** Modules that only load inside their platform: React Native's own code doesn't run in Bun, so they're checked by their imports alone. */
-const NOT_LOADED_HERE = ['./account/native']
+const NOT_LOADED_HERE: Record<string, string[]> = {
+  './account/native': ['SignInOrUp'],
+  './shell/native': ['ShellProvider', 'HeaderActions', 'HeaderTitle', 'SideDrawer', 'SearchOverlay', 'openSearch', 'shellText'],
+}
 
 const packageOf = (specifier: string) =>
   specifier
@@ -98,8 +102,10 @@ for (const entry of entrypoints()) {
     if (specifier.startsWith('.')) problems.push(`${entry.subpath}: imports the file ${specifier} (should be bundled)`)
     else if (!allowed?.includes(packageOf(specifier))) problems.push(`${entry.subpath}: imports ${specifier}, which it may not`)
   }
-  if (NOT_LOADED_HERE.includes(entry.subpath)) {
-    if (!/export\s*\{[^}]*\bSignInOrUp\b/.test(code)) problems.push(`${entry.subpath}: doesn't export SignInOrUp`)
+  const promised = NOT_LOADED_HERE[entry.subpath]
+  if (promised) {
+    const exported = code.match(/export\s*\{([^}]*)\}/)?.[1] ?? ''
+    for (const name of promised) if (!new RegExp(`\\b${name}\\b`).test(exported)) problems.push(`${entry.subpath}: doesn't export ${name}`)
     continue
   }
   const module = (await import(`../${entry.js}`)) as Record<string, unknown>
@@ -125,6 +131,10 @@ if (existsSync('dist/account.js')) {
   for (const name of ['AccountRoot', 'SignInPanel', 'SignUpPanel', 'AccountPage', 'accountTextEn'])
     if (!(name in account)) problems.push(`./account doesn't export ${name}`)
 }
+
+// kit/shell/native: the production JSX runtime (React Native doesn't load in Bun, so its exports are checked by the type build).
+if (existsSync('dist/shell/native.js') && readFileSync('dist/shell/native.js', 'utf8').includes('react/jsx-dev-runtime'))
+  problems.push('dist/shell/native.js uses the development JSX runtime')
 
 // Each stylesheet stays inside its module: tokens on its root, classes with its prefix, nothing global.
 for (const [module, prefix] of [

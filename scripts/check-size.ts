@@ -41,7 +41,7 @@ async function cost(what: string, source: string, budget: number, behaviours: 'n
       minify: true,
       target: 'browser',
       format: 'esm',
-      external: ['react', 'react-dom', 'react/jsx-runtime'],
+      external: ['react', 'react-dom', 'react/jsx-runtime', 'react-native'],
       define: { 'process.env.NODE_ENV': '"production"' },
     })
     if (!result.success) {
@@ -72,6 +72,9 @@ await cost(
 )
 await cost('kit/ui: ShareButtons alone', keep('ShareButtons'), 2 * 1024)
 await cost('kit/ui: AdSlot alone', keep('AdSlot, pickHouseAd'), 1.5 * 1024)
+// kit/shell/native: what an Expo app's JS bundle gains (React and React Native left out, as the app has them).
+const shell = JSON.stringify(resolve('dist/shell/native.js'))
+await cost('kit/shell/native: header, menu and search', `import * as all from ${shell}; globalThis.__keep = Object.values(all)`, 9 * 1024)
 await cost('kit/ui: every core component', `import * as all from ${ui}; globalThis.__keep = Object.values(all)`, 9 * 1024)
 await cost(
   'kit/tokens: nativeTheme + a theme',

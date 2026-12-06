@@ -37,6 +37,7 @@ test('a result is one link: a press anywhere on its row follows it, and its head
   const results = await open(page)
   const row = results.getByRole('listitem').filter({ hasText: 'Top 10 Night Hikes' })
   await expect(row.getByRole('link')).toHaveCount(1)
+  await row.scrollIntoViewIfNeeded()
   const box = (await row.boundingBox())!
   // The far end of the row, away from the words.
   await page.mouse.click(box.x + box.width - 6, box.y + box.height / 2)
@@ -46,6 +47,7 @@ test('a result is one link: a press anywhere on its row follows it, and its head
 test('the top result’s buttons stay their own targets above its link', async ({ page }) => {
   const results = await open(page)
   const button = results.locator('[data-slot="top-result"]').getByRole('button', { name: 'Where to watch' })
+  await button.scrollIntoViewIfNeeded()
   const box = (await button.boundingBox())!
   const hit = await page.evaluate(
     ([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent,

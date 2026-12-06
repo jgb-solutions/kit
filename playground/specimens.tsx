@@ -651,7 +651,7 @@ function SearchResults() {
         </ResultGroup>
         <ResultGroup title={t('Stations')} count={t('3 matches')}>
           <ResultList layout="grid">
-            {['Moonlight Jazz', 'Half Moon Radio', 'Radio Luna'].map((name) => (
+            {['Moonlight Jazz', 'Half Moon Radio', 'Blue Moon FM'].map((name) => (
               <ResultItem
                 key={name}
                 media={<Poster name={name} ratio="wide" decorative />}

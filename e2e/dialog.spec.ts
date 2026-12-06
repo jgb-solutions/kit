@@ -9,7 +9,8 @@ import { expectAccessible, expectFitsScreen } from './helpers'
 const settled = (page: Page) =>
   page.evaluate(() =>
     Promise.race([
-      Promise.all(document.getAnimations().map((animation) => animation.finished)),
+      // allSettled: a transition that is cancelled (a hover that ends) rejects its promise.
+      Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
       new Promise((resolve) => setTimeout(resolve, 1200)),
     ]).then(() => undefined),
   )

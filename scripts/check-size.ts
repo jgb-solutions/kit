@@ -99,6 +99,14 @@ await cost(
   40 * 1024,
 )
 
+// kit/i18n/names: the four languages' tables come together with countryName (pages that show names only).
+const names = JSON.stringify(resolve('dist/i18n/names.js'))
+await cost(
+  'kit/i18n/names: countryName and the tables',
+  `import { countryName } from ${names}; globalThis.__keep = [countryName]`,
+  12 * 1024,
+)
+
 const width = Math.max(...rows.map((row) => row.what.length))
 console.log(`${'gzipped'.padEnd(width)}  ${'size'.padStart(9)}  ${'budget'.padStart(9)}`)
 for (const row of rows) {

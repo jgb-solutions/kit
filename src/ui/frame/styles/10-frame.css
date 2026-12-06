@@ -1,5 +1,12 @@
-/* The site's frame: skip link, header, the phone's bottom tab bar, the menu drawer's content.
-   Component tokens: --header-height, --tab-bar-height. The header's nav and the tab bar swap at 48rem. */
+/*
+ * @jgb-solutions/kit/ui/frame.css: the styles of the site's frame (skip link, header, the phone's
+ * bottom tab bar, the menu drawer's content). Its own file, so a page that doesn't use the frame
+ * doesn't carry its rules. Load it after core.css, the same way:
+ *
+ *   @import "@jgb-solutions/kit/ui/frame.css" layer(components);
+ *
+ * Component tokens: --header-height, --tab-bar-height. The header's nav and the tab bar swap at 48rem.
+ */
 :where([data-slot='skip-link']) {
   position: fixed;
   top: var(--space-3);

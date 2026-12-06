@@ -72,6 +72,7 @@ const sheetsIn = (dir: string) => [...new Glob('*.css').scanSync({ cwd: dir })].
 const sources = [
   ...sheetsIn('src/ui/styles'),
   ...sheetsIn('src/ui/patterns/styles'),
+  ...sheetsIn('src/ui/frame/styles'),
   ...sheetsIn('src/ui/overlay/styles'),
   'playground/ui.css',
   'showcase/showcase.css',

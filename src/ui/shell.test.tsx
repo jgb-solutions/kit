@@ -17,7 +17,7 @@ import {
 } from './index'
 
 const html = renderToStaticMarkup
-const css = readFileSync('src/ui/patterns/styles/40-shell.css', 'utf8')
+const css = readFileSync('src/ui/frame/styles/10-frame.css', 'utf8')
 
 describe('SkipLink', () => {
   test('a real link to the content, the first thing the keyboard reaches', () => {

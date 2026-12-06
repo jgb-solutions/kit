@@ -525,7 +525,7 @@ Parts a media or reference site is built from, in `kit/ui` like the rest (no beh
 
 #### The site's frame
 
-One set of parts, two layouts that swap at 768 px. On a phone the sections people use every day sit in a bottom tab bar, in reach of the thumb, and everything else is in a drawer behind the header's menu button. On a wide screen the sections are in the header and the bar is gone. Nothing is in both places.
+Styled by its own stylesheet, `@jgb-solutions/kit/ui/frame.css` (import it after `core.css`, the same way). One set of parts, two layouts that swap at 768 px. On a phone the sections people use every day sit in a bottom tab bar, in reach of the thumb, and everything else is in a drawer behind the header's menu button. On a wide screen the sections are in the header and the bar is gone. Nothing is in both places.
 
 ```tsx
 <SkipLink href="#content">{t('skipToContent')}</SkipLink>

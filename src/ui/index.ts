@@ -112,4 +112,21 @@ export {
 } from './rail'
 export { cx, type RenderProp } from './render'
 export { ShareButtons, shareEmailHref, shareLinks, type ShareButtonsProps, type ShareNetwork } from './share'
+export {
+  DrawerNav,
+  DrawerSection,
+  NavLink,
+  SiteHeader,
+  SiteHeaderActions,
+  SiteHeaderBrand,
+  SiteHeaderNav,
+  SiteHeaderSearch,
+  SkipLink,
+  TabBar,
+  TabBarItem,
+  TabBarSpacer,
+  type DrawerSectionProps,
+  type NavLinkProps,
+  type TabBarItemProps,
+} from './shell'
 export { uiTextEn, uiTextEs, uiTextFr, uiTextHt, type UiText } from './text'

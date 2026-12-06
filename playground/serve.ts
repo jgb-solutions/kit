@@ -62,4 +62,6 @@ Bun.serve({
   },
   development: process.env.NODE_ENV !== 'production',
 })
-console.log(`Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui, /overlays; new admin: /admin-next)`)
+console.log(
+  `Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui, /overlays; new admin: /admin-next)`,
+)

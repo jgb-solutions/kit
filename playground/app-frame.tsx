@@ -8,6 +8,8 @@ import {
   CardTitle,
   Chip,
   DialogBody,
+  DialogClose,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Drawer,
@@ -169,6 +171,9 @@ export function AppFrame({ brand }: { brand: string }) {
             </DrawerSection>
           </DrawerNav>
         </DialogBody>
+        <DialogFooter>
+          <DialogClose>Close</DialogClose>
+        </DialogFooter>
       </Drawer>
       <main id="app-content" tabIndex={-1} className="demo-app-main">
         <h1 className="demo-app-title">Good evening</h1>

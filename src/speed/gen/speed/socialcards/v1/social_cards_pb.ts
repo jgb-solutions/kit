@@ -12,7 +12,7 @@ import type { Message } from '@bufbuild/protobuf'
 export const file_speed_socialcards_v1_social_cards: GenFile =
   /*@__PURE__*/
   fileDesc(
-    'CidzcGVlZC9zb2NpYWxjYXJkcy92MS9zb2NpYWxfY2FyZHMucHJvdG8SFHNwZWVkLnNvY2lhbGNhcmRzLnYxIt4BCg5HZXRDYXJkUmVxdWVzdBIsCgZsb2NhbGUYASABKA4yHC5zcGVlZC5zb2NpYWxjYXJkcy52MS5Mb2NhbGUSMAoGZm9ybWF0GAIgASgOMiAuc3BlZWQuc29jaWFsY2FyZHMudjEuQ2FyZEZvcm1hdBIwCgVlbW9qaRgKIAEoCzIfLnNwZWVkLnNvY2lhbGNhcmRzLnYxLkVtb2ppQ2FyZEgAEi4KBHBhZ2UYCyABKAsyHi5zcGVlZC5zb2NpYWxjYXJkcy52MS5QYWdlQ2FyZEgAQgoKCHRlbXBsYXRlIkoKCUVtb2ppQ2FyZBINCgVlbW9qaRgBIAEoCRINCgV0aXRsZRgCIAEoCRIQCghzdWJ0aXRsZRgDIAEoCRINCgVsYWJlbBgEIAEoCSI6CghQYWdlQ2FyZBINCgV0aXRsZRgBIAEoCRIQCghzdWJ0aXRsZRgCIAEoCRINCgVlbW9qaRgDIAMoCSJxCg9HZXRDYXJkUmVzcG9uc2USCwoDdXJsGAEgASgJEg0KBXdpZHRoGAIgASgNEg4KBmhlaWdodBgDIAEoDRIUCgxjb250ZW50X3R5cGUYBCABKAkSDwoHY3JlYXRlZBgFIAEoCBILCgNrZXkYBiABKAkqXAoGTG9jYWxlEhYKEkxPQ0FMRV9VTlNQRUNJRklFRBAAEg0KCUxPQ0FMRV9FThABEg0KCUxPQ0FMRV9GUhACEg0KCUxPQ0FMRV9FUxADEg0KCUxPQ0FMRV9IVBAEKogBCgpDYXJkRm9ybWF0EhsKF0NBUkRfRk9STUFUX1VOU1BFQ0lGSUVEEAASFAoQQ0FSRF9GT1JNQVRfTElOSxABEhYKEkNBUkRfRk9STUFUX1NRVUFSRRACEhgKFENBUkRfRk9STUFUX1BPUlRSQUlUEAMSFQoRQ0FSRF9GT1JNQVRfU1RPUlkQBDJrChFTb2NpYWxDYXJkU2VydmljZRJWCgdHZXRDYXJkEiQuc3BlZWQuc29jaWFsY2FyZHMudjEuR2V0Q2FyZFJlcXVlc3QaJS5zcGVlZC5zb2NpYWxjYXJkcy52MS5HZXRDYXJkUmVzcG9uc2ViBnByb3RvMw',
+    'CidzcGVlZC9zb2NpYWxjYXJkcy92MS9zb2NpYWxfY2FyZHMucHJvdG8SFHNwZWVkLnNvY2lhbGNhcmRzLnYxIt4BCg5HZXRDYXJkUmVxdWVzdBIsCgZsb2NhbGUYASABKA4yHC5zcGVlZC5zb2NpYWxjYXJkcy52MS5Mb2NhbGUSMAoGZm9ybWF0GAIgASgOMiAuc3BlZWQuc29jaWFsY2FyZHMudjEuQ2FyZEZvcm1hdBIwCgVlbW9qaRgKIAEoCzIfLnNwZWVkLnNvY2lhbGNhcmRzLnYxLkVtb2ppQ2FyZEgAEi4KBHBhZ2UYCyABKAsyHi5zcGVlZC5zb2NpYWxjYXJkcy52MS5QYWdlQ2FyZEgAQgoKCHRlbXBsYXRlIlsKCUVtb2ppQ2FyZBINCgVlbW9qaRgBIAEoCRINCgV0aXRsZRgCIAEoCRIQCghzdWJ0aXRsZRgDIAEoCRINCgVsYWJlbBgEIAEoCRIPCgdhZGRyZXNzGAUgASgJIksKCFBhZ2VDYXJkEg0KBXRpdGxlGAEgASgJEhAKCHN1YnRpdGxlGAIgASgJEg0KBWVtb2ppGAMgAygJEg8KB2FkZHJlc3MYBCABKAkicQoPR2V0Q2FyZFJlc3BvbnNlEgsKA3VybBgBIAEoCRINCgV3aWR0aBgCIAEoDRIOCgZoZWlnaHQYAyABKA0SFAoMY29udGVudF90eXBlGAQgASgJEg8KB2NyZWF0ZWQYBSABKAgSCwoDa2V5GAYgASgJKlwKBkxvY2FsZRIWChJMT0NBTEVfVU5TUEVDSUZJRUQQABINCglMT0NBTEVfRU4QARINCglMT0NBTEVfRlIQAhINCglMT0NBTEVfRVMQAxINCglMT0NBTEVfSFQQBCqIAQoKQ2FyZEZvcm1hdBIbChdDQVJEX0ZPUk1BVF9VTlNQRUNJRklFRBAAEhQKEENBUkRfRk9STUFUX0xJTksQARIWChJDQVJEX0ZPUk1BVF9TUVVBUkUQAhIYChRDQVJEX0ZPUk1BVF9QT1JUUkFJVBADEhUKEUNBUkRfRk9STUFUX1NUT1JZEAQyawoRU29jaWFsQ2FyZFNlcnZpY2USVgoHR2V0Q2FyZBIkLnNwZWVkLnNvY2lhbGNhcmRzLnYxLkdldENhcmRSZXF1ZXN0GiUuc3BlZWQuc29jaWFsY2FyZHMudjEuR2V0Q2FyZFJlc3BvbnNlYgZwcm90bzM',
   )
 
 /**
@@ -92,6 +92,16 @@ export type EmojiCard = Message<'speed.socialcards.v1.EmojiCard'> & {
    * @generated from field: string label = 4;
    */
   label: string
+
+  /**
+   * Optional page address shown in the card's footer instead of the app's
+   * domain: host and path without a scheme, e.g.
+   * "example.com/ht/emoji/firecracker". Up to 80 characters, no
+   * spaces; it must start with a host name. Part of the card's key.
+   *
+   * @generated from field: string address = 5;
+   */
+  address: string
 }
 
 /**
@@ -126,6 +136,16 @@ export type PageCard = Message<'speed.socialcards.v1.PageCard'> & {
    * @generated from field: repeated string emoji = 3;
    */
   emoji: string[]
+
+  /**
+   * Optional page address shown in the card's footer instead of the app's
+   * domain: host and path without a scheme, e.g.
+   * "example.com/ht/emoji/firecracker". Up to 80 characters, no
+   * spaces; it must start with a host name. Part of the card's key.
+   *
+   * @generated from field: string address = 4;
+   */
+  address: string
 }
 
 /**

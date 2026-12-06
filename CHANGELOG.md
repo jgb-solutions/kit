@@ -2,6 +2,12 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.4
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- `kit/speed`: social cards take an optional `address` on both templates (`emoji` and `page`): the page's address, host and path without a scheme (`example.com/fr/emoji/chien`), shown in the card's footer in place of the app's domain. It is part of the card's identity, so the same page always gets the same card. The proto copy is regenerated from Speed's (`EmojiCard.address = 5`, `PageCard.address = 4`).
+
 ## 0.9.0-beta.3
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

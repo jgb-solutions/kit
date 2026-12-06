@@ -23,6 +23,12 @@ export type EmojiCardInput = {
   subtitle?: string
   /** A small line above the name (its category, say), up to 40 characters. */
   label?: string
+  /**
+   * The page's address in the card's footer, in place of the app's domain: host and path, no scheme
+   * (`example.com/fr/emoji/chien`). Up to 80 characters, no spaces, starting with a host name. Part of
+   * the card's identity: a different address is a different card.
+   */
+  address?: string
 }
 
 /** Any other page (home, category, list): a title, a line and up to 4 emoji. */
@@ -33,6 +39,12 @@ export type PageCardInput = {
   subtitle?: string
   /** 0 to 4 emoji. */
   emoji?: readonly string[]
+  /**
+   * The page's address in the card's footer, in place of the app's domain: host and path, no scheme
+   * (`example.com/fr/emoji/chien`). Up to 80 characters, no spaces, starting with a host name. Part of
+   * the card's identity: a different address is a different card.
+   */
+  address?: string
 }
 
 /** What to draw: one typed template, never HTML. The app's colours, logo and fonts live in Speed. */
@@ -97,19 +109,19 @@ export function toRequest(input: GetCardInput): Omit<GetCardRequest, '$typeName'
   if (locale === undefined) throw new SpeedError('invalid_input', `Speed: unknown locale ${JSON.stringify(input.locale)}`)
   if (format === undefined) throw new SpeedError('invalid_input', `Speed: unknown format ${JSON.stringify(input.format)}`)
   if (input.emoji) {
-    const { emoji, title, subtitle = '', label = '' } = input.emoji
+    const { emoji, title, subtitle = '', label = '', address = '' } = input.emoji
     return {
       locale,
       format,
-      template: { case: 'emoji', value: { $typeName: 'speed.socialcards.v1.EmojiCard', emoji, title, subtitle, label } },
+      template: { case: 'emoji', value: { $typeName: 'speed.socialcards.v1.EmojiCard', emoji, title, subtitle, label, address } },
     }
   }
   if (input.page) {
-    const { title, subtitle = '', emoji = [] } = input.page
+    const { title, subtitle = '', emoji = [], address = '' } = input.page
     return {
       locale,
       format,
-      template: { case: 'page', value: { $typeName: 'speed.socialcards.v1.PageCard', title, subtitle, emoji: [...emoji] } },
+      template: { case: 'page', value: { $typeName: 'speed.socialcards.v1.PageCard', title, subtitle, emoji: [...emoji], address } },
     }
   }
   throw new SpeedError('invalid_input', 'Speed: give an emoji or a page template')

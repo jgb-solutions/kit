@@ -236,6 +236,20 @@ test.describe('phones', () => {
     await expectAccessible(page)
   })
 
+  test('sort is a compact button naming the current order; the filter menus fit on one line', async ({ page }) => {
+    await openList(page)
+    const sort = page.getByRole('combobox', { name: 'Sort: Joined, newest first' })
+    await expect(sort).toBeAttached()
+    await expect(page.locator('[data-slot="admin-sort-face"]')).toHaveText('Sort')
+    const menus = page.locator('[data-slot="admin-filter-menus"]')
+    const tops = await menus.locator(':scope > *').evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)))
+    expect(new Set(tops).size).toBe(1)
+    await sort.selectOption('name:asc')
+    await expect(page).toHaveURL(/sort=name/)
+    await expect(page.getByRole('combobox', { name: 'Sort: Name, A–Z' })).toBeAttached()
+    await expectFitsScreen(page)
+  })
+
   test('touch targets are at least 44 px', async ({ page }) => {
     await openList(page)
     for (const name of ['Select', 'Next page']) {

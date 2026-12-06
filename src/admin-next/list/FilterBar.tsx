@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Button, Input, NativeSelect } from '../../ui'
-import { CloseIcon as XIcon } from '../frame/icons'
+import { ArrowUpDownIcon, CloseIcon as XIcon } from '../frame/icons'
 import { activeFilterCount, changeList, type ListQuery, type ListSpec, type SortDirection } from './query'
 import { adminListTextEn, type AdminListText } from './text'
 
@@ -77,6 +77,10 @@ export function FilterBar({
       label: `${filter.label}: ${filter.options.find((option) => option.value === value)?.label ?? value}`,
     })),
   )
+  const sortWords = (option: ListSortOption, direction: SortDirection) =>
+    text.sortBy(option.label, direction === 'asc' ? option.ascending : option.descending)
+  const sorted = sortOptions.find((option) => option.key === query.sort.key)
+  const currentSort = sorted ? sortWords(sorted, query.sort.direction) : ''
   const multiple = (key: string) => spec.filters?.find((filter) => filter.key === key)?.multiple ?? false
   const apply = (next: ListQuery) => onQueryChange(next)
 
@@ -130,23 +134,33 @@ export function FilterBar({
             )
           })}
           {sortOptions.length > 0 && (
-            <NativeSelect
-              data-slot="admin-filter-sort"
-              aria-label={text.sort}
-              value={`${query.sort.key}:${query.sort.direction}`}
-              onChange={(event) => {
-                const [key = '', direction] = event.currentTarget.value.split(':') as [string, SortDirection]
-                apply(changeList(query, { type: 'sort', key, direction }, spec))
-              }}
-            >
-              {sortOptions.flatMap((option) =>
-                (['asc', 'desc'] as const).map((direction) => (
-                  <option key={`${option.key}:${direction}`} value={`${option.key}:${direction}`}>
-                    {text.sortBy(option.label, direction === 'asc' ? option.ascending : option.descending)}
-                  </option>
-                )),
-              )}
-            </NativeSelect>
+            // Where the table stacks, the sort shows as a compact "Sort" button: the same native
+            // select lies over it (invisible), so a tap opens the same options in the system's picker.
+            <span data-slot="admin-sort">
+              <span data-slot="admin-sort-face" aria-hidden="true">
+                <ArrowUpDownIcon />
+                {text.sort}
+              </span>
+              <span data-slot="admin-sort-control">
+                <NativeSelect
+                  data-slot="admin-filter-sort"
+                  aria-label={`${text.sort}: ${currentSort}`}
+                  value={`${query.sort.key}:${query.sort.direction}`}
+                  onChange={(event) => {
+                    const [key = '', direction] = event.currentTarget.value.split(':') as [string, SortDirection]
+                    apply(changeList(query, { type: 'sort', key, direction }, spec))
+                  }}
+                >
+                  {sortOptions.flatMap((option) =>
+                    (['asc', 'desc'] as const).map((direction) => (
+                      <option key={`${option.key}:${direction}`} value={`${option.key}:${direction}`}>
+                        {sortWords(option, direction)}
+                      </option>
+                    )),
+                  )}
+                </NativeSelect>
+              </span>
+            </span>
           )}
         </div>
       </div>

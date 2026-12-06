@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-// Lucide's icons (ISC licence): menu, x, search, chevron-left, chevron-right, arrow-up, arrow-down. Decorative: the control
+// Lucide's icons (ISC licence): menu, x, search, chevron-left, chevron-right, arrow-up, arrow-down, arrow-up-down. Decorative: the control
 // names itself. Sized by the stylesheet through data-icon.
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -59,5 +59,13 @@ export const ArrowDownIcon = () => (
   <Icon>
     <path d="M12 5v14" />
     <path d="m19 12-7 7-7-7" />
+  </Icon>
+)
+export const ArrowUpDownIcon = () => (
+  <Icon>
+    <path d="m21 16-4 4-4-4" />
+    <path d="M17 20V4" />
+    <path d="m3 8 4-4 4 4" />
+    <path d="M7 4v16" />
   </Icon>
 )

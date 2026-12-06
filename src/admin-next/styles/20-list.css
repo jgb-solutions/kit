@@ -104,6 +104,16 @@
 :where([data-slot='admin-filter-select'][data-active] [data-slot='native-select-control']) {
   border-color: var(--primary);
 }
+/* Sort: the select itself on wide lists; the "Sort" face shows only where the table stacks. */
+:where([data-slot='admin-sort']) {
+  position: relative;
+  display: block;
+  flex: none;
+}
+:where([data-slot='admin-sort-face']) {
+  display: none;
+}
+
 :where([data-slot='admin-filter-chips']) {
   display: flex;
   flex-wrap: wrap;
@@ -537,11 +547,45 @@
   :where([data-slot='admin-filter-controls'] > [data-slot='input']) {
     flex-basis: 12rem;
   }
-  /* The menus in one row that scrolls sideways (a sheet once kit/ui's lands). */
+  /*
+   * The menus in one row; if they still don't fit (360 px) it scrolls sideways, its end fading out.
+   * The end padding keeps the fade over empty space when everything fits.
+   */
   :where([data-slot='admin-filter-menus']) {
     flex-basis: 100%;
     overflow-x: auto;
+    padding-inline-end: var(--space-6);
     scrollbar-width: none;
+    mask-image: linear-gradient(to right, currentColor calc(100% - var(--space-6)), transparent);
+  }
+  /* Sort: a compact button ("Sort" and its icon) with the select laid invisibly over it. */
+  :where([data-slot='admin-sort-face']) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 100%;
+    min-height: var(--admin-item-height, var(--control-md));
+    padding-inline: var(--space-3);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--foreground);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  :where([data-slot='admin-sort-face'] [data-icon]) {
+    width: 1rem;
+    height: 1rem;
+  }
+  :where([data-slot='admin-sort-control']) {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  :where([data-slot='admin-sort']):has(select:focus-visible) :where([data-slot='admin-sort-face']) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
   :where([data-slot='admin-filter-menus'] > *) {
     flex: none;

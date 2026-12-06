@@ -2,15 +2,18 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased (0.9.0)
+
+- `kit/ui/overlays` (new): `Dialog`, `AlertDialog`, `ConfirmDialog`, `Drawer`, `Menu`, `Popover` and `Tooltip` on UI SDK's behaviours, styled by `@jgb-solutions/kit/ui/overlays.css`. `@ui-sdk/core` and `@ui-sdk/react` are new optional peer dependencies, pinned to the exact version the kit is tested with, and needed only by this module.
+- `kit/ui`: `lazyOverlay`, `useOverlay` and `LazyOverlay` keep an app's overlays (and UI SDK) out of its first load: the code arrives when the browser is idle or on hover, focus or touch of the button that opens it.
+- `kit/tokens`: `destructiveSolid` and `destructiveSolidForeground` (`--destructive-solid`), the fill of the solid delete button. Optional: they fall back to `destructive`. The shipped dark themes set a strong red with white text, in place of the pale red a dark theme's `destructive` gives.
+
 ## 0.9.0-beta.0
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 
 - `kit/tokens` (new): the design tokens every app, the admin and the Expo apps share. A typed `Theme` (light, dark or both; shadcn's colour names; one radius), `themeCss(theme, { scope })` for the website, `nativeTheme(theme, scheme)` for React Native, and `checkTheme(theme)`, the WCAG 2.2 AA contrast check. Stylesheets: `@jgb-solutions/kit/tokens.css` (the fixed scales), `…/tokens/themes/neutral.css` and `…/tokens/themes/admin.css` (the admin's theme, scoped to `[data-kit-theme="admin"]`, light and dark) and `…/tokens/tailwind.css` (the Tailwind 4 mapping). No imports.
 - `kit/ui` (new): the design system's core components, as plain HTML elements styled by `@jgb-solutions/kit/ui/core.css` from the tokens: `Button`, `Badge`, `Chip`, `Card`, `Avatar`, `Field`, `Input`, `Textarea`, `Checkbox`, `Radio`, `Switch`, `NativeSelect`, `Alert`, `Empty`, `Skeleton`, `Spinner`, `Separator`, `Kbd`, `VisuallyHidden`, and the kit's words in English, French, Spanish and Haitian Creole. React alone; no behaviour library.
-- `kit/ui/overlays` (new): `Dialog`, `AlertDialog`, `ConfirmDialog`, `Drawer`, `Menu`, `Popover` and `Tooltip` on UI SDK's behaviours, styled by `@jgb-solutions/kit/ui/overlays.css`. `@ui-sdk/core` and `@ui-sdk/react` are new optional peer dependencies, pinned to the exact version the kit is tested with, and needed only by this module.
-- `kit/ui`: `lazyOverlay`, `useOverlay` and `LazyOverlay` keep an app's overlays (and UI SDK) out of its first load: the code arrives when the browser is idle or on hover, focus or touch of the button that opens it.
-- `kit/tokens`: `destructiveSolid` and `destructiveSolidForeground` (`--destructive-solid`), the fill of the solid delete button. Optional: they fall back to `destructive`. The shipped dark themes set a strong red with white text, in place of the pale red a dark theme's `destructive` gives.
 - `bun run check:size` (new, in CI): the size budgets of both modules.
 - Nothing else changes yet. `kit/admin` and `kit/account` move onto these in later changes of 0.9.0.
 

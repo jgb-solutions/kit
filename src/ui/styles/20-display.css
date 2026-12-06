@@ -1,0 +1,240 @@
+/* Badge. Status tints are mixed from the status colour: 16% over the surface for the fill, 45% into the text colour for the text (src/tokens/contract.ts; the contrast check mixes the same way). */
+:where([data-slot='badge']) {
+  --badge-tone: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.375rem;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--badge-radius, var(--radius-pill));
+  background: color-mix(in oklab, var(--badge-tone) 16%, var(--card));
+  color: color-mix(in oklab, var(--badge-tone) 45%, var(--card-foreground));
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-xs);
+  white-space: nowrap;
+}
+:where([data-slot='badge'][data-variant='default']) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+:where([data-slot='badge'][data-variant='secondary']) {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+:where([data-slot='badge'][data-variant='outline']) {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--foreground);
+}
+:where([data-slot='badge'][data-variant='success']) {
+  --badge-tone: var(--success);
+}
+:where([data-slot='badge'][data-variant='warning']) {
+  --badge-tone: var(--warning);
+}
+:where([data-slot='badge'][data-variant='info']) {
+  --badge-tone: var(--info);
+}
+:where([data-slot='badge'][data-variant='destructive']) {
+  --badge-tone: var(--destructive);
+}
+:where([data-slot='badge']) :where(svg, [data-icon]) {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Chip: a filter or category pill. */
+:where([data-slot='chip']) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--chip-radius, var(--radius-pill));
+  background: var(--card);
+  color: var(--card-foreground);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  line-height: var(--line-height-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-base) var(--easing-out),
+    border-color var(--duration-base) var(--easing-out),
+    color var(--duration-base) var(--easing-out);
+}
+@media (hover: hover) {
+  :where([data-slot='chip']:not([data-selected])):hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}
+/* Selected reads without colour: the fill inverts and the weight goes up. */
+:where([data-slot='chip'][data-selected]) {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+}
+:where([data-slot='chip']) :where(svg, [data-icon]) {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+:where([data-slot='chip-count']) {
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+@media (pointer: coarse) {
+  :where([data-slot='chip']) {
+    min-height: var(--hit-min);
+  }
+}
+
+/* Card. Component tokens: --card-padding, --card-border, --card-shadow. */
+:where([data-slot='card']) {
+  --card-padding: var(--space-5);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--card-padding);
+  border: 1px solid var(--card-border, var(--border));
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--card-shadow, none);
+  font-family: var(--font-body);
+}
+:where([data-slot='card-header']) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: var(--space-1) var(--space-3);
+}
+:where([data-slot='card-title']) {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-lg);
+  text-wrap: balance;
+}
+:where([data-slot='card-description']) {
+  grid-column: 1;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='card-action']) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+:where([data-slot='card-content']) {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='card-footer']) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* The whole card as one link: the link's hit area covers the card, and the card shows its ring. */
+:where([data-slot='card-link']) {
+  color: inherit;
+  text-decoration: none;
+}
+:where([data-slot='card-link'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+:where([data-slot='card-link']):focus-visible {
+  outline: none;
+}
+:where([data-slot='card']):has(:where([data-slot='card-link']):focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+:where([data-slot='card'][data-interactive]) {
+  transition:
+    border-color var(--duration-base) var(--easing-out),
+    box-shadow var(--duration-base) var(--easing-out),
+    transform var(--duration-base) var(--easing-out);
+}
+@media (hover: hover) {
+  :where([data-slot='card'][data-interactive]):hover {
+    border-color: color-mix(in oklab, var(--foreground) 28%, var(--border));
+    box-shadow: var(--elevation-2);
+    transform: translateY(-2px);
+  }
+}
+@media (max-width: 640px) {
+  :where([data-slot='card']) {
+    --card-padding: var(--space-4);
+  }
+}
+
+/* Avatar: the initials sit under the picture, on a tint made from the name. */
+:where([data-slot='avatar']) {
+  --avatar-size: 2.5rem;
+  --avatar-tone: var(--chart-1);
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  overflow: hidden;
+  border-radius: var(--avatar-radius, var(--radius-pill));
+  background: color-mix(in oklab, var(--avatar-tone) 16%, var(--card));
+  color: color-mix(in oklab, var(--avatar-tone) 45%, var(--card-foreground));
+  font-family: var(--font-body);
+  font-size: calc(var(--avatar-size) * 0.38);
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+:where([data-slot='avatar'][data-size='sm']) {
+  --avatar-size: 2rem;
+}
+:where([data-slot='avatar'][data-size='lg']) {
+  --avatar-size: 3.5rem;
+}
+:where([data-slot='avatar'][data-tone='2']) {
+  --avatar-tone: var(--chart-2);
+}
+:where([data-slot='avatar'][data-tone='3']) {
+  --avatar-tone: var(--chart-3);
+}
+:where([data-slot='avatar'][data-tone='4']) {
+  --avatar-tone: var(--chart-4);
+}
+:where([data-slot='avatar'][data-tone='5']) {
+  --avatar-tone: var(--chart-5);
+}
+:where([data-slot='avatar-image']) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* A picture that fails to load leaves the initials showing, with no broken-image text over them. */
+  color: transparent;
+}

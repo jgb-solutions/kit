@@ -1,6 +1,6 @@
 # @jgb-solutions/kit
 
-One package for JGB Solutions apps, in tree-shakable namespaces: the generic plumbing web apps need (Cloudflare Access, Better Auth) and the admin panel kit (`kit/admin`) and the shared sign-in and account pages (`kit/account`). An app bundles only the subpaths it imports: one using `kit/access` never ships admin or React code (`bun run check:install` proves it). ESM with TypeScript types, one subpath per module, MIT licensed. The modules run anywhere with Web Crypto and `fetch`: Bun, Node and Cloudflare Workers (`kit/auth/bun` on Bun only, `kit/auth/expo` in React Native, `kit/admin` and `kit/account` in React 19 apps, `kit/account/native` in Expo).
+One package for JGB Solutions apps, in tree-shakable namespaces: the generic plumbing web apps need (Cloudflare Access, Better Auth) the admin panel kit (`kit/admin`), the shared sign-in and account pages (`kit/account`) and the design system (`kit/tokens`, `kit/ui`). An app bundles only the subpaths it imports: one using `kit/access` never ships admin or React code (`bun run check:install` proves it). ESM with TypeScript types, one subpath per module, MIT licensed. The modules run anywhere with Web Crypto and `fetch`: Bun, Node and Cloudflare Workers (`kit/auth/bun` on Bun only, `kit/auth/expo` in React Native, `kit/admin` and `kit/account` in React 19 apps, `kit/account/native` in Expo).
 
 ```bash
 bun add @jgb-solutions/kit
@@ -419,6 +419,51 @@ Google's button keeps Google's own white style and mark in every theme (its bran
 
 `SignInOrUp` (sign-in and sign-up on one screen, with the mode link), `AccountProfile` (the profile, passkeys, Google, the app's `links`, Sign out, and Delete account behind a second step) and the pieces (`NativeField`, `NativeButton`, `NativeGoogleButton`, `NativeNotice`, `NativeError`, `NativeAvatar`). Same `AccountText`, same actions; the theme is a plain object (`accountNativeDark` or `accountNativeLight`, with your colours, radius and fonts). Needs `react-native` and `react-native-svg` (Google's mark), both optional peer dependencies.
 
+### `@jgb-solutions/kit/tokens`: the design tokens (web and Expo)
+
+One typed theme object per app is the source for both the website's CSS variables and the Expo app's colours. No imports: it runs in browsers, Workers, Bun and Hermes.
+
+```ts
+import { checkTheme, nativeTheme, themeCss, type Theme } from '@jgb-solutions/kit/tokens'
+
+export const theme: Theme = {
+  name: 'nightcast',
+  radius: 12, // the one radius an app sets: buttons and inputs use it; chips, cards and sheets derive from it
+  dark: { background: 'oklch(15% 0.008 285)', foreground: 'oklch(95% 0.004 285)', primary: 'oklch(56% 0.21 28)' /* … */ },
+}
+checkTheme(theme) // { errors: [], warnings: [] }: WCAG 2.2 AA, in every scheme the theme has
+themeCss(theme) // the website's theme file
+nativeTheme(theme, 'dark') // { colors: { background: '#0b0b0e', … }, radius, space, fontSize, … } for React Native
+```
+
+- **Colours** follow shadcn's names: a surface and its `-foreground` (`--background`, `--card`, `--primary`, `--muted`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`, the `--sidebar-*` and `--chart-*` sets), plus `--primary-text` (brand-coloured text that passes on the page), `--success`, `--warning` and `--info`. Values are `oklch()` or hex. Popover, chart and sidebar colours are optional and fall back inside the same scheme.
+- **Scales** are the same in every theme (`@jgb-solutions/kit/tokens.css`): `--font-size-*` and `--line-height-*` (12 px is the floor), `--space-*` on a 4 px step, `--control-sm|md|lg` (and `data-density="compact"`), `--hit-min` (44 px), `--duration-*` and `--easing-*` (durations drop to 1 ms with reduced motion). A theme adds `--radius` and what derives from it (`--radius-chip`, `--radius-control`, `--radius-card`, `--radius-sheet`, `--radius-pill`), `--elevation-1` to `-3`, `--font-body`, `--font-display`, `--font-code` and `--heading-weight`.
+- **No name collides with Tailwind 4**, which owns `--color-*`, `--text-*`, `--radius-sm`…, `--font-sans`, `--shadow-*` and `--ease-*` on `:root`. `@jgb-solutions/kit/tokens/tailwind.css` maps the tokens into Tailwind (`bg-primary`, `text-muted-foreground`, `rounded-lg`, `font-heading`), and a test compiles it with Tailwind.
+- **Light and dark:** a theme has a light set, a dark set or both. With both, light is on the root, dark under `data-theme="dark"` (or the `dark` class) and under the system's dark mode unless `data-theme="light"` is set. `color-scheme` is always set.
+- **One theme per page.** A page loads the scales and exactly one theme for its root. `themeCss(theme, { scope })` puts a second theme on a part of the page: the admin theme ships scoped to `[data-kit-theme="admin"]`, so the admin keeps its look inside an app with another one.
+- **The contrast check** (`checkTheme`) is what a theme passes before it ships: text 4.5:1, control borders and focus rings 3:1, and the status tints the stylesheet mixes. It warns when the brand looks like the danger colour (delete buttons stay outline) and when the brand is as pale as the page (filled buttons need an edge).
+- **Shipped themes:** `neutralTheme` (`…/tokens/themes/neutral.css`) and `adminTheme` (`…/tokens/themes/admin.css`), each light and dark. The admin's light values are starting values until the reference measurements are in.
+
+```css
+/* the app's global stylesheet */
+@import 'tailwindcss';
+@import '@jgb-solutions/kit/tokens.css';
+@import '@jgb-solutions/kit/tokens/tailwind.css';
+@import '@jgb-solutions/kit/ui/core.css' layer(components);
+@import './theme.css'; /* themeCss(theme), written by the app's build */
+```
+
+### `@jgb-solutions/kit/ui`: the core components (React 19)
+
+Plain HTML elements with `data-slot`, `data-variant` and state attributes, styled by `@jgb-solutions/kit/ui/core.css` from the page's tokens. No behaviour library, no class strings and no runtime styles: each renders on the server as it will look, and an app bundles only the ones it imports (`bun run check:size`: a Button costs about 0.5 kB gzipped, all of them under 3 kB, the stylesheet under 5 kB). Names, parts and variants follow shadcn's.
+
+- **Components:** `Button` (`primary`, `secondary`, `outline`, `ghost`, `link`, `destructive`, `destructive-solid`; `sm`, `md`, `lg`, `icon`, `icon-sm`; `busy`), `Badge`, `Chip` and `ChipCount`, `Card` and its parts (`CardHeader`, `CardTitle`, `CardDescription`, `CardAction`, `CardContent`, `CardFooter`, `CardLink`), `Avatar`, `Field` and its parts (`FieldLabel`, `FieldDescription`, `FieldError`, `FieldGroup`, `FieldSet`, `FieldLegend`), `Input`, `Textarea`, `Checkbox`, `Radio`, `Switch`, `NativeSelect`, `Alert` and its parts, `Empty` and its parts, `Skeleton`, `Spinner`, `Separator`, `Kbd`, `VisuallyHidden`.
+- **`render`** draws a component as another element, which keeps its own meaning: `<Button render={<a href="/docs" />}>`.
+- **Styling.** Every rule sits inside `:where()`, so it weighs nothing: a class of yours always wins, and with Tailwind the stylesheet goes in the components layer so utilities win too. An app changes the look with its theme, with the component tokens (`--button-weight`, `--card-shadow`, `--card-border`, `--badge-radius`, `--chip-radius`, `--avatar-radius`, `--field-bg`) or by styling a slot in its own CSS (`[data-slot='button'] { … }`). `className` is for layout.
+- **Accessibility.** Native controls, restyled: keyboard, forms and screen readers work as they always do. One 2 px focus ring everywhere. A `Field` wires its label, hint and error to its control on the server. On a touch screen every control is at least 44 px. `destructive` is an outline, so delete never looks like the main action, whatever the brand colour. Status is never colour alone.
+- **Words** in the four languages every app ships: `uiTextEn`, `uiTextFr`, `uiTextEs`, `uiTextHt` (each its own export, so a page bundles one).
+- **Content policy.** The stylesheet has no images and no inline styles: a strict Content-Security-Policy needs no exception for it.
+
 ## What goes in, and what never goes in
 
 **In:** generic plumbing that several apps need in the same shape, written once and tested: checking a signed token, parsing a header, a retry or rate-limit helper, a typed client for a public protocol. Every module:
@@ -442,6 +487,8 @@ Google's button keeps Google's own white style and mark in every theme (its bran
 Bun only: `bun install`, `bun run test`, `bun run typecheck` (`bun check`), `bun run format` (`bun fmt`), `bun run build` (one ESM file per export, plus `.d.ts` types), `bun run check:package`, `bun run check:install`.
 
 kit/admin: `bun run playground` (every component with sample data, http://127.0.0.1:4400), `bun run test:e2e` (axe in light and dark, phone width and behaviour, against the playground), `bun run screenshots`.
+
+kit/tokens and kit/ui: the playground's `/ui` page shows every component in five themes (`?theme=`, `?scheme=`, `?long=1` for labels as long as translations run, `?view=themes` for all five side by side); `bun run check:size` holds the size budgets; `bun run screenshots:ui` takes the review screenshots. Before working with UI SDK, read its official skill (`.claude/skills/ui-sdk`, restored with `bunx skills install`).
 
 A new module goes in `src/<name>.ts` (or `src/<group>/<name>.ts`) with its test next to it. It gets its own subpath in `package.json`'s `exports` (`./<name>` pointing at `./dist/<name>.js` and `./dist/<name>.d.ts`), and its allowed imports in `IMPORTS` in `scripts/check-package.ts`. A library it needs is an optional peer dependency, unless every module needs it.
 

@@ -1,7 +1,7 @@
 {
   "name": "@jgb-solutions/kit",
   "version": "0.8.1",
-  "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth…) the admin panel kit (kit/admin, React 19) and the shared sign-in and account pages (kit/account, web and Expo). An app bundles only the subpaths it imports.",
+  "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth…) the admin panel kit (kit/admin, React 19), the shared sign-in and account pages (kit/account, web and Expo), and the design system (kit/tokens, kit/ui). An app bundles only the subpaths it imports.",
   "license": "MIT",
   "author": "JGB Solutions",
   "repository": {
@@ -101,6 +101,19 @@
       "types": "./dist/account/native.d.ts",
       "import": "./dist/account/native.js"
     },
+    "./tokens": {
+      "types": "./dist/tokens.d.ts",
+      "import": "./dist/tokens.js"
+    },
+    "./tokens.css": "./dist/tokens.css",
+    "./tokens/tailwind.css": "./dist/tokens/tailwind.css",
+    "./tokens/themes/neutral.css": "./dist/tokens/themes/neutral.css",
+    "./tokens/themes/admin.css": "./dist/tokens/themes/admin.css",
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "import": "./dist/ui.js"
+    },
+    "./ui/core.css": "./dist/ui/core.css",
     "./package.json": "./package.json"
   },
   "engines": {
@@ -120,10 +133,12 @@
     "check:package": "bun scripts/check-package.ts",
     "prepublishOnly": "bun run build && bun run check:package",
     "check:install": "bun scripts/check-install.ts",
+    "check:size": "bun scripts/check-size.ts",
     "test:e2e": "bun --bun playwright test",
     "playground": "bun playground/serve.ts",
     "screenshots": "bun --bun playwright test e2e/screenshots.spec.ts",
-    "screenshots:account": "bun --bun playwright test e2e/account-screenshots.spec.ts"
+    "screenshots:account": "bun --bun playwright test e2e/account-screenshots.spec.ts",
+    "screenshots:ui": "bun --bun playwright test e2e/ui-screenshots.spec.ts"
   },
   "dependencies": {
     "jose": "6.2.19"
@@ -175,6 +190,7 @@
     "react-native": "0.88.1",
     "react-native-svg": "15.16.0",
     "react-native-web": "0.21.4",
+    "tailwindcss": "4.3.5",
     "typescript": "6.0.3"
   }
 }

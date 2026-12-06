@@ -1,0 +1,67 @@
+/**
+ * kit/ui: the design system's core components. Plain HTML elements with `data-slot`, `data-variant`
+ * and state attributes, styled by `@jgb-solutions/kit/ui/core.css` from the page's tokens
+ * (`@jgb-solutions/kit/tokens`). No behaviour library and no class strings: each renders on the
+ * server as it will look, and an app bundles only the ones it imports. Names, parts and variants
+ * follow shadcn's.
+ */
+export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './button'
+export {
+  Avatar,
+  avatarTone,
+  Badge,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardLink,
+  CardTitle,
+  Chip,
+  ChipCount,
+  initials,
+  Kbd,
+  Separator,
+  VisuallyHidden,
+  type AvatarProps,
+  type BadgeProps,
+  type CardProps,
+  type ChipProps,
+  type SeparatorProps,
+  type Tone,
+} from './display'
+export {
+  Alert,
+  AlertActions,
+  AlertDescription,
+  AlertTitle,
+  Empty,
+  EmptyActions,
+  EmptyDescription,
+  EmptyMedia,
+  EmptyTitle,
+  Skeleton,
+  Spinner,
+  type AlertProps,
+  type SpinnerProps,
+} from './feedback'
+export {
+  Checkbox,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  Input,
+  NativeSelect,
+  Radio,
+  Switch,
+  Textarea,
+  type FieldProps,
+  type NativeSelectProps,
+} from './field'
+export { cx, type RenderProp } from './render'
+export { uiTextEn, uiTextEs, uiTextFr, uiTextHt, type UiText } from './text'

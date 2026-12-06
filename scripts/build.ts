@@ -1,9 +1,11 @@
 /**
  * Builds the package: one ESM file per subpath export (dist/<name>.js), their type declarations
- * (tsc, tsconfig.build.json), and the stylesheets of kit/admin and kit/account (dist/<module>/styles.css,
- * from src/<module>/styles/*.css in name order). Dependencies stay external, so the app's bundler dedupes them.
+ * (tsc, tsconfig.build.json), the stylesheets of kit/admin and kit/account (dist/<module>/styles.css,
+ * from src/<module>/styles/*.css in name order), kit/ui's (dist/ui/core.css, the same way) and kit/tokens'
+ * (written from the token data in src/tokens). Dependencies stay external, so the app's bundler dedupes them.
  */
 import { readdirSync, rmSync } from 'node:fs'
+import { ADMIN_THEME_SCOPE, adminTheme, neutralTheme, scaleCss, themeCss } from '../src/tokens'
 import { entrypoints } from './entrypoints'
 
 rmSync('dist', { recursive: true, force: true })
@@ -36,6 +38,20 @@ for (const module of ['admin', 'account']) {
     .sort()
   await Bun.write(`dist/${module}/styles.css`, (await Promise.all(sheets.map((name) => Bun.file(`${dir}/${name}`).text()))).join('\n'))
 }
+
+// kit/ui: one stylesheet for the core components, its sheets in name order.
+const uiSheets = readdirSync('src/ui/styles')
+  .filter((name) => name.endsWith('.css'))
+  .sort()
+await Bun.write('dist/ui/core.css', (await Promise.all(uiSheets.map((name) => Bun.file(`src/ui/styles/${name}`).text()))).join('\n'))
+
+// kit/tokens: the fixed scales, the two themes the kit ships and the Tailwind mapping. The CSS is written
+// from the same data the contrast check and the native theme read, so the three can't drift apart.
+await Bun.write('dist/tokens.css', scaleCss())
+await Bun.write('dist/tokens/themes/neutral.css', themeCss(neutralTheme))
+// Scoped: the admin keeps its look inside an app with another theme (data-kit-theme="admin" on its root).
+await Bun.write('dist/tokens/themes/admin.css', themeCss(adminTheme, { scope: ADMIN_THEME_SCOPE }))
+await Bun.write('dist/tokens/tailwind.css', await Bun.file('src/tokens/tailwind.css').text())
 
 const types = Bun.spawnSync(['bunx', 'tsc', '-p', 'tsconfig.build.json'], { stdout: 'inherit', stderr: 'inherit' })
 if (types.exitCode !== 0) process.exit(types.exitCode ?? 1)

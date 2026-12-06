@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased (0.9.0)
+
+- `kit/tokens` (new): the design tokens every app, the admin and the Expo apps share. A typed `Theme` (light, dark or both; shadcn's colour names; one radius), `themeCss(theme, { scope })` for the website, `nativeTheme(theme, scheme)` for React Native, and `checkTheme(theme)`, the WCAG 2.2 AA contrast check. Stylesheets: `@jgb-solutions/kit/tokens.css` (the fixed scales), `…/tokens/themes/neutral.css` and `…/tokens/themes/admin.css` (the admin's theme, scoped to `[data-kit-theme="admin"]`, light and dark) and `…/tokens/tailwind.css` (the Tailwind 4 mapping). No imports.
+- `kit/ui` (new): the design system's core components, as plain HTML elements styled by `@jgb-solutions/kit/ui/core.css` from the tokens: `Button`, `Badge`, `Chip`, `Card`, `Avatar`, `Field`, `Input`, `Textarea`, `Checkbox`, `Radio`, `Switch`, `NativeSelect`, `Alert`, `Empty`, `Skeleton`, `Spinner`, `Separator`, `Kbd`, `VisuallyHidden`, and the kit's words in English, French, Spanish and Haitian Creole. React alone; no behaviour library.
+- `bun run check:size` (new, in CI): the size budgets of both modules.
+- Nothing else changes yet. `kit/admin` and `kit/account` move onto these in later changes of 0.9.0.
+
 ## 0.8.1
 
 The fixes from the 2026-12-05 design review of the 0.8.0 sign-in and account screens. No breaking changes.

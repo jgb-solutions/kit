@@ -8,6 +8,9 @@
  * - kit/admin imports React alone (react, react/jsx-runtime: production JSX), exports its components,
  *   and its stylesheet (dist/admin/styles.css) stays scoped to the admin (.ja-…); the other modules
  *   never import React, so an app using kit/access or kit/auth bundles no admin or React code;
+ * - kit/tokens imports nothing, and its stylesheets hold the tokens and nothing else; kit/ui imports React alone
+ *   (no behaviour library: it must stay out of an app's first load), and its stylesheet styles `data-slot`
+ *   parts only, inside `:where()`, so it never restyles an app;
  * - only jose is a dependency; Better Auth, its passkey plugin, oRPC and React are optional peer dependencies;
  * - the tarball holds only dist/, README.md, CHANGELOG.md, LICENSE and package.json (no sources, tests or secrets);
  * - repository.url names this repo (npm's provenance and trusted publishing require it);
@@ -37,6 +40,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   './admin': ['react'],
   './account': ['react'],
   './account/native': ['react', 'react-native', 'react-native-svg'],
+  './tokens': [],
+  './ui': ['react'],
 }
 const OPTIONAL_PEERS = ['better-auth', '@better-auth/passkey', '@orpc/server', 'react', 'react-dom', 'react-native', 'react-native-svg']
 /** Modules that only load inside their platform: React Native's own code doesn't run in Bun, so they're checked by their imports alone. */
@@ -119,6 +124,69 @@ for (const [module, prefix] of [
       if (part && !scoped.test(part)) problems.push(`${module}/styles.css: "${part}" isn't scoped to ${module} (.${prefix}-…)`)
 }
 
+// kit/tokens and kit/ui: the stylesheets an app imports, and what they may contain.
+for (const path of [
+  'dist/tokens.css',
+  'dist/tokens/tailwind.css',
+  'dist/tokens/themes/neutral.css',
+  'dist/tokens/themes/admin.css',
+  'dist/ui/core.css',
+])
+  if (!existsSync(path)) problems.push(`${path} is missing (bun run build)`)
+for (const path of ['dist/tokens.css', 'dist/tokens/themes/neutral.css', 'dist/tokens/themes/admin.css'].filter((file) =>
+  existsSync(file),
+)) {
+  const css = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const roots = /^(:root\b|\[data-density="compact"\]$|\[data-kit-theme="admin"\])/
+  for (const [, selector] of css.matchAll(/(?:^|[{};])\s*([^\s{};@][^{};]*)\{/g))
+    for (const part of topLevelParts(selector!)) if (part && !roots.test(part)) problems.push(`${path}: "${part}" isn't a token root`)
+  for (const [, property] of css.matchAll(/[{;]\s*([\w-]+)\s*:/g))
+    if (!property!.startsWith('--') && property !== 'color-scheme') problems.push(`${path}: sets ${property}, which is not a token`)
+}
+if (existsSync('dist/ui/core.css')) {
+  const css = readFileSync('dist/ui/core.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const [, selector] of css.matchAll(/(?:^|[{};])\s*([^\s{};@][^{};]*)\{/g)) {
+    const part = selector!.trim()
+    if (/^(from|to|\d+%)$/.test(part)) continue
+    if (!part.startsWith(':where(') || !part.includes('data-slot'))
+      problems.push(`ui/core.css: "${part}" doesn't target a data-slot inside :where()`)
+  }
+}
+if (existsSync('dist/ui.js')) {
+  const code = readFileSync('dist/ui.js', 'utf8')
+  if (code.includes('react/jsx-dev-runtime')) problems.push('./ui uses the development JSX runtime')
+  if (/@ui-sdk\//.test(code)) problems.push('./ui imports @ui-sdk: the core components must not carry a behaviour library')
+  const uiJs = '../dist/ui.js'
+  const ui = (await import(uiJs)) as Record<string, unknown>
+  for (const name of [
+    'Button',
+    'Badge',
+    'Chip',
+    'Card',
+    'Avatar',
+    'Field',
+    'Input',
+    'Checkbox',
+    'Switch',
+    'NativeSelect',
+    'Alert',
+    'Empty',
+    'Skeleton',
+    'Spinner',
+    'uiTextEn',
+    'uiTextFr',
+    'uiTextEs',
+    'uiTextHt',
+  ])
+    if (!(name in ui)) problems.push(`./ui doesn't export ${name}`)
+}
+if (existsSync('dist/tokens.js')) {
+  const tokensJs = '../dist/tokens.js'
+  const tokens = (await import(tokensJs)) as Record<string, unknown>
+  for (const name of ['themeCss', 'scaleCss', 'nativeTheme', 'checkTheme', 'neutralTheme', 'adminTheme', 'COLOR_TOKENS'])
+    if (!(name in tokens)) problems.push(`./tokens doesn't export ${name}`)
+}
+
 /** A selector list's parts, split on commas outside parentheses (":where(a, b)" stays whole). */
 function topLevelParts(selector: string): string[] {
   const parts: string[] = []
@@ -153,7 +221,7 @@ if (pack.exitCode !== 0) problems.push(`bun pm pack failed: ${pack.stderr.toStri
 const files = [...pack.stdout.toString().matchAll(/^packed\s+\S+\s+(\S+)$/gm)].map((match) => match[1]!)
 if (files.length === 0) problems.push('bun pm pack listed no files')
 const publishable =
-  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/core\.css|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
 for (const file of files) if (!publishable.test(file)) problems.push(`the tarball would include ${file}`)
 
 const forbidden: [RegExp, string][] = [

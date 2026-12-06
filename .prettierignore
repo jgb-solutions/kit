@@ -1,0 +1,3 @@
+# Official skills, kept exactly as their authors ship them (skills-lock.json records their hash).
+.claude/
+skills-lock.json

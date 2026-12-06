@@ -83,6 +83,14 @@ await cost(
   'allowed',
 )
 
+// kit/speed runs on an app's server (a Worker counts its script size), with Connect-ES and protobuf-es bundled in.
+const speed = JSON.stringify(resolve('dist/speed.js'))
+await cost(
+  'kit/speed: the social cards client',
+  `import { createSocialCardsClient, socialCardOr } from ${speed}; globalThis.__keep = [createSocialCardsClient, socialCardOr]`,
+  40 * 1024,
+)
+
 const width = Math.max(...rows.map((row) => row.what.length))
 console.log(`${'gzipped'.padEnd(width)}  ${'size'.padStart(9)}  ${'budget'.padStart(9)}`)
 for (const row of rows) {

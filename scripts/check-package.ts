@@ -44,6 +44,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   './ui': ['react'],
   // The one module that carries a behaviour library: an app loads it after first paint.
   './ui/overlays': ['react', '@ui-sdk/react'],
+  // Speed's clients: Connect-ES over gRPC-Web, and the messages protobuf-es generates.
+  './speed': ['@connectrpc/connect', '@connectrpc/connect-web', '@bufbuild/protobuf'],
 }
 const OPTIONAL_PEERS = [
   'better-auth',
@@ -55,6 +57,9 @@ const OPTIONAL_PEERS = [
   'react-native-svg',
   '@ui-sdk/core',
   '@ui-sdk/react',
+  '@bufbuild/protobuf',
+  '@connectrpc/connect',
+  '@connectrpc/connect-web',
 ]
 /** Modules that only load inside their platform: React Native's own code doesn't run in Bun, so they're checked by their imports alone. */
 const NOT_LOADED_HERE = ['./account/native']

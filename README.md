@@ -529,6 +529,26 @@ function AccountButton() {
 - A menu, popover or tooltip works inside a `Dialog`: it draws above it, and Escape closes it before the dialog.
 - The page's global stylesheet starts with `@layer ui-sdk;`. Under a Content-Security-Policy, pages with a menu, popover or tooltip need `style-src-attr 'unsafe-inline'` and a `<meta property="csp-nonce" nonce="…">`: UI SDK positions popups with inline styles. The core components, dialogs and drawers included, need neither.
 
+### `@jgb-solutions/kit/speed`: the clients for Speed (server-side)
+
+Typed clients for Speed, the service that does heavy work (drawing images) for an app's server, one per feature, over gRPC-Web on `fetch` (Connect-ES 2, protobuf-es 2): Cloudflare Workers, Bun and Node. Needs `@connectrpc/connect`, `@connectrpc/connect-web` and `@bufbuild/protobuf` (optional peers). The first feature is social cards, the share images for pages without one of their own:
+
+```ts
+import { createSocialCardsClient, socialCardOr } from '@jgb-solutions/kit/speed'
+
+const cards = createSocialCardsClient({ url: env.SPEED_URL, token: env.SPEED_TOKEN }) // timeoutMs: 1500 by default
+const image = await socialCardOr(
+  'https://example.com/og.png',
+  cards.getCard({ locale: 'en', page: { title: 'Animals', emoji: ['🐶', '🐱'] } }),
+)
+```
+
+- `getCard` returns `{ url, width, height, contentType, created, key }`. The same input always gives the same URL, so cache it (KV, the Cache API or SQLite); prerendered pages ask while they are built.
+- One call, no retries, a 1.5 s deadline. A failure throws a `SpeedError` with a `code` (`timeout`, `unauthenticated`, `forbidden`, `invalid_input`, `rate_limited`, `unavailable`, `bad_response`, `failed`); `socialCardOr` never throws and returns the app's default card instead, so a page never fails or hangs because of Speed.
+- `SPEED_TOKEN` is the app's key: server-side only. Mobile apps never call Speed; they ask their site, through its oRPC procedures.
+
+More in [docs/speed.md](docs/speed.md): Workers and Bun, the fallback, caching, updating the API.
+
 ## What goes in, and what never goes in
 
 **In:** generic plumbing that several apps need in the same shape, written once and tested: checking a signed token, parsing a header, a retry or rate-limit helper, a typed client for a public protocol. Every module:

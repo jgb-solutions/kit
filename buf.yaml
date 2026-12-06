@@ -1,0 +1,8 @@
+# The Speed service's API, copied from its own repository (see proto/README.md). Lint only:
+# breaking changes are decided there, not here.
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD

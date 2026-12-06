@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- `kit/speed` (new): typed clients for the Speed service, starting with social cards. `createSocialCardsClient({ url, token, timeoutMs? })` and `.getCard(input)` speak gRPC-Web over `fetch` (Connect-ES 2.3, protobuf-es 2.17), so they run on Workers, Bun and Node; one call, no retries, a 1.5 s deadline; `SpeedError` with typed codes; `socialCardOr(defaultUrl, promise)` never throws and falls back to the app's own card. `@connectrpc/connect`, `@connectrpc/connect-web` and `@bufbuild/protobuf` are new optional peer dependencies, needed only by this module. About 35 kB gzipped with them bundled, held by `check:size`.
+
 ## 0.9.0-beta.2
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

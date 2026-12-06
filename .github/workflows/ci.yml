@@ -23,6 +23,8 @@ jobs:
       - run: bun audit --audit-level=high
       - run: bun run format:check
       - run: bun run typecheck
+      # kit/speed: the copied proto passes buf lint, and the generated code matches it.
+      - run: bunx buf lint && bun run generate && git diff --exit-code src/speed/gen
       - run: bun run test
       # The published files: built, loadable, and free of anything app-specific (scripts/check-package.ts).
       - run: bun run build

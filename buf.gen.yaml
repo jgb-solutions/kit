@@ -1,0 +1,11 @@
+# `bun run generate`: protoc-gen-es (protobuf-es 2) writes the messages and the service
+# descriptor that Connect-ES 2 reads; no other plugin is needed since v2.
+version: v2
+inputs:
+  - directory: proto
+plugins:
+  - local: protoc-gen-es
+    out: src/speed/gen
+    opt:
+      - target=ts
+      - import_extension=js

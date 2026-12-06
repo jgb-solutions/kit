@@ -87,6 +87,40 @@ describe('paths', () => {
     expect(localizedPath('/about?x=1#h', 'ht')).toBe('/ht/about?x=1#h')
     expect(localizedPath('/?x=1', 'fr')).toBe('/fr?x=1')
   })
+  test('paths never leave the site', () => {
+    expect(stripLocale('/fr//evil.com')).toBe('/evil.com')
+    expect(stripLocale('//evil.com')).toBe('/evil.com')
+    expect(stripLocale('/fr/\\evil.com')).toBe('/evil.com')
+    expect(stripLocale('/\\evil.com')).toBe('/evil.com')
+    expect(stripLocale('/fr///a?b=1#c')).toBe('/a?b=1#c')
+    expect(localizedPath('/fr//evil.com', 'en')).toBe('/evil.com')
+    expect(localizedPath('//evil.com', 'en')).toBe('/evil.com')
+    expect(localizedPath('/fr/\\evil.com', 'en')).toBe('/evil.com')
+    expect(localizedPath('/\\evil.com', 'es')).toBe('/es/evil.com')
+    expect(localizedPath('/fr///a?b=1#c', 'en')).toBe('/a?b=1#c')
+    expect(defaultLocaleRedirect('/en//evil.com')).toBe('/evil.com')
+    expect(defaultLocaleRedirect('/en/\\evil.com')).toBe('/evil.com')
+    const inputs = [
+      '/fr//evil.com',
+      '//evil.com',
+      '/fr/\\evil.com',
+      '/\\evil.com',
+      '/fr///a?b=1#c',
+      '/',
+      '/fr',
+      '/about',
+      '///',
+      '\\\\x',
+      '/fr/\\/\\x',
+    ]
+    for (const input of inputs) {
+      for (const locale of ['en', 'fr', 'es', 'ht'] as const) {
+        for (const out of [stripLocale(input), localizedPath(input, locale)]) {
+          expect(out === '/' || /^\/[^/\\]/.test(out)).toBe(true)
+        }
+      }
+    }
+  })
   test('alternates', () => {
     expect(alternates('/fr/about', 'https://example.com/')).toEqual([
       { hreflang: 'en', href: 'https://example.com/about' },

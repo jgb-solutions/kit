@@ -4,6 +4,8 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## Unreleased (0.9.0)
 
+- **Security:** `localizedPath` and `stripLocale` (and `defaultLocaleRedirect`) no longer return protocol-relative paths. `/fr//evil.com`, `//evil.com` and the backslash forms (`/fr/\\evil.com`) used to come back as `//evil.com` or `/\\evil.com`, which browsers read as another site; every result now starts with exactly one `/`, with query and hash kept.
+
 - **Breaking, within the 0.9.0 betas:** dialogs, confirm dialogs and drawers move from `kit/ui/overlays` (UI SDK) to `kit/ui`, on the browser's own `<dialog>`: `Dialog`, `AlertDialog`, `ConfirmDialog`, `Drawer`, with `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogBody`, `DialogFooter`, `DialogClose`, `DrawerHandle`. No behaviour library, no inline styles, no loading step: a confirm costs about 2 kB gzipped instead of 36 kB. What changes for code written against 0.9.0-beta.1: import them from `@jgb-solutions/kit/ui`; `Dialog`, `AlertDialog` and `Drawer` are the surface themselves (no `DialogContent`, `AlertDialogContent`, `DrawerContent`, no `…Trigger`); `OverlayHeader`, `OverlayBody`, `OverlayFooter` are `DialogHeader`, `DialogBody`, `DialogFooter`; one `DialogTitle`, `DialogDescription` and `DialogClose` for all three; `finalFocus` and `dismiss` go on the dialog; a drawer's `side` is `start`, `end`, `top` or `bottom`. Their styles are in `ui/core.css`. `kit/ui/overlays` keeps `Menu`, `Popover` and `Tooltip`.
 - The overlay browser tests now also run in Firefox, in WebKit and at an iPhone's size in WebKit.
 

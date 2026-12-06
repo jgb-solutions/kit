@@ -33,12 +33,20 @@ function prefixed(segment: string | undefined): segment is Exclude<Locale, 'en'>
   return segment !== undefined && segment !== DEFAULT_LOCALE && isLocale(segment)
 }
 
+/**
+ * One leading "/" and nothing else in front: a run of slashes or backslashes ("//evil.com", "/\\evil.com")
+ * is collapsed, because browsers read both as a protocol-relative address that leaves the site.
+ */
+function sitePath(pathname: string): string {
+  return `/${pathname.replace(/^[/\\]+/, '')}`
+}
+
 /** Splits "/fr/a?x=1#h" into the path ("/fr/a") and the rest ("?x=1#h"). */
 function splitPath(path: string): { pathname: string; rest: string } {
   const cut = path.search(/[?#]/)
   const pathname = cut === -1 ? path : path.slice(0, cut)
   const rest = cut === -1 ? '' : path.slice(cut)
-  return { pathname: pathname.startsWith('/') ? pathname : `/${pathname}`, rest }
+  return { pathname: sitePath(pathname), rest }
 }
 
 function firstSegment(pathname: string): string | undefined {
@@ -56,7 +64,7 @@ export function stripLocale(path: string): string {
   const { pathname, rest } = splitPath(path)
   const segment = firstSegment(pathname)
   if (!prefixed(segment)) return pathname + rest
-  return (pathname.slice(segment.length + 1) || '/') + rest
+  return sitePath(pathname.slice(segment.length + 1)) + rest
 }
 
 /**
@@ -67,7 +75,7 @@ export function stripLocale(path: string): string {
 export function defaultLocaleRedirect(path: string): string | null {
   const { pathname, rest } = splitPath(path)
   if (firstSegment(pathname) !== DEFAULT_LOCALE) return null
-  return (pathname.slice(DEFAULT_LOCALE.length + 1) || '/') + rest
+  return sitePath(pathname.slice(DEFAULT_LOCALE.length + 1)) + rest
 }
 
 /** The path in another language: any prefix is replaced; English has none. Query and hash kept. */

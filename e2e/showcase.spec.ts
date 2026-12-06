@@ -19,7 +19,19 @@ function watch(page: Page): string[] {
   page.on('pageerror', (error) => problems.push(String(error)))
   return problems
 }
-const alive = (page: Page) => expect(page.locator('select[name="theme"]')).toBeEnabled()
+const alive = (page: Page) => expect(page.locator('html[data-alive]')).toHaveCount(1)
+/**
+ * Where the page links and the theme controls are: in the header on a wide screen; on a narrow one,
+ * in the drawer behind the Menu button (opened here if it isn't yet).
+ */
+async function controls(page: Page) {
+  const button = page.locator('.site-menu-button')
+  if (!(await button.isVisible())) return page.locator('.site-header')
+  const menu = page.getByRole('dialog', { name: 'Menu' })
+  if (!(await menu.isVisible())) await button.click()
+  await expect(menu).toBeVisible()
+  return menu
+}
 
 for (const info of PAGES) {
   test(`${info.path}: complete HTML from the server, with its SEO tags`, async ({ request }) => {
@@ -53,7 +65,7 @@ for (const info of PAGES) {
     expect(response!.headers()['content-security-policy']).toContain("default-src 'none'")
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(info.heading)
     await alive(page)
-    await expect(page.locator('.site-nav a[aria-current="page"]')).toHaveText(info.nav)
+    await expect(page.locator('.site-footer .site-nav a[aria-current="page"]')).toHaveText(info.nav)
     await expectAccessible(page)
     await expectFitsScreen(page)
     expect(problems).toEqual([])
@@ -66,7 +78,7 @@ test('the theme and scheme in the address are applied before the page comes aliv
   await expect(page.locator('html')).toHaveAttribute('data-kit-theme', 'marigold')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await alive(page)
-  await expect(page.locator('select[name="theme"]')).toHaveValue('marigold')
+  await expect((await controls(page)).locator('select[name="theme"]')).toHaveValue('marigold')
   await expectAccessible(page)
   expect(problems).toEqual([])
 })
@@ -76,21 +88,48 @@ test('choosing a theme changes the page at once and stays on the next page', asy
   await alive(page)
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const neutral = await background()
-  await page.locator('select[name="theme"]').selectOption('nightcast')
+  let panel = await controls(page)
+  await panel.locator('select[name="theme"]').selectOption('nightcast')
   await expect(page.locator('html')).toHaveAttribute('data-kit-theme', 'nightcast')
   expect(await background()).not.toBe(neutral)
   // A theme with one scheme can't be forced into the other.
-  await expect(page.getByRole('button', { name: 'Light', exact: true })).toBeDisabled()
-  await page.locator('.site-nav').getByRole('link', { name: 'Components' }).click()
+  await expect(panel.getByRole('button', { name: 'Light', exact: true })).toBeDisabled()
+  await panel.getByRole('link', { name: 'Components' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Components')
   await expect(page.locator('html')).toHaveAttribute('data-kit-theme', 'nightcast')
   // The admin theme brings its compact density.
   await alive(page)
-  await page.locator('select[name="theme"]').selectOption('admin')
+  panel = await controls(page)
+  await panel.locator('select[name="theme"]').selectOption('admin')
   await expect(page.locator('html')).toHaveAttribute('data-density', 'compact')
-  await page.getByRole('button', { name: 'Dark', exact: true }).click()
+  await panel.getByRole('button', { name: 'Dark', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expectAccessible(page)
+})
+
+test('on a phone the header is one row that stays in view, and the menu is a drawer', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'the narrow layout')
+  await page.goto(`${BASE}/components/`)
+  await alive(page)
+  const header = page.locator('.site-header')
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(64)
+  await expect(header.locator('.site-nav')).toBeHidden()
+  // It stays at the top while the page scrolls.
+  await page.evaluate(() => window.scrollTo(0, 1200))
+  await expect.poll(async () => Math.round((await header.boundingBox())!.y)).toBe(0)
+  const button = page.getByRole('button', { name: 'Menu' })
+  await button.click()
+  const menu = page.getByRole('dialog', { name: 'Menu' })
+  await expect(menu).toBeVisible()
+  expect(await menu.evaluate((node) => node.matches(':modal'))).toBe(true)
+  await expect(menu.getByRole('link')).toHaveCount(PAGES.length)
+  await expect(menu.locator('a[aria-current="page"]')).toHaveText('Components')
+  await expect(menu.getByRole('button', { name: 'Phone size' })).toHaveCount(0)
+  await expectAccessible(page)
+  await expectFitsScreen(page)
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(button).toBeFocused()
 })
 
 test('phone size shows the same page in a frame as wide as a phone, without the site frame', async ({ page }, testInfo) => {

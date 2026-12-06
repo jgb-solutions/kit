@@ -1,0 +1,51 @@
+name: Showcase
+
+# The public showcase (showcase/) shows what is on npm, not what is on main. Cloudflare builds and
+# deploys it from the `showcase` branch; this workflow moves that branch to a release's tag when the
+# release is published. Nothing else happens here: no build, no deploy, no secret.
+#
+# It can also be run by hand (Actions > Showcase > Run workflow) to put the showcase on any tag.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag the showcase should show (for example v0.9.0)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: showcase
+  cancel-in-progress: false
+
+jobs:
+  move-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # To push the `showcase` branch. Nothing else is written.
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Move the showcase branch to the tag
+        env:
+          # Read from the environment, never pasted into the script: a tag name is someone's text.
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::Not a release tag: $TAG"
+            exit 1
+          fi
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          # Only what is already on main can be shown.
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::$TAG is not on main"
+            exit 1
+          fi
+          git push --force origin "$commit:refs/heads/showcase"
+          echo "The showcase branch is at $TAG ($commit)." >> "$GITHUB_STEP_SUMMARY"

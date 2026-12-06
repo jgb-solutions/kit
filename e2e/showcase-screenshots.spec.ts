@@ -3,7 +3,7 @@ import { PAGES } from '../showcase/site'
 
 /**
  * Review screenshots of the public showcase: every page, in a light and a dark theme, desktop 1280
- * and phone 390. Into SCREENSHOTS_DIR (default .screenshots/showcase). `bun run screenshots:showcase`.
+ * and phone 390, and the phone's menu open. Into SCREENSHOTS_DIR (default .screenshots/showcase). `bun run screenshots:showcase`.
  */
 const BASE = 'http://127.0.0.1:4402'
 const DIR = process.env.SCREENSHOTS_DIR ?? '.screenshots/showcase'
@@ -24,9 +24,18 @@ for (const [label, viewport, mobile] of SIZES) {
     for (const [look, query] of LOOKS) {
       for (const info of PAGES) {
         await page.goto(`${BASE}${info.path}?${query}`)
-        await page.locator('select[name="theme"]').waitFor()
+        await page.locator('html[data-alive]').waitFor({ state: 'attached' })
         await page.waitForTimeout(250)
         await page.screenshot({ path: `${DIR}/showcase-${info.id}-${look}-${label}.png`, fullPage: true })
+      }
+      if (mobile) {
+        // The phone's menu: the pages and the controls, in a drawer.
+        await page.goto(`${BASE}/?${query}`)
+        await page.locator('html[data-alive]').waitFor({ state: 'attached' })
+        await page.getByRole('button', { name: 'Menu' }).click()
+        await page.getByRole('dialog', { name: 'Menu' }).waitFor()
+        await page.waitForTimeout(600)
+        await page.screenshot({ path: `${DIR}/showcase-menu-${look}-${label}.png` })
       }
     }
     await context.close()

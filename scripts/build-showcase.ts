@@ -14,6 +14,9 @@
  * Settings, from the environment:
  *   SHOWCASE_ORIGIN   the site's address (default: the one in showcase/site.ts)
  *   CF_BEACON_TOKEN   a Cloudflare Web Analytics token; without it no analytics script is added
+ *   SHOWCASE_PREVIEW  1 for a preview build: no indexing (robots.txt and an X-Robots-Tag header) and
+ *                     no analytics. Cloudflare's builder sets this by itself on every branch but
+ *                     `showcase` (WORKERS_CI_BRANCH).
  */
 import { $, Glob } from 'bun'
 import { createElement } from 'react'
@@ -26,9 +29,15 @@ import { HEAD_SCRIPT, PAGES, SITE, type PageInfo } from '../showcase/site'
 const OUT = 'showcase/dist'
 const origin = (Bun.env.SHOWCASE_ORIGIN ?? SITE.origin).replace(/\/+$/, '')
 if (!/^https?:\/\/[\w.-]+(:\d+)?$/.test(origin)) throw new Error(`SHOWCASE_ORIGIN is not an origin: ${origin}`)
-const beacon = Bun.env.CF_BEACON_TOKEN ?? ''
-if (beacon && !/^[a-f0-9]{32}$/.test(beacon)) throw new Error('CF_BEACON_TOKEN is not a 32-character token')
+const beaconToken = Bun.env.CF_BEACON_TOKEN ?? ''
+if (beaconToken && !/^[a-f0-9]{32}$/.test(beaconToken)) throw new Error('CF_BEACON_TOKEN is not a 32-character token')
 const today = new Date().toISOString().slice(0, 10)
+/**
+ * A preview build: Cloudflare's builder on any branch but the one the site is deployed from, or
+ * SHOWCASE_PREVIEW=1. A preview is for review, not for search engines.
+ */
+const PRODUCTION_BRANCH = 'showcase'
+const preview = Bun.env.SHOWCASE_PREVIEW === '1' || (Bun.env.WORKERS_CI === '1' && Bun.env.WORKERS_CI_BRANCH !== PRODUCTION_BRANCH)
 const version = pkg.version
 
 const esc = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -78,6 +87,8 @@ const styleUrl = asset(styles.outputs[0]!.path)
 
 // 3. The pages.
 const shareImage = (await Bun.file('showcase/public/og.png').exists()) ? `${origin}/og.png` : null
+// A preview's visits are not the site's visits.
+const beacon = preview ? '' : beaconToken
 const analytics = beacon
   ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(json({ token: beacon }))}'></script>`
   : ''
@@ -176,7 +187,10 @@ ${PAGES.map((page) => `  <url><loc>${esc(`${origin}${page.path}`)}</loc><lastmod
 </urlset>
 `,
 )
-await Bun.write(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`)
+await Bun.write(
+  `${OUT}/robots.txt`,
+  preview ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+)
 await Bun.write(
   `${OUT}/favicon.svg`,
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#18181b"/><rect x="7" y="9" width="18" height="6" rx="3" fill="#fafafa"/><rect x="7" y="18" width="11" height="6" rx="3" fill="#a1a1aa"/></svg>\n',
@@ -209,7 +223,7 @@ await Bun.write(
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
-  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Opener-Policy: same-origin${preview ? '\n  X-Robots-Tag: noindex' : ''}
 
 /overlays/*
   ! Content-Security-Policy
@@ -253,5 +267,5 @@ if (rows.some(([, size, budget]) => size > budget)) {
   process.exit(1)
 }
 console.log(
-  `✓ Showcase built in ${OUT}: ${PAGES.length} pages for ${origin}${shareImage ? '' : ' (no share image yet: showcase/public/og.png)'}${beacon ? ', with analytics' : ''}.`,
+  `✓ Showcase built in ${OUT}: ${PAGES.length} pages for ${origin}${shareImage ? '' : ' (no share image yet: showcase/public/og.png)'}${beacon ? ', with analytics' : ''}${preview ? ' (a preview: not indexed)' : ''}.`,
 )

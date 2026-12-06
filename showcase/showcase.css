@@ -37,11 +37,36 @@
   line-height: var(--line-height-lg);
   text-decoration: none;
 }
+.site-wide {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+}
 .site-nav {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  margin-inline-end: auto;
+}
+/* Only a narrow screen shows the menu button; its drawer holds the pages and the controls. */
+.site-menu-button {
+  display: none;
+  margin-inline-start: auto;
+}
+.site-menu :is(.site-nav, .site-controls) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.site-menu .site-controls {
+  margin-block-start: var(--space-6);
+  padding-block-start: var(--space-6);
+  border-block-start: 1px solid var(--border);
+}
+.site-footer .site-nav {
+  flex-basis: 100%;
+  margin-inline-start: calc(var(--space-3) * -1);
 }
 .site-nav a {
   display: inline-flex;
@@ -82,10 +107,16 @@
     min-height: var(--hit-min);
   }
 }
-/* On a narrow screen the header takes several rows: it scrolls away with the page instead of covering it. */
+/* On a narrow screen the header is one row: the name and the menu button. It stays in view. */
 @media (max-width: 767.98px) {
   .site-header {
-    position: static;
+    padding-block: var(--space-2);
+  }
+  .site-wide {
+    display: none;
+  }
+  .site-menu-button {
+    display: inline-flex;
   }
   .site-code {
     font-size: var(--font-size-xs);
@@ -175,4 +206,11 @@
 }
 .site-footer a {
   color: var(--primary-text);
+}
+/* The page links in the footer look like the header's, not like the two outside links. */
+.site-footer .site-nav a {
+  color: var(--muted-foreground);
+}
+.site-footer .site-nav a[aria-current='page'] {
+  color: var(--secondary-foreground);
 }

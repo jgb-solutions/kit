@@ -2,7 +2,24 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { OverlayButtons } from '../playground/overlay-openers'
 import { Alerts, Badges, Buttons, Cards, configure, EmptyState, Forms, Report, Themes, Tokens, Words } from '../playground/specimens'
 import { LOOK_NAMES, lookOf, LOOKS, type LookName } from '../playground/ui-themes'
-import { Button, Card, CardDescription, CardHeader, CardLink, CardTitle, Chip, Field, FieldLabel, NativeSelect } from '../src/ui'
+import {
+  Button,
+  Card,
+  CardDescription,
+  CardHeader,
+  CardLink,
+  CardTitle,
+  Chip,
+  DialogBody,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Drawer,
+  Field,
+  FieldLabel,
+  NativeSelect,
+} from '../src/ui'
 import { DEFAULT_PREFS, PAGES, pageOf, schemesOf, SITE, type PageId, type Prefs } from './site'
 
 /**
@@ -55,7 +72,11 @@ function withPrefs(path: string, prefs: Prefs, extra: Record<string, string> = {
 export function App({ page, version }: { page: PageId | 'not-found'; version: string }) {
   // The HTML is built in the default theme; the real choices arrive after the page comes alive.
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
-  useEffect(() => setPrefs(readPrefs()), [])
+  useEffect(() => {
+    setPrefs(readPrefs())
+    // For the tests and the screenshots: the page answers to clicks from here on.
+    document.documentElement.setAttribute('data-alive', '')
+  }, [])
   const change = (next: Partial<Prefs>) => {
     const merged = { ...prefs, ...next }
     // A theme with one scheme can't be forced into the other.
@@ -105,21 +126,65 @@ export function App({ page, version }: { page: PageId | 'not-found'; version: st
   )
 }
 
-function Shell({
-  prefs,
-  change,
-  version,
-  current,
-  children,
-}: {
+type ShellProps = {
   prefs: Prefs
   change: (next: Partial<Prefs>) => void
-  version: string
   current: PageId | null
-  children: ReactNode
-}) {
+}
+
+/** The links to the five pages, carrying the current theme. */
+function PageLinks({ prefs, current, label }: Omit<ShellProps, 'change'> & { label: string }) {
+  return (
+    <nav className="site-nav" aria-label={label}>
+      {PAGES.map((page) => (
+        <a key={page.id} href={withPrefs(page.path, prefs)} aria-current={page.id === current ? 'page' : undefined}>
+          {page.nav}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+/** The theme and the scheme. `wide` adds the phone-size preview, which only a wide screen needs. */
+function Controls({ prefs, change, wide }: Omit<ShellProps, 'current'> & { wide: boolean }) {
   const schemes = schemesOf(prefs.look)
   const both = schemes.light && schemes.dark
+  return (
+    <form className="site-controls" aria-label="How the page looks" onSubmit={(event) => event.preventDefault()}>
+      <Field orientation="horizontal">
+        <FieldLabel>Theme</FieldLabel>
+        <NativeSelect name="theme" value={prefs.look} onChange={(event) => change({ look: event.currentTarget.value as LookName })}>
+          {LOOK_NAMES.map((key) => (
+            <option key={key} value={key}>
+              {LOOKS[key].label}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <div className="site-chips" role="group" aria-label="Light or dark">
+        <Chip selected={prefs.scheme === null} onClick={() => change({ scheme: null })}>
+          Auto
+        </Chip>
+        <Chip selected={prefs.scheme === 'light'} disabled={!both} onClick={() => change({ scheme: 'light' })}>
+          Light
+        </Chip>
+        <Chip selected={prefs.scheme === 'dark'} disabled={!both} onClick={() => change({ scheme: 'dark' })}>
+          Dark
+        </Chip>
+      </div>
+      {wide && (
+        <Chip selected={prefs.phone} onClick={() => change({ phone: !prefs.phone })}>
+          Phone size
+        </Chip>
+      )}
+    </form>
+  )
+}
+
+function Shell({ prefs, change, version, current, children }: ShellProps & { version: string; children: ReactNode }) {
+  // On a narrow screen the pages and the controls live in a drawer, so the header is one row.
+  const [menu, setMenu] = useState(false)
+  const [menuButton, setMenuButton] = useState<HTMLButtonElement | null>(null)
   return (
     <>
       <a className="site-skip" href="#content">
@@ -129,44 +194,39 @@ function Shell({
         <a className="site-brand" href="/">
           {SITE.name}
         </a>
-        <nav className="site-nav" aria-label="Pages">
-          {PAGES.map((page) => (
-            <a key={page.id} href={withPrefs(page.path, prefs)} aria-current={page.id === current ? 'page' : undefined}>
-              {page.nav}
-            </a>
-          ))}
-        </nav>
-        <form className="site-controls" aria-label="How the page looks" onSubmit={(event) => event.preventDefault()}>
-          <Field orientation="horizontal">
-            <FieldLabel>Theme</FieldLabel>
-            <NativeSelect name="theme" value={prefs.look} onChange={(event) => change({ look: event.currentTarget.value as LookName })}>
-              {LOOK_NAMES.map((key) => (
-                <option key={key} value={key}>
-                  {LOOKS[key].label}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <div className="site-chips" role="group" aria-label="Light or dark">
-            <Chip selected={prefs.scheme === null} onClick={() => change({ scheme: null })}>
-              Auto
-            </Chip>
-            <Chip selected={prefs.scheme === 'light'} disabled={!both} onClick={() => change({ scheme: 'light' })}>
-              Light
-            </Chip>
-            <Chip selected={prefs.scheme === 'dark'} disabled={!both} onClick={() => change({ scheme: 'dark' })}>
-              Dark
-            </Chip>
-          </div>
-          <Chip selected={prefs.phone} onClick={() => change({ phone: !prefs.phone })}>
-            Phone size
-          </Chip>
-        </form>
+        <div className="site-wide">
+          <PageLinks prefs={prefs} current={current} label="Pages" />
+          <Controls prefs={prefs} change={change} wide />
+        </div>
+        <Button
+          ref={setMenuButton}
+          className="site-menu-button"
+          variant="outline"
+          size="sm"
+          aria-haspopup="dialog"
+          onClick={() => setMenu(true)}
+        >
+          Menu
+        </Button>
       </header>
+      <Drawer side="end" open={menu} onOpenChange={setMenu} finalFocus={menuButton} className="site-menu">
+        <DialogHeader>
+          <DialogTitle>Menu</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <PageLinks prefs={prefs} current={current} label="Pages, in the menu" />
+          <Controls prefs={prefs} change={change} wide={false} />
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose>Close</DialogClose>
+        </DialogFooter>
+      </Drawer>
       <main id="content" className="site-main" tabIndex={-1}>
         {children}
       </main>
       <footer className="site-footer">
+        {/* The pages again, as plain links: they work before any script, and without one. */}
+        <PageLinks prefs={prefs} current={current} label="Pages, in the footer" />
         <p>
           <code>{SITE.packageName}</code> {version}. MIT licence.
         </p>

@@ -523,6 +523,47 @@ Parts a media or reference site is built from, in `kit/ui` like the rest (no beh
 
   Where slots go is the page's job: never before the first block of real content, and never before the third result of a search.
 
+#### The site's frame
+
+One set of parts, two layouts that swap at 768 px. On a phone the sections people use every day sit in a bottom tab bar, in reach of the thumb, and everything else is in a drawer behind the header's menu button. On a wide screen the sections are in the header and the bar is gone. Nothing is in both places.
+
+```tsx
+<SkipLink href="#content">{t('skipToContent')}</SkipLink>
+<SiteHeader>
+  <SiteHeaderBrand render={<a href="/" />}>…</SiteHeaderBrand>
+  <SiteHeaderNav aria-label="Sections">
+    <NavLink href="/" current>Home</NavLink>
+    <NavLink href="/live">Live</NavLink>
+  </SiteHeaderNav>
+  <SiteHeaderSearch>…</SiteHeaderSearch>
+  <SiteHeaderActions>
+    <Button variant="ghost" size="icon" aria-label={text.menu} aria-haspopup="dialog" onClick={() => setMenu(true)}>…</Button>
+  </SiteHeaderActions>
+</SiteHeader>
+<Drawer side="end" open={menu} onOpenChange={setMenu} finalFocus={menuButton}>
+  <DialogHeader><DialogTitle>{text.menu}</DialogTitle></DialogHeader>
+  <DialogBody>
+    <DrawerNav aria-label="More">
+      <DrawerSection title="Account">
+        <NavLink href="/sign-in">Sign in</NavLink>
+      </DrawerSection>
+    </DrawerNav>
+  </DialogBody>
+</Drawer>
+<main id="content" tabIndex={-1}>…</main>
+<footer>…</footer>
+<TabBar aria-label="Sections">
+  <TabBarItem render={<a href="/" />} icon={<HomeIcon />} current>Home</TabBarItem>
+  <TabBarItem render={<a href="/live" />} icon={<LiveIcon />}>Live</TabBarItem>
+</TabBar>
+<TabBarSpacer />
+```
+
+- The tab bar takes three to five items, each an icon over a visible 12 px label. `TabBarSpacer`, at the very end of the page, holds the room the bar covers.
+- Put `viewport-fit=cover` in the viewport meta tag, so the header and the bar know the phone's safe areas.
+- The two navs carry the same name ("Sections"); only one is shown at a time.
+- `--header-height` and `--tab-bar-height` size them. The swap at 768 px is a media query: to move it, restyle the three parts in your own CSS.
+
 ### `@jgb-solutions/kit/testing`: checks for an app's browser tests
 
 Self-contained functions a test runner sends into the page, so every app holds the same line. No dependency.

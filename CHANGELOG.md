@@ -11,6 +11,11 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 - `kit/ui`: `Poster`, a cover, poster or logo that keeps its shape (`square`, `portrait`, `wide`) and shows the title's initials on a colour made from the title when there is no picture or it fails to load.
 - **Breaking:** `UiText` gains five strings, `shareOn` (with `{network}`), `shareByEmail`, `copyLink`, `linkCopied` and `shareMore`. The four shipped languages have them; an app that builds its own `UiText` object must add the five or it no longer type-checks.
 - **To know when adopting:** the patterns' rules are in `ui/patterns.css`, not in `core.css`: import both. Share buttons ship in one quiet style; a network's brand colour is the app's to set, through `--share-tone` on that button.
+- `kit/ui`: the site's frame, in `ui/patterns.css` with the other patterns:
+  - `SiteHeader` with `SiteHeaderBrand`, `SiteHeaderNav`, `SiteHeaderSearch` and `SiteHeaderActions`: sticky, one row, 56 px on phones and 64 px from 768 px, clear of a phone's notch. `NavLink` marks the current section (`aria-current="page"`, and a look that doesn't rely on colour).
+  - `TabBar`, `TabBarItem` and `TabBarSpacer`: the phone's bottom tab bar for the three to five sections people use every day. An icon over a visible 12 px label, 44 px targets, fixed to the bottom under 768 px and clear of the home indicator; gone on wider screens, where `SiteHeaderNav` shows the same sections.
+  - `DrawerNav` and `DrawerSection`: the content of the menu drawer (a `Drawer side="end"`), for everything that isn't in the tab bar.
+  - `SkipLink`: the first stop for the keyboard, out of sight until it has focus.
 - `kit/testing` (new): checks an app's browser tests run inside the page, so every app holds the same line. `checkTouchTargets` (every control has a 44 px touch area, no neighbour's touch area covers a button, no text under 12 px) and `adsAfterContent` (an ad never comes before the first block of content, or before the third search result). No dependency: pass them to your test runner's `page.evaluate`.
 
 ## 0.9.0-beta.2

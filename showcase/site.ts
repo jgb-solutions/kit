@@ -14,7 +14,7 @@ export const SITE = {
   packageName: '@jgb-solutions/kit',
 } as const
 
-export type PageId = 'home' | 'components' | 'overlays' | 'patterns' | 'themes' | 'tokens'
+export type PageId = 'home' | 'components' | 'overlays' | 'patterns' | 'frame' | 'themes' | 'tokens'
 export type PageInfo = {
   id: PageId
   /** Always with a trailing slash: it is a folder with an index.html. */
@@ -63,6 +63,15 @@ export const PAGES: readonly PageInfo[] = [
     title: 'Patterns: rows, share buttons, posters and ad slots | JGB Solutions UI',
     description:
       'Parts for content sites: rows that scroll sideways with arrows at the top right, share buttons as plain links, posters with a fallback, and ad slots that never show a blank box.',
+  },
+  {
+    id: 'frame',
+    path: '/frame/',
+    nav: 'App frame',
+    heading: 'Header, tab bar and menu',
+    title: 'App frame: header, bottom tab bar and menu drawer | JGB Solutions UI',
+    description:
+      'The frame of a content site: a sticky header, a bottom tab bar for phones with the sections people use every day, and a side drawer for the rest. One set of parts, two layouts.',
   },
   {
     id: 'themes',

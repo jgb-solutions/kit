@@ -28,6 +28,11 @@ for (const [label, viewport, mobile] of SIZES) {
         await page.waitForTimeout(250)
         await page.screenshot({ path: `${DIR}/showcase-${info.id}-${look}-${label}.png`, fullPage: true })
       }
+      // The app frame alone (its frame view), as a visitor of such a site would see it.
+      await page.goto(`${BASE}/frame/?frame=1&${query}`)
+      await page.locator('html[data-alive]').waitFor({ state: 'attached' })
+      await page.waitForTimeout(250)
+      await page.screenshot({ path: `${DIR}/showcase-app-frame-${look}-${label}.png` })
       if (mobile) {
         // The phone's menu: the pages and the controls, in a drawer.
         await page.goto(`${BASE}/?${query}`)

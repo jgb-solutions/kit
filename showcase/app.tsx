@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { AppFrame } from '../playground/app-frame'
 import { OverlayButtons } from '../playground/overlay-openers'
 import {
   Ads,
@@ -88,8 +89,11 @@ function withPrefs(path: string, prefs: Prefs, extra: Record<string, string> = {
 export function App({ page, version }: { page: PageId | 'not-found'; version: string }) {
   // The HTML is built in the default theme; the real choices arrive after the page comes alive.
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
+  // The page has come alive: only then does it know its address's choices (the frame view among them).
+  const [alive, setAlive] = useState(false)
   useEffect(() => {
     setPrefs(readPrefs())
+    setAlive(true)
     // For the tests and the screenshots: the page answers to clicks from here on.
     document.documentElement.setAttribute('data-alive', '')
   }, [])
@@ -119,7 +123,20 @@ export function App({ page, version }: { page: PageId | 'not-found'; version: st
   }
 
   const info = pageOf(page)
-  const content = <Content page={page} />
+  // The app frame page, inside one of its own frames: the invented site alone, with no showcase around it.
+  if (page === 'frame' && prefs.frame) return <AppFrame brand={LOOKS[prefs.look].label} />
+  const content =
+    page === 'frame' ? (
+      // Its frames load the page again in its frame view, so they wait until this page knows it isn't one.
+      alive && (
+        <div className="site-frames">
+          <iframe title="The app frame at a phone’s width" src={withPrefs(info.path, prefs, { frame: '1' })} width={390} height={720} />
+          <iframe title="The app frame on a wide screen" src={withPrefs(info.path, prefs, { frame: '1' })} width={1024} height={560} />
+        </div>
+      )
+    ) : (
+      <Content page={page} />
+    )
   return (
     <Shell prefs={prefs} change={change} version={version} current={page}>
       <header className="site-intro">
@@ -278,6 +295,13 @@ function Intro({ page }: { page: PageId }) {
         Parts for content sites. A row scrolls sideways with its arrows at the top right, on every screen size. Share buttons are plain
         links. A poster shows initials until its picture arrives. An ad slot holds its height and shows one of your own products when no ad
         fills it.
+      </p>
+    )
+  if (page === 'frame')
+    return (
+      <p>
+        The same parts at two widths. On a phone the sections sit in a bottom tab bar, in reach of the thumb, and the rest is in a drawer
+        behind the menu button. From 768 px the sections move into the header and the bar is gone. Nothing is in both places.
       </p>
     )
   if (page === 'themes')

@@ -229,3 +229,27 @@
 .site-footer .site-nav a[aria-current='page'] {
   color: var(--secondary-foreground);
 }
+
+/* The app frame page: the invented site in a phone-size frame and a wide one. */
+.site-frames {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-6);
+  margin-block-start: var(--space-8);
+}
+.site-frames iframe {
+  box-sizing: content-box;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--elevation-2);
+}
+.site-frames iframe:last-child {
+  flex: 1 1 48rem;
+  min-width: min(100%, 48rem);
+}
+/* Inside its own frame the app frame page is the invented site alone. */
+[data-frame] .demo-app {
+  margin: 0;
+}

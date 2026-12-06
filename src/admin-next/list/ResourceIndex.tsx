@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Button, Checkbox, Empty, EmptyActions, EmptyDescription, EmptyTitle, Skeleton, VisuallyHidden } from '../../ui'
-import { editable, plainAdminLink, type AdminLink } from '../frame/AdminFrame'
+import { editable, localLinks, plainAdminLink, type AdminLink } from '../frame/AdminFrame'
+import { isLocalPath } from '../frame/nav'
 import { ArrowDownIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon } from '../frame/icons'
 import { FilterBar, type ListFilter, type ListSortOption } from './FilterBar'
 import { activeFilterCount, changeList, listQueryString, roughCount, type ListQuery, type ListSpec } from './query'
@@ -70,6 +71,7 @@ export type ResourceIndexProps<Row> = {
   rowId: (row: Row) => string
   /** The row's name for its checkbox ("Select Ada Lovelace"). */
   rowLabel: (row: Row) => string
+  /** The record's page: a path on this site ("/admin/users/42"); anything else is shown as text, not a link. */
   rowHref: (row: Row) => string
   /** The column whose cell links to the record; the first by default. */
   primaryColumn?: string | undefined
@@ -114,9 +116,11 @@ export function ResourceIndex<Row>({
   pageInfo,
   bulkActions = [],
   emptyState,
-  renderLink = plainAdminLink,
+  renderLink: anyLink = plainAdminLink,
   text = adminListTextEn,
 }: ResourceIndexProps<Row>) {
+  // Row, view and page links: local paths only (a row's href comes from data).
+  const renderLink = useMemo(() => localLinks(anyLink), [anyLink])
   const root = useRef<HTMLDivElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const captionId = useId()
@@ -245,6 +249,10 @@ export function ResourceIndex<Row>({
       if (id) pick(id, event.shiftKey)
       return
     }
+    // Only a path on this site is opened: the row's own href must be one (isLocalPath), and the link
+    // the app's router drew from it must stay on this origin.
+    const row = shown?.find((candidate) => rowId(candidate) === event.currentTarget.dataset.rowId)
+    if (!row || !isLocalPath(rowHref(row)) || new URL(link.href, location.href).origin !== location.origin) return
     if (event.metaKey || event.ctrlKey) window.open(link.href, '_blank', 'noopener')
     else link.click()
   }

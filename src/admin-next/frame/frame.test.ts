@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { drawerOpen, frameMode, NAV_DRAWER_BELOW } from './layout'
-import { assertUniqueKeys, formatBadge, normalizePath, resolveNav, type AdminNav } from './nav'
+import { assertUniqueKeys, formatBadge, isLocalPath, normalizePath, resolveNav, type AdminNav } from './nav'
 
 const nav: AdminNav<string> = {
   main: [
@@ -89,5 +89,23 @@ describe('admin frame layout', () => {
     expect(drawerOpen(false, 'menu')).toBe(true)
     expect(drawerOpen(true, 'menu')).toBe(false)
     for (const event of ['close', 'navigated', 'wide'] as const) expect(drawerOpen(true, event)).toBe(false)
+  })
+})
+
+describe('isLocalPath', () => {
+  test('a path on this site passes; another site, a scheme or a hidden slash does not', () => {
+    for (const ok of ['/', '/admin', '/admin/users?view=admins&after=a1', '/admin/users#top']) expect(isLocalPath(ok), ok).toBe(true)
+    for (const bad of [
+      '',
+      'admin',
+      'https://evil.example',
+      '//evil.example',
+      '/\\evil.example',
+      '/\t/evil.example',
+      '/\n/evil.example',
+      'javascript:alert(1)',
+      ' /admin',
+    ])
+      expect(isLocalPath(bad), JSON.stringify(bad)).toBe(false)
   })
 })

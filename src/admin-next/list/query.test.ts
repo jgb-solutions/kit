@@ -68,6 +68,21 @@ describe('admin list query', () => {
     expect(changeList(parse('?status=active&q=a'), { type: 'clearFilters' }, spec)).toMatchObject({ filters: {}, search: '' })
   })
 
+  test('a cursor after wins over a cursor before; a bad one is dropped for the other', () => {
+    expect(parse('?after=a1&before=b2').cursor).toEqual({ after: 'a1' })
+    expect(parse('?before=b2&after=a1').cursor).toEqual({ after: 'a1' })
+    expect(parse('?after=bad%20cursor&before=b2').cursor).toEqual({ before: 'b2' })
+    expect(listQueryString(parse('?after=a1&before=b2'), spec)).toBe('?after=a1')
+  })
+
+  test('a spec mistake throws at once: a filter option with a comma, or no sort key', () => {
+    const comma: ListSpec = { ...spec, filters: [{ key: 'tag', options: ['red,blue', 'green'], multiple: true }] }
+    expect(() => parseListQuery(new URLSearchParams(''), comma)).toThrow(/comma/)
+    // The type wants at least one sort key; a spec built at runtime is still checked.
+    const noSorts = { ...spec, sorts: [] as unknown as ListSpec['sorts'] }
+    expect(() => parseListQuery(new URLSearchParams(''), noSorts)).toThrow(/sorts/)
+  })
+
   test('counts: exact to 1,000, then "about" three digits', () => {
     expect(roughCount(0)).toBe('0')
     expect(roughCount(1000)).toBe('1,000')

@@ -101,3 +101,21 @@ describe('admin frame words', () => {
     }
   })
 })
+
+describe('links to another site', () => {
+  test('nav, brand, back and pager links that are not paths on this site are drawn as text', () => {
+    const html = renderToStaticMarkup(
+      <AdminFrame
+        nav={{ main: [{ key: 'out', label: 'Outside', to: '//evil.example/a' }] }}
+        pathname="/admin"
+        brand={{ name: 'Example', href: 'https://evil.example' }}
+      >
+        <PageHeader title="Users" backTo={{ href: '/\\evil.example' }} pagination={{ next: 'javascript:alert(1)' }} />
+      </AdminFrame>,
+    )
+    expect(html).not.toContain('evil.example')
+    expect(html).not.toContain('javascript:')
+    expect(html).toContain('Outside')
+    expect(html).toContain('Example')
+  })
+})

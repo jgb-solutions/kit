@@ -4,6 +4,17 @@
  * section is open; Settings sits at the bottom, apart from daily work.
  */
 
+/**
+ * A path on this site, safe to link to and open: it starts with "/", the next character isn't "/" or
+ * "\\" (browsers read "//host" and "/\\host" as another site), and it holds no control characters
+ * (browsers drop tabs and newlines, so "/\t/host" would become "//host"). Links the kit draws and opens
+ * (nav, brand, back and pager links, list rows, views and pages) must pass it; others are drawn as text.
+ */
+export function isLocalPath(href: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return /^\/(?![/\\])/.test(href) && !/[\u0000-\u001f\u007f]/.test(href)
+}
+
 /** A place in the admin. `to` is a path inside the app ("/admin/users"). */
 export type AdminNavLink = {
   /** Stable and unique across the whole nav. */

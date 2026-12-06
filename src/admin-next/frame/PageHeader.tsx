@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon } from './icons'
-import { plainAdminLink, type AdminLink } from './AdminFrame'
+import { localLinks, plainAdminLink, type AdminLink } from './AdminFrame'
 import { adminFrameTextEn, type AdminFrameText } from './text'
 
 export type PageHeaderProps = {
@@ -32,8 +32,9 @@ export function PageHeader({
   secondaryActions,
   pagination,
   text = adminFrameTextEn,
-  renderLink = plainAdminLink,
+  renderLink: anyLink = plainAdminLink,
 }: PageHeaderProps) {
+  const renderLink = localLinks(anyLink)
   const backLabel = backTo?.label ?? text.back
   return (
     <div data-slot="admin-page-header">

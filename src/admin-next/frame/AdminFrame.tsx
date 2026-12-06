@@ -3,7 +3,7 @@ import { Badge, Kbd, VisuallyHidden } from '../../ui'
 import { AdminToaster } from '../feedback/toast'
 import { CloseIcon, MenuIcon, SearchIcon } from './icons'
 import { drawerOpen, SIDEBAR_QUERY, type DrawerEvent } from './layout'
-import { formatBadge, resolveNav, type AdminNav, type ResolvedItem, type ResolvedLink } from './nav'
+import { formatBadge, isLocalPath, resolveNav, type AdminNav, type ResolvedItem, type ResolvedLink } from './nav'
 import { adminFrameTextEn, type AdminFrameText } from './text'
 
 /**
@@ -13,6 +13,22 @@ import { adminFrameTextEn, type AdminFrameText } from './text'
 export type AdminLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; 'data-slot': string; children: ReactNode }
 export type AdminLink = (props: AdminLinkProps) => ReactNode
 export const plainAdminLink: AdminLink = (props) => <a {...props} />
+
+/**
+ * `renderLink` for local paths only (isLocalPath): any other href is drawn as plain text, so a value
+ * from data can never make the admin link or navigate to another site.
+ */
+export function localLinks(renderLink: AdminLink): AdminLink {
+  // A disabled link that keeps its name, as the record pager draws a missing record.
+  return (props) =>
+    isLocalPath(props.href) ? (
+      renderLink(props)
+    ) : (
+      <span data-slot={props['data-slot']} role="link" aria-disabled="true" aria-label={props['aria-label']} title={props.title}>
+        {props.children}
+      </span>
+    )
+}
 
 export type AdminBrand = {
   name: string
@@ -51,9 +67,10 @@ export function AdminFrame({
   account,
   scheme,
   text = adminFrameTextEn,
-  renderLink = plainAdminLink,
+  renderLink: anyLink = plainAdminLink,
   children,
 }: AdminFrameProps) {
+  const renderLink = localLinks(anyLink)
   const resolved = resolveNav(nav, pathname)
   const [open, setOpen] = useState(false)
   const send = (event: DrawerEvent) => setOpen((now) => drawerOpen(now, event))

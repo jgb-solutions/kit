@@ -8,7 +8,11 @@ export type SortDirection = 'asc' | 'desc'
 
 export type ListFilterSpec = {
   key: string
-  /** The values the filter accepts; anything else in the URL is dropped. */
+  /**
+   * The values the filter accepts; anything else in the URL is dropped. No commas: several values
+   * share one URL parameter, joined by commas (`?status=active,banned`), so parseListQuery throws on
+   * a spec whose option holds one.
+   */
   options: readonly string[]
   /** Several values at once (status: active or suspended), or one. */
   multiple?: boolean | undefined
@@ -18,8 +22,8 @@ export type ListSpec = {
   /** The views (tabs), first is the default ("all"). */
   views?: readonly string[] | undefined
   filters?: readonly ListFilterSpec[] | undefined
-  /** The sortable keys; the first is the default. */
-  sorts: readonly string[]
+  /** The sortable keys, at least one; the first is the default. */
+  sorts: readonly [string, ...string[]]
   defaultDirection?: SortDirection | undefined
   /** The longest search kept (longer text is cut). */
   maxSearch?: number | undefined
@@ -38,18 +42,28 @@ const MAX_SEARCH = 200
 // An opaque cursor from our own server: base64url-ish, and short.
 const CURSOR = /^[A-Za-z0-9_-]{1,512}$/
 
+/** A spec mistake, caught on the first render or test: a filter option with a comma, or no sort key. */
+function checkSpec(spec: ListSpec): void {
+  if (!spec.sorts.length) throw new TypeError('ListSpec.sorts needs at least one key.')
+  for (const filter of spec.filters ?? [])
+    for (const option of filter.options)
+      if (option.includes(','))
+        throw new TypeError(`ListSpec filter "${filter.key}": the option "${option}" holds a comma, which the URL uses to join values.`)
+}
+
 function defaults(spec: ListSpec): ListQuery {
   return {
     view: spec.views?.[0],
     search: '',
     filters: {},
-    sort: { key: spec.sorts[0] ?? '', direction: spec.defaultDirection ?? 'desc' },
+    sort: { key: spec.sorts[0], direction: spec.defaultDirection ?? 'desc' },
     cursor: undefined,
   }
 }
 
 /** The list's state from the URL's query, every value checked against the spec. */
 export function parseListQuery(params: URLSearchParams, spec: ListSpec): ListQuery {
+  checkSpec(spec)
   const query = defaults(spec)
   const view = params.get('view')
   if (view && spec.views?.includes(view)) query.view = view

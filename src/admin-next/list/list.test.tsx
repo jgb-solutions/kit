@@ -125,6 +125,16 @@ describe('ResourceIndex', () => {
   test('no bulk actions, no checkboxes', () => {
     expect(render({ bulkActions: [] })).not.toContain('type="checkbox"')
   })
+
+  test('a row whose href is not a path on this site gets no link', () => {
+    for (const bad of ['https://evil.example/x', '//evil.example', '/\\evil.example', 'javascript:alert(1)']) {
+      const html = render({ rowHref: () => bad })
+      expect(html, bad).not.toContain('evil.example')
+      expect(html, bad).not.toContain('javascript:')
+      expect(html, bad).not.toContain('data-slot="admin-row-link" href')
+      expect(html, bad).toContain('Ada')
+    }
+  })
 })
 
 describe('admin list words', () => {

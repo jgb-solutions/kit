@@ -40,11 +40,12 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from '@ui-sdk/react/drawer'
-import type { ComponentProps, ReactNode } from 'react'
+import { createMenuController, Menu } from '@ui-sdk/react/menu'
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { Button } from '../button'
+import type { OverlayProps } from '../lazy'
 
 export {
-  Menu,
   MenuCheckboxItem,
   MenuContent,
   MenuGroup,
@@ -70,6 +71,7 @@ export {
   PopoverTrigger,
 } from '@ui-sdk/react/popover'
 export { Tooltip, TooltipArrow, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
+export { Menu }
 export { AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger }
 export { Dialog, DialogClose, DialogDescription, DialogTitle, DialogTrigger }
 export { Drawer, DrawerClose, DrawerDescription, DrawerHandle, DrawerTitle, DrawerTrigger }
@@ -89,6 +91,31 @@ export function focusBackTo(anchor: Element | null | undefined): { finalFocus?: 
  */
 export function anchoredTo(anchor: Element | null | undefined): { anchor?: Element; finalFocus?: () => HTMLElement | null } {
   return anchor ? { anchor, ...focusBackTo(anchor) } : {}
+}
+
+export type AnchoredMenuProps = OverlayProps & Omit<ComponentProps<typeof Menu>, 'open' | 'defaultOpen' | 'onOpenChange' | 'controller'>
+
+/**
+ * A menu opened by a button outside it (the lazy pattern: `useOverlay(menu, { popup: 'menu' })`).
+ * It opens next to that button with the first item focused, so the arrow keys work at once, and
+ * gives focus back to the button. Inside: a MenuContent (with `{...focusBackTo(anchor)}`) and its items.
+ */
+export function AnchoredMenu({ open, onOpenChange, anchor, ...props }: AnchoredMenuProps) {
+  const [controller] = useState(() => createMenuController())
+  useEffect(() => {
+    // Opened through the controller, not the `open` prop: only then does the menu move focus to its first item.
+    if (open && !controller.isOpen()) void controller.open({ ...(anchor ? { anchor } : {}), focus: 'first' })
+    else if (!open && controller.isOpen()) controller.close()
+  }, [open, anchor, controller])
+  return (
+    <Menu
+      {...props}
+      controller={controller}
+      onOpenChange={(next) => {
+        if (next !== open) onOpenChange(next)
+      }}
+    />
+  )
 }
 
 /** The dialog's surface, with its backdrop. Always give it a DialogTitle (visually hidden if the design has none). */

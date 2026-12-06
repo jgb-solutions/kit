@@ -15,7 +15,7 @@ import { LOOK_NAMES, lookOf, LOOKS } from './ui-themes'
 /**
  * kit/ui/overlays, opened the way an app opens them: every button below is a plain kit/ui Button
  * that was on the page from the start, and its overlay's code arrives on idle or on intent.
- * `?theme=`, `?scheme=light|dark`, `?open=confirm|settings|side|filters|menu|info` (opens one at load, for screenshots).
+ * `?theme=`, `?scheme=light|dark`.
  */
 const params = new URLSearchParams(location.search)
 const name = lookOf(params.get('theme'))
@@ -83,6 +83,3 @@ document.head.append(style)
 if (scheme) document.documentElement.dataset.theme = scheme
 if (name === 'admin') document.documentElement.dataset.density = 'compact'
 createRoot(document.getElementById('root')!).render(<Page />)
-// For screenshots: one overlay open from the start, opened by its own button.
-const first = params.get('open')
-if (first) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="open-${first}"]`)?.click())

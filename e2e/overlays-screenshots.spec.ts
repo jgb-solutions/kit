@@ -14,14 +14,23 @@ const OVERLAYS = ['confirm', 'settings', 'side', 'filters', 'menu', 'info'] as c
 
 for (const [label, viewport, mobile] of SIZES) {
   test(`@screenshots overlays ${label}`, async ({ browser }) => {
+    test.setTimeout(240_000)
     const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2 })
     const page = await context.newPage()
     for (const look of THEMES) {
       const [theme, scheme] = look.split('-')
       for (const overlay of OVERLAYS) {
-        await page.goto(`/overlays?theme=${theme}&scheme=${scheme}&open=${overlay}`)
+        await page.goto(`/overlays?theme=${theme}&scheme=${scheme}`)
+        await page.getByTestId(`open-${overlay}`).click()
         await page.locator('[data-slot$="-content"]').first().waitFor()
-        await page.waitForTimeout(450)
+        // Fades are CSS transitions; a drawer slides in on a spring, which takes a little longer.
+        await page.evaluate(() =>
+          Promise.race([
+            Promise.all(document.getAnimations().map((animation) => animation.finished)),
+            new Promise((resolve) => setTimeout(resolve, 1200)),
+          ]).then(() => undefined),
+        )
+        await page.waitForTimeout(overlay === 'side' || overlay === 'filters' ? 900 : 250)
         await page.screenshot({ path: `${DIR}/overlay-${overlay}-${look}-${label}.png` })
       }
     }

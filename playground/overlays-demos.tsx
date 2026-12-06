@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Checkbox, Field, FieldGroup, FieldLabel, Input, type OverlayProps } from '../src/ui'
 import {
+  AnchoredMenu,
   anchoredTo,
   ConfirmDialog,
   Dialog,
@@ -15,7 +16,6 @@ import {
   DrawerHandle,
   DrawerTitle,
   focusBackTo,
-  Menu,
   MenuCheckboxItem,
   MenuContent,
   MenuGroup,
@@ -104,13 +104,13 @@ export function SideMenu({ open, onOpenChange, anchor }: OverlayProps) {
         </OverlayHeader>
         <OverlayBody>
           <FieldGroup>
-            <Button variant="ghost" render={<a href="#account" />}>
+            <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#account" />}>
               Your account
             </Button>
-            <Button variant="ghost" render={<a href="#language" />}>
+            <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#language" />}>
               Language
             </Button>
-            <Button variant="ghost" render={<a href="#about" />}>
+            <Button variant="ghost" style={{ justifyContent: 'flex-start' }} render={<a href="#about" />}>
               About
             </Button>
           </FieldGroup>
@@ -152,8 +152,8 @@ export function FiltersSheet({ open, onOpenChange, anchor }: OverlayProps) {
 export function AccountMenu({ open, onOpenChange, anchor }: OverlayProps) {
   const [compact, setCompact] = useState(true)
   return (
-    <Menu open={open} onOpenChange={(next) => onOpenChange(next)} onAction={(value) => say(`chose ${String(value)}`)}>
-      <MenuContent {...anchoredTo(anchor)} align="end" sideOffset={6}>
+    <AnchoredMenu open={open} onOpenChange={onOpenChange} anchor={anchor ?? null} onAction={(value) => say(`chose ${String(value)}`)}>
+      <MenuContent {...focusBackTo(anchor)} align="end" sideOffset={6}>
         <MenuGroup>
           <MenuGroupLabel>Ada Lovelace</MenuGroupLabel>
           <MenuItem value="account">
@@ -173,7 +173,7 @@ export function AccountMenu({ open, onOpenChange, anchor }: OverlayProps) {
           Sign out
         </MenuItem>
       </MenuContent>
-    </Menu>
+    </AnchoredMenu>
   )
 }
 

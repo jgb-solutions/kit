@@ -32,6 +32,8 @@
   flex-direction: column;
   gap: var(--space-4);
   width: min(32rem, calc(100vw - var(--space-8)));
+  /* As tall as its content: a fixed box with `inset: 0` would otherwise fill the screen. */
+  height: fit-content;
   max-height: min(42rem, calc(100dvh - var(--space-8)));
   margin: auto;
   padding: var(--space-6);
@@ -194,6 +196,7 @@
 :where([data-slot='popover-content']) {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-4);
 }

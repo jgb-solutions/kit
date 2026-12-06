@@ -7,6 +7,14 @@ import { expectAccessible, expectFitsScreen } from './helpers'
  * Escape closes; a confirm dialog ignores a press outside and stays busy while its action runs; a menu
  * opens next to its button and works from the keyboard; each open overlay passes axe.
  */
+/** Enter and exit transitions are over: axe must not judge the contrast of a surface that is still fading in. */
+const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.race([
+      Promise.all(document.getAnimations().map((animation) => animation.finished)),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ]).then(() => undefined),
+  )
 const open = async (page: Page, query = 'theme=neutral&scheme=light') => {
   await page.goto(`/overlays?${query}`)
   await page.getByRole('heading', { level: 1 }).waitFor()
@@ -17,6 +25,7 @@ test('nothing of an overlay is on the page until it opens', async ({ page }) => 
   await expect(page.locator('[data-slot$="-content"]')).toHaveCount(0)
   await expect(page.getByTestId('open-confirm')).toHaveAttribute('aria-haspopup', 'dialog')
   await expect(page.getByTestId('open-confirm')).toHaveAttribute('aria-expanded', 'false')
+  await settled(page)
   await expectAccessible(page)
 })
 
@@ -27,6 +36,7 @@ test('confirm dialog: focus on Cancel, Escape cancels, outside does nothing, bus
   const dialog = page.getByRole('alertdialog', { name: 'Delete “Morning Jazz”?' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Keep it' })).toBeFocused()
+  await settled(page)
   await expectAccessible(page)
   // A press on the dimmed page does nothing.
   await page.mouse.click(5, 5)
@@ -52,6 +62,7 @@ test('dialog: focus goes in, Tab stays in, Escape gives focus back to its button
   await expect(dialog.locator(':focus')).toHaveCount(1)
   for (let i = 0; i < 6; i++) await page.keyboard.press('Tab')
   await expect(dialog.locator(':focus')).toHaveCount(1)
+  await settled(page)
   await expectAccessible(page)
   await expectFitsScreen(page)
   await page.keyboard.press('Escape')
@@ -64,6 +75,7 @@ test('side drawer and bottom sheet open as dialogs and close with their button',
   await page.getByTestId('open-side').click()
   const side = page.getByRole('dialog', { name: 'Menu' })
   await expect(side).toBeVisible()
+  await settled(page)
   await expectAccessible(page)
   await side.getByRole('button', { name: 'Close' }).click()
   await expect(side).toBeHidden()
@@ -88,6 +100,7 @@ test('menu: opens next to its button, arrow keys move, Enter chooses, focus come
   const [button, popup] = await Promise.all([trigger.boundingBox(), menu.boundingBox()])
   expect(popup!.y).toBeGreaterThanOrEqual(button!.y + button!.height - 1)
   expect(Math.abs(popup!.x + popup!.width - (button!.x + button!.width))).toBeLessThan(3)
+  await settled(page)
   await expectAccessible(page)
   await expect(menu.getByRole('menuitem', { name: 'Your account' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
@@ -115,6 +128,7 @@ test('popover: opens by its button and closes with Escape', async ({ page }) => 
   await trigger.click()
   const popover = page.getByRole('dialog', { name: 'Where this comes from' })
   await expect(popover).toBeVisible()
+  await settled(page)
   await expectAccessible(page)
   await page.keyboard.press('Escape')
   await expect(popover).toBeHidden()
@@ -123,11 +137,15 @@ test('popover: opens by its button and closes with Escape', async ({ page }) => 
 
 test('dark and admin themes: an open dialog and an open menu pass axe', async ({ page }) => {
   for (const query of ['theme=nightcast&scheme=dark', 'theme=admin&scheme=dark', 'theme=marigold&scheme=light']) {
-    await open(page, `${query}&open=settings`)
+    await open(page, query)
+    await page.getByTestId('open-settings').click()
     await expect(page.getByRole('dialog', { name: 'Playback' })).toBeVisible()
+    await settled(page)
     await expectAccessible(page)
-    await open(page, `${query}&open=menu`)
+    await page.keyboard.press('Escape')
+    await page.getByTestId('open-menu').click()
     await expect(page.getByRole('menu')).toBeVisible()
+    await settled(page)
     await expectAccessible(page)
   }
 })

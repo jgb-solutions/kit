@@ -1,0 +1,19 @@
+// The showcase's host: a Cloudflare Worker with static assets only (no script), deployed by
+// Cloudflare's own Git integration (Workers Builds) from the `showcase` branch. See the README,
+// "Developing", for the build's settings. Nothing here is secret.
+{
+  "name": "kit-showcase",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // Relative to this file: what `bun run build:showcase` writes.
+    "directory": "./dist",
+    // An unknown address answers with 404.html and status 404.
+    "not_found_handling": "404-page",
+    // /components serves components/index.html at /components/.
+    "html_handling": "auto-trailing-slash",
+  },
+  "routes": [{ "pattern": "ui.jgb.solutions", "custom_domain": true }],
+  // The production site is the custom domain only; pull requests get their own preview addresses.
+  "workers_dev": false,
+  "preview_urls": true,
+}

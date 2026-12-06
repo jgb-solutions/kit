@@ -559,6 +559,19 @@ A new module goes in `src/<name>.ts` (or `src/<group>/<name>.ts`) with its test 
 
 The showcase (`showcase/`): the public site that shows kit/tokens and kit/ui live, in every theme. It is a static site built from the playground's own specimens: `bun run build:showcase` renders each page to HTML with its SEO tags, writes `sitemap.xml`, `robots.txt`, `404.html` and a `_headers` file with the Content-Security-Policy into `showcase/dist`, and checks its size budget; `bun run showcase` builds and serves it as its host will (http://127.0.0.1:4402); `bun run screenshots:showcase` takes the review screenshots; `bun run showcase:og` redraws the share image (`showcase/public/og.png`) after the look changes. Settings come from the environment: `SHOWCASE_ORIGIN` (the site's address) and `CF_BEACON_TOKEN` (a Cloudflare Web Analytics token; without it no analytics script is added). Only invented theme names appear on it.
 
+How the showcase is deployed: it is a Cloudflare Worker with static assets only (`showcase/wrangler.jsonc`), built and deployed by Cloudflare's Git integration (Workers Builds), not from this repository's workflows, so no Cloudflare token is stored here. It shows what is on npm, not what is on `main`: `.github/workflows/showcase.yml` moves the `showcase` branch to a release's tag when the release is published (or by hand, for any tag), and Cloudflare deploys that branch. Every other branch gets a preview address, built with the same commands and kept out of search engines (`robots.txt`, `X-Robots-Tag`) and out of the analytics. The build's settings in Cloudflare:
+
+| Setting                          | Value                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Production branch                | `showcase`                                                                                                         |
+| Root directory                   | `/`                                                                                                                |
+| Build command                    | `bun run build:showcase`                                                                                           |
+| Deploy command                   | `bunx --bun wrangler@4.170.0 deploy --config showcase/wrangler.jsonc`                                              |
+| Preview command (other branches) | `bunx --bun wrangler@4.170.0 preview --config showcase/wrangler.jsonc`                                             |
+| Variables                        | `CF_BEACON_TOKEN` (the Web Analytics site token; it is public, it sits in the page), `WRANGLER_SEND_METRICS=false` |
+
+Bun's version comes from `packageManager` in `package.json`. Wrangler is pinned in the commands rather than installed here, so this package's own installs stay small; raise it by hand, to a version at least three days old.
+
 ## Publishing
 
 Every release from 0.1.1 on comes from GitHub, with provenance. GitHub Actions publishes (`.github/workflows/publish.yml`) when a GitHub release is published for the tag `vX.Y.Z` matching `package.json`'s version, after the run is approved in the `npm` environment. It uses npm's trusted publishing (OIDC): no npm token is stored anywhere, and npm attaches a provenance statement that links each version to the commit and workflow that built it (check it on the package's npm page, or with `npm audit signatures`). A stable version moves the `latest` tag; a prerelease (`1.2.0-beta.1`) goes to `next`.

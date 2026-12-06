@@ -587,6 +587,28 @@ function AccountButton() {
 - A menu, popover or tooltip works inside a `Dialog`: it draws above it, and Escape closes it before the dialog.
 - The page's global stylesheet starts with `@layer ui-sdk;`. Under a Content-Security-Policy, pages with a menu, popover or tooltip need `style-src-attr 'unsafe-inline'` and a `<meta property="csp-nonce" nonce="…">`: UI SDK positions popups with inline styles. The core components, dialogs and drawers included, need neither.
 
+### `@jgb-solutions/kit/speed`: the clients for Speed (server-side)
+
+Typed clients for Speed, the service that does heavy work (drawing images) for an app's server, one per feature, over gRPC-Web on `fetch` (Connect-ES 2, protobuf-es 2): Cloudflare Workers, Bun and Node. Needs `@connectrpc/connect`, `@connectrpc/connect-web` and `@bufbuild/protobuf` (optional peers). The first feature is social cards, the share images for pages without one of their own:
+
+```ts
+import { createSocialCardsClient } from '@jgb-solutions/kit/speed'
+
+const cards = createSocialCardsClient({ url: env.SPEED_URL, token: env.SPEED_TOKEN }) // once per isolate or process
+const image = await cards.getCardOr(
+  { locale: 'en', page: { title: 'Animals', emoji: ['🐶', '🐱'] } },
+  { url: 'https://example.com/share.png' },
+)
+// { url, width, height, fromSpeed }
+```
+
+- **Speed never breaks a page.** `getCardOr` (and every feature's `…Or` call, built on `withFallback`) never throws and never waits past the deadline (1.5 s, no retries): when Speed is slow, failing or not set up yet (no `SPEED_URL`), it returns the app's own image (the logo on the brand colour is the recommended share image) or a colour, sized to the format. A circuit breaker skips Speed for 30 s after 3 failures in 30 s. `onFallback(reason)` counts them: `timeout`, `error`, `breaker-open`, `not-configured`.
+- The same input always gives the same URL: cache it (KV, the Cache API or SQLite), but a fallback (`fromSpeed: false`) for 60 s at most. Prerendered pages ask while they are built.
+- `getCard` is the call without the failover: `{ url, width, height, contentType, created, key }`, or a `SpeedError` with a `code`.
+- `SPEED_TOKEN` is the app's key: server-side only. Mobile apps never call Speed; they ask their site, through its oRPC procedures.
+
+More in [docs/speed.md](docs/speed.md): the failover, Workers and Bun, caching, updating the API.
+
 ## What goes in, and what never goes in
 
 **In:** generic plumbing that several apps need in the same shape, written once and tested: checking a signed token, parsing a header, a retry or rate-limit helper, a typed client for a public protocol. Every module:

@@ -1,0 +1,96 @@
+/* Toasts: bottom centre, above the phone's bulk bar, newest last. Tokens only, inside :where(). */
+:where([data-slot='admin-toaster']) {
+  position: fixed;
+  z-index: 40;
+  inset-inline: 0;
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+:where([data-slot='admin-toast-list']) {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-3);
+  list-style: none;
+}
+:where([data-slot='admin-toast']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(32rem, calc(100vw - 2 * var(--space-3)));
+  min-height: var(--control-lg);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 500;
+  box-shadow: var(--elevation-3);
+  pointer-events: auto;
+  animation: admin-toast-in var(--duration-popover) var(--easing-out);
+}
+:where([data-slot='admin-toast'][data-tone='error']) {
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+}
+:where([data-slot='admin-toast-message']) {
+  flex: 1;
+}
+:where([data-slot='admin-toast-action']) {
+  min-height: var(--control-md);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+:where([data-slot='admin-toast-action']):hover {
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+:where([data-slot='admin-toast-close']) {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+:where([data-slot='admin-toast-close']):hover {
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+:where([data-slot='admin-toast-close']):focus-visible,
+:where([data-slot='admin-toast-action']):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+:where([data-slot='admin-toast-close'] [data-icon]) {
+  width: 1rem;
+  height: 1rem;
+}
+@keyframes admin-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+@media (max-width: 639.98px) {
+  /* Above the bulk bar while it shows. */
+  :where(body:has([data-slot='admin-bulk-bar'])) :where([data-slot='admin-toaster']) {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where([data-slot='admin-toast']) {
+    animation: none;
+  }
+}

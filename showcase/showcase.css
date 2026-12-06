@@ -37,6 +37,21 @@
   line-height: var(--line-height-lg);
   text-decoration: none;
 }
+/* The header's row is short on a phone: the name keeps its look and takes 44 px to touch. */
+@media (pointer: coarse) {
+  .site-brand {
+    position: relative;
+  }
+  .site-brand::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: max(100%, var(--hit-min));
+    translate: 0 -50%;
+  }
+}
 .site-wide {
   flex: 1;
   display: flex;

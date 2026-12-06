@@ -122,6 +122,12 @@
       "import": "./dist/ui/overlays.js"
     },
     "./ui/overlays.css": "./dist/ui/overlays.css",
+    "./ui/patterns.css": "./dist/ui/patterns.css",
+    "./ui/share-icons.svg": "./dist/ui/share-icons.svg",
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    },
     "./speed": {
       "types": "./dist/speed.d.ts",
       "import": "./dist/speed.js"

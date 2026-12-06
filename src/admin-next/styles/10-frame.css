@@ -1,0 +1,392 @@
+/*
+ * The admin frame: top bar, nav (a column from 1040 px, a drawer below), page header. Tokens only
+ * (tokens.css plus tokens/themes/admin.css, scoped to [data-kit-theme="admin"]), every selector
+ * inside :where() so any class of the app's wins. Component tokens: --admin-topbar-height,
+ * --admin-nav-width, --admin-page-width.
+ */
+:where([data-slot='admin-frame']) {
+  --admin-topbar-height: 3.5rem;
+  --admin-nav-width: 15rem;
+  --admin-page-width: 75rem;
+  --admin-item-height: var(--control-md);
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+@media (pointer: coarse) {
+  :where([data-slot='admin-frame']) {
+    --admin-item-height: var(--hit-min);
+  }
+}
+
+/* One focus ring, as kit/ui's. */
+:where(
+  [data-slot='admin-skip'],
+  [data-slot='admin-menu-button'],
+  [data-slot='admin-brand'],
+  [data-slot='admin-search'],
+  [data-slot='admin-nav-link'],
+  [data-slot='admin-nav-sublink'],
+  [data-slot='admin-drawer-close'],
+  [data-slot='admin-back'],
+  [data-slot='admin-pager']
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The skip link: hidden until it takes focus. */
+:where([data-slot='admin-skip']) {
+  position: absolute;
+  z-index: 30;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--card-foreground);
+  font-weight: 600;
+  box-shadow: var(--elevation-2);
+  transform: translateY(-200%);
+}
+:where([data-slot='admin-skip']):focus {
+  transform: none;
+}
+
+/* Top bar: menu button (narrow screens), brand, search in the middle, the account at the end. */
+:where([data-slot='admin-topbar']) {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--admin-topbar-height);
+  padding-inline: var(--space-3);
+  border-bottom: 1px solid var(--sidebar-border, var(--border));
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
+:where([data-slot='admin-menu-button'], [data-slot='admin-drawer-close'], [data-slot='admin-back'], [data-slot='admin-pager']) {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--admin-item-height);
+  height: var(--admin-item-height);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--easing-out);
+}
+:where([data-slot='admin-menu-button'], [data-slot='admin-drawer-close'], [data-slot='admin-back'], a[data-slot='admin-pager']):hover {
+  background: var(--accent);
+}
+:where([data-slot='admin-pager'][aria-disabled='true']) {
+  color: var(--muted-foreground);
+  opacity: 0.5;
+  cursor: default;
+}
+:where([data-slot='admin-frame'] [data-icon]) {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+:where([data-slot='admin-menu-button'] [data-icon], [data-slot='admin-drawer-close'] [data-icon]) {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+:where([data-slot='admin-brand']) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--admin-item-height);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-control);
+  color: inherit;
+  font-weight: var(--heading-weight);
+  text-decoration: none;
+}
+:where([data-slot='admin-brand-logo']) {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+:where([data-slot='admin-brand-logo'] > *) {
+  max-width: 100%;
+  max-height: 100%;
+}
+:where([data-slot='admin-topbar-search']) {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+:where([data-slot='admin-topbar-end']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The search: a field-shaped button; an icon on small screens. */
+:where([data-slot='admin-search']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 30rem;
+  min-height: var(--admin-item-height);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+:where([data-slot='admin-search']):hover {
+  border-color: var(--input);
+}
+:where([data-slot='admin-search-label']) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 639.98px) {
+  :where([data-slot='admin-topbar-search']) {
+    justify-content: flex-end;
+  }
+  :where([data-slot='admin-search']) {
+    justify-content: center;
+    width: var(--admin-item-height);
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: inherit;
+  }
+  /* A wrapper of ours, so kit/ui's own display rule for <Kbd> never wins over it. */
+  :where([data-slot='admin-search-kbd']) {
+    display: none;
+  }
+  /* Out of sight, still the button's name. */
+  :where([data-slot='admin-search-label']) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Body: the nav column and the page. */
+:where([data-slot='admin-body']) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+:where([data-slot='admin-nav']) {
+  display: none;
+}
+@media (min-width: 1040px) {
+  :where([data-slot='admin-menu-button']) {
+    display: none;
+  }
+  :where([data-slot='admin-topbar']) {
+    grid-template-columns: calc(var(--admin-nav-width) - var(--space-3)) minmax(0, 1fr) auto;
+  }
+  :where([data-slot='admin-body']) {
+    grid-template-columns: var(--admin-nav-width) minmax(0, 1fr);
+  }
+  /* The nav stays put while the page scrolls; it scrolls on its own when it is taller than the screen. */
+  :where([data-slot='admin-nav']) {
+    position: sticky;
+    top: var(--admin-topbar-height);
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--admin-topbar-height));
+    overflow-y: auto;
+    padding: var(--space-3) var(--space-2);
+    background: var(--sidebar);
+    color: var(--sidebar-foreground);
+  }
+}
+
+/* Nav lists and links (column and drawer alike). */
+:where([data-slot='admin-nav-list'], [data-slot='admin-nav-sublist']) {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where([data-slot='admin-nav-list'][data-pinned]) {
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+:where([data-slot='admin-nav-group']) {
+  margin-top: var(--space-4);
+}
+:where([data-slot='admin-nav-group-title']) {
+  margin: 0 0 var(--space-1);
+  padding-inline: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-xs);
+}
+:where([data-slot='admin-nav-link'], [data-slot='admin-nav-sublink']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--admin-item-height);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--easing-out);
+}
+:where([data-slot='admin-nav-sublink']) {
+  padding-inline-start: calc(var(--space-2) + 1rem + var(--space-2));
+  color: var(--muted-foreground);
+}
+:where([data-slot='admin-nav-link'], [data-slot='admin-nav-sublink']):hover {
+  background: color-mix(in oklab, var(--sidebar-accent) 60%, transparent);
+  color: var(--sidebar-accent-foreground);
+}
+:where([data-slot='admin-nav-link'], [data-slot='admin-nav-sublink'])[aria-current='page'] {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+  font-weight: 600;
+  box-shadow: var(--elevation-1);
+}
+:where([data-slot='admin-nav-icon']) {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+}
+:where([data-slot='admin-nav-icon'] svg) {
+  width: 1rem;
+  height: 1rem;
+}
+:where([data-slot='admin-nav-label']) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where([data-slot='admin-nav-badge']) {
+  display: inline-flex;
+  flex: none;
+}
+
+/* The drawer: a panel from the start edge over a scrim (the native <dialog>, modal). */
+:where([data-slot='admin-drawer']) {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(20rem, 85vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+  box-shadow: var(--elevation-3);
+}
+:where([data-slot='admin-drawer'])::backdrop {
+  background: var(--overlay);
+}
+:where([data-slot='admin-drawer'][open]) {
+  animation: admin-drawer-in var(--duration-sheet) var(--easing-out);
+}
+@keyframes admin-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where([data-slot='admin-drawer'][open]) {
+    animation: none;
+  }
+}
+:where([data-slot='admin-drawer-panel']) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+:where([data-slot='admin-drawer-panel'] > nav) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-top: var(--space-2);
+}
+:where([data-slot='admin-drawer-close']) {
+  align-self: flex-end;
+}
+
+/* The page. */
+:where([data-slot='admin-main']) {
+  width: 100%;
+  max-width: var(--admin-page-width);
+  min-width: 0;
+  margin-inline: auto;
+  padding: var(--space-4) var(--space-3) var(--space-16);
+}
+:where([data-slot='admin-main']):focus {
+  outline: none;
+}
+@media (min-width: 640px) {
+  :where([data-slot='admin-main']) {
+    padding: var(--space-6) var(--space-6) var(--space-16);
+  }
+}
+
+/* Page header: back, title and status, then the actions. */
+:where([data-slot='admin-page-header']) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+:where([data-slot='admin-page-title-row']) {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+:where([data-slot='admin-page-title']) {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+  font-weight: var(--heading-weight);
+  line-height: var(--line-height-xl);
+  overflow-wrap: anywhere;
+}
+:where([data-slot='admin-page-actions']) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+:where([data-slot='admin-record-pager']) {
+  display: inline-flex;
+  gap: 1px;
+}

@@ -1,0 +1,641 @@
+/*
+ * List pages: views, the filter bar and its chips, the table and its bulk bar, the
+ * count and the pages. Tokens only, every selector inside :where(). One table: under 600 px of room
+ * (a container query) it restyles into cards.
+ */
+:where([data-slot='admin-index']) {
+  --admin-row-height: 2.75rem;
+  --admin-select-width: 2.75rem;
+  scroll-margin-top: calc(var(--admin-topbar-height, 3.5rem) + var(--space-2));
+}
+@media (pointer: coarse) {
+  :where([data-slot='admin-index']) {
+    --admin-row-height: var(--hit-min);
+  }
+}
+
+:where(
+  [data-slot='admin-view'],
+  [data-slot='admin-sort-button'],
+  [data-slot='admin-row-link'],
+  [data-slot='admin-filter-chip-remove'],
+  [data-slot='admin-list-pager']
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Views: link tabs that scroll sideways on a phone. */
+:where([data-slot='admin-views']) {
+  margin-bottom: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+:where([data-slot='admin-views'] > ul) {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+}
+:where([data-slot='admin-view']) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--easing-out);
+}
+:where([data-slot='admin-view']):hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+:where([data-slot='admin-view'])[aria-current='page'] {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: var(--elevation-1);
+}
+
+/* The card around the toolbar, the table and the footer. */
+:where([data-slot='admin-index-card']) {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--elevation-1);
+  overflow: clip;
+}
+:where([data-slot='admin-index-toolbar']) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Filter bar. */
+:where([data-slot='admin-filter-bar']) {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+:where([data-slot='admin-filter-controls']) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+:where([data-slot='admin-filter-controls'] > [data-slot='input']) {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+:where([data-slot='admin-filter-menus']) {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--space-2);
+  min-width: 0;
+}
+:where([data-slot='admin-filter-select'][data-active] [data-slot='native-select-control']) {
+  border-color: var(--primary);
+}
+/* Sort: the select itself on wide lists; the "Sort" face shows only where the table stacks. */
+:where([data-slot='admin-sort']) {
+  position: relative;
+  display: block;
+  flex: none;
+}
+:where([data-slot='admin-sort-face']) {
+  display: none;
+}
+
+:where([data-slot='admin-filter-chips']) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where([data-slot='admin-filter-chip']) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.75rem;
+  padding-inline: var(--space-3) var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: var(--line-height-xs);
+  animation: admin-pop-in var(--duration-base) var(--easing-out);
+}
+:where([data-slot='admin-filter-chip-remove']) {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+:where([data-slot='admin-filter-chip-remove']):hover {
+  background: var(--accent);
+}
+:where([data-slot='admin-filter-chip-remove'] [data-icon]) {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* The thin bar while new rows load: it waits 200 ms, so a fast answer shows nothing. */
+:where([data-slot='admin-list-progress']) {
+  position: relative;
+  height: 2px;
+  margin-top: -2px;
+  overflow: hidden;
+  opacity: 0;
+}
+:where([data-slot='admin-index'][data-refreshing] [data-slot='admin-list-progress']) {
+  opacity: 1;
+  transition: opacity var(--duration-fast) linear 200ms;
+}
+:where([data-slot='admin-list-progress'])::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: var(--primary);
+  content: '';
+  animation: admin-progress 1.1s var(--easing-out) infinite;
+}
+@keyframes admin-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+/* The previous rows stay, a little faded, while the new ones load. */
+:where([data-slot='admin-index'][data-refreshing] [data-slot='admin-table'] tbody) {
+  opacity: 0.6;
+  transition: opacity var(--duration-base) linear 200ms;
+}
+
+/* The table. Row colours come from --admin-row-bg, painted on the cells, so sticky cells keep them. */
+:where([data-slot='admin-index-card']) {
+  container: admin-index / inline-size;
+}
+:where([data-slot='admin-table-wrap']) {
+  position: relative;
+}
+/* Wider than its room: it scrolls sideways (the header then stops sticking to the page). */
+:where([data-slot='admin-table-wrap'][data-scrolls]) {
+  overflow-x: auto;
+}
+:where([data-slot='admin-table-wrap']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:where([data-slot='admin-table']) {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  view-transition-name: admin-rows;
+}
+:where([data-slot='admin-table'] th, [data-slot='admin-table'] td) {
+  height: var(--admin-row-height);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(var(--admin-row-bg, transparent), var(--admin-row-bg, transparent)), var(--card);
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--easing-out);
+}
+:where([data-slot='admin-table'] [data-align='end']) {
+  text-align: end;
+}
+/* The header row stays under the top bar while the page scrolls. */
+:where([data-slot='admin-table'] thead th) {
+  position: sticky;
+  z-index: 1;
+  top: var(--admin-topbar-height, 0px);
+  height: 2.5rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-xs);
+}
+:where([data-slot='admin-table-wrap'][data-scrolls] thead th) {
+  top: 0;
+}
+/* Scrolling sideways, the checkbox and the primary column stay in view. */
+:where([data-slot='admin-table-wrap'][data-scrolls]) :where([data-slot='admin-select-cell']) {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+}
+:where([data-slot='admin-table-wrap'][data-scrolls]) :where([data-slot='admin-primary-cell'], thead th[data-primary]) {
+  position: sticky;
+  z-index: 1;
+  left: var(--admin-sticky-start, 0px);
+  box-shadow: 1px 0 0 var(--border);
+}
+:where([data-slot='admin-table-wrap'][data-scrolls] thead th) {
+  z-index: 2;
+}
+:where([data-slot='admin-table-wrap'][data-scrolls] thead :is(th[data-primary], [data-slot='admin-select-cell'])) {
+  z-index: 3;
+}
+:where([data-slot='admin-index'][data-has-select]) {
+  --admin-sticky-start: var(--admin-select-width);
+}
+:where([data-slot='admin-table'] tbody tr:last-child > *) {
+  border-bottom: 0;
+}
+:where([data-slot='admin-table'] tbody th) {
+  font-weight: 600;
+}
+:where([data-slot='admin-select-cell']) {
+  width: var(--admin-select-width);
+  min-width: var(--admin-select-width);
+  padding-inline-end: 0;
+}
+:where([data-slot='admin-sort-button']) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:where([data-slot='admin-sort-button']):hover {
+  color: var(--foreground);
+}
+/* The arrow follows the header's aria-sort; unsorted columns show none. */
+:where([data-slot='admin-sort-icon']) {
+  display: none;
+}
+:where([aria-sort='ascending'] [data-slot='admin-sort-icon'][data-direction='ascending']),
+:where([aria-sort='descending'] [data-slot='admin-sort-icon'][data-direction='descending']) {
+  display: inline-grid;
+}
+:where([data-slot='admin-sort-icon'] [data-icon]) {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Rows: the whole row opens the record; hover, keyboard focus and selection each show. */
+:where([data-slot='admin-table-row']) {
+  cursor: pointer;
+}
+:where([data-slot='admin-table-row']):hover {
+  --admin-row-bg: color-mix(in oklab, var(--accent) 55%, transparent);
+}
+:where([data-slot='admin-table-row']):focus-within {
+  --admin-row-bg: var(--accent);
+}
+:where([data-slot='admin-table-row'])[data-selected] {
+  --admin-row-bg: color-mix(in oklab, var(--primary) 14%, transparent);
+}
+:where([data-slot='admin-row-link']) {
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+}
+:where([data-slot='admin-table-row']):hover :where([data-slot='admin-row-link']) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Skeleton rows on the first load: the same height as real rows, so nothing moves. */
+:where([data-slot='admin-skeleton-row'] [data-slot='skeleton']) {
+  display: block;
+  width: 70%;
+  height: 0.75rem;
+}
+:where([data-slot='admin-skeleton-row'] [data-slot='skeleton'][data-shape='box']) {
+  width: 1rem;
+  height: 1rem;
+}
+:where([data-slot='admin-skeleton-row'] [data-align='end'] [data-slot='skeleton']) {
+  width: 40%;
+  margin-inline-start: auto;
+}
+
+/*
+ * The bulk bar: over the header row (which stays for screen readers), sticking with it, sliding in.
+ * Its negative margin lays it on the header instead of above it.
+ */
+:where([data-slot='admin-bulk-bar']) {
+  position: sticky;
+  z-index: 3;
+  top: var(--admin-topbar-height, 0px);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 2.5rem;
+  margin-bottom: -2.5rem;
+  margin-inline-start: var(--admin-select-width);
+  padding-inline: var(--space-3) var(--space-2);
+  background: var(--muted);
+  color: var(--foreground);
+  font-weight: 600;
+  animation: admin-bulk-in var(--duration-base) var(--easing-out);
+}
+:where([data-slot='admin-bulk-actions']) {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+@keyframes admin-bulk-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes admin-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Empty and no results. */
+:where([data-slot='admin-empty-cell']) {
+  height: auto;
+  padding: var(--space-10) var(--space-4);
+  white-space: normal;
+  cursor: default;
+}
+
+/* Footer: the count, then the pages. */
+:where([data-slot='admin-index-footer']) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+:where([data-slot='admin-list-pages']) {
+  display: inline-flex;
+  gap: 1px;
+}
+:where([data-slot='admin-list-pager']) {
+  display: inline-grid;
+  place-items: center;
+  width: var(--admin-item-height, var(--control-md));
+  height: var(--admin-item-height, var(--control-md));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+}
+:where(a[data-slot='admin-list-pager']):hover {
+  background: var(--accent);
+}
+:where([data-slot='admin-list-pager'][aria-disabled='true']) {
+  color: var(--muted-foreground);
+  opacity: 0.5;
+}
+
+/* The Select button (and its mode) only where the table stacks. */
+:where([data-slot='admin-select-toggle']) {
+  display: none;
+}
+
+/*
+ * Stacked: under 600 px of room (a phone, or a narrow card on a desktop) each row is a card: the
+ * title and second line, the badge at the end, then "Column: value" lines. Same table, same
+ * semantics (the component sets the table roles, as some browsers drop them on display changes).
+ */
+@container admin-index (width < 600px) {
+  :where([data-slot='admin-select-toggle']) {
+    display: block;
+  }
+  :where([data-slot='admin-table'], [data-slot='admin-table'] tbody) {
+    display: block;
+  }
+  :where([data-slot='admin-table'] thead) {
+    display: none;
+  }
+  :where([data-slot='admin-table'] tbody tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'title badge' 'line badge';
+    column-gap: var(--space-3);
+    align-items: center;
+    min-height: 3.75rem;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(var(--admin-row-bg, transparent), var(--admin-row-bg, transparent)), var(--card);
+  }
+  :where([data-slot='admin-table'] tbody tr:last-child) {
+    border-bottom: 0;
+  }
+  :where([data-slot='admin-table'] tbody :is(th, td)) {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: start;
+  }
+  :where([data-slot='admin-table'] tbody [data-slot='admin-select-cell']) {
+    display: none;
+    grid-area: check;
+    width: auto;
+    min-width: 0;
+  }
+  :where([data-slot='admin-index'][data-selecting] [data-slot='admin-table'] tbody [data-slot='admin-select-cell']) {
+    display: block;
+  }
+  :where([data-slot='admin-index'][data-selecting] [data-slot='admin-table'] tbody tr) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'check title badge' 'check line badge';
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='title']) {
+    grid-area: title;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='line']) {
+    grid-area: line;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+    text-overflow: ellipsis;
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='badge']) {
+    grid-area: badge;
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='value']) {
+    grid-column: title / badge;
+    color: var(--muted-foreground);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='value'])::before {
+    content: attr(data-label) ': ';
+  }
+  :where([data-slot='admin-table'] tbody [data-phone='hide']) {
+    display: none;
+  }
+  /* The link covers the card, so a tap anywhere opens the record. */
+  :where([data-slot='admin-table'] tbody [data-slot='admin-row-link'])::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  :where([data-slot='admin-table'] tbody tr) {
+    position: relative;
+  }
+  :where([data-slot='admin-table'] tbody [data-slot='admin-select-cell']) {
+    position: relative;
+    z-index: 1;
+  }
+  :where([data-slot='admin-table'] [data-slot='admin-skeleton-row'] [data-phone]:not([data-phone='title'], [data-phone='line'])) {
+    display: none;
+  }
+  :where([data-slot='admin-table'] [data-slot='admin-skeleton-row'] [data-phone='line'] [data-slot='skeleton']) {
+    width: 45%;
+  }
+  :where([data-slot='admin-table'] [data-slot='admin-empty-row']) {
+    display: block;
+  }
+  /* Bulk bar: in the flow above the cards, a full row. */
+  :where([data-slot='admin-bulk-bar']) {
+    flex-wrap: wrap;
+    height: auto;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  :where([data-slot='admin-bulk-clear']) {
+    margin-inline-start: auto;
+  }
+  /* The actions share the row equally (a grid, so no button rule of kit/ui's can undo it). */
+  :where([data-slot='admin-bulk-actions']) {
+    display: grid;
+    flex-basis: 100%;
+    order: 1;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    margin-inline-start: 0;
+  }
+  :where([data-slot='admin-filter-controls'] > [data-slot='input']) {
+    flex-basis: 12rem;
+  }
+  /*
+   * The menus in one row; if they still don't fit (360 px) it scrolls sideways, its end fading out.
+   * The end padding keeps the fade over empty space when everything fits.
+   */
+  :where([data-slot='admin-filter-menus']) {
+    flex-basis: 100%;
+    overflow-x: auto;
+    padding-inline-end: var(--space-6);
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, currentColor calc(100% - var(--space-6)), transparent);
+  }
+  /* Sort: a compact button ("Sort" and its icon) with the select laid invisibly over it. */
+  :where([data-slot='admin-sort-face']) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 100%;
+    min-height: var(--admin-item-height, var(--control-md));
+    padding-inline: var(--space-3);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--foreground);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  :where([data-slot='admin-sort-face'] [data-icon]) {
+    width: 1rem;
+    height: 1rem;
+  }
+  :where([data-slot='admin-sort-control']) {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  :where([data-slot='admin-sort']):has(select:focus-visible) :where([data-slot='admin-sort-face']) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  :where([data-slot='admin-filter-menus'] > *) {
+    flex: none;
+  }
+}
+
+/* Phones: the bulk bar is fixed at the bottom, within thumb's reach. */
+@media (max-width: 639.98px) {
+  :where([data-slot='admin-bulk-bar']) {
+    position: fixed;
+    z-index: 15;
+    inset: auto 0 0;
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+    background: var(--card);
+    box-shadow: var(--elevation-3);
+    animation-name: admin-bulk-up;
+  }
+  :where([data-slot='admin-index'][data-selecting]) {
+    padding-bottom: 7rem;
+  }
+}
+@keyframes admin-bulk-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* Page changes: the old rows fade out as the new ones fade in. */
+::view-transition-old(admin-rows) {
+  animation: admin-fade-out var(--duration-base) var(--easing-in) both;
+}
+::view-transition-new(admin-rows) {
+  animation: admin-fade-in var(--duration-base) var(--easing-out) both;
+}
+@keyframes admin-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes admin-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where([data-slot='admin-bulk-bar'], [data-slot='admin-filter-chip'], [data-slot='admin-list-progress'])::before,
+  :where([data-slot='admin-bulk-bar'], [data-slot='admin-filter-chip']) {
+    animation: none;
+  }
+}

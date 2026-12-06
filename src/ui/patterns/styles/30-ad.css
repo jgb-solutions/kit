@@ -1,0 +1,170 @@
+/* Ad slot: a reserved height, a label, the network's element over a house ad.
+   Component tokens: --ad-height, --ad-radius. */
+:where([data-slot='ad-slot']) {
+  --ad-height: 15.625rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+:where([data-slot='ad-slot'][data-size='banner']) {
+  --ad-height: 6.25rem;
+}
+:where([data-slot='ad-slot'][data-size='leaderboard']) {
+  --ad-height: 5.625rem;
+}
+:where([data-slot='ad-slot'][data-size='fluid']) {
+  --ad-height: 17.5rem;
+}
+:where([data-slot='ad-label']) {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: var(--line-height-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* The house ad and the network's element share one cell. They are never seen together: the house
+   ad leaves the moment the element is marked as filled. */
+:where([data-slot='ad-frame']) {
+  display: grid;
+  min-height: var(--ad-height);
+  overflow: hidden;
+  border-radius: var(--ad-radius, var(--radius-card));
+}
+:where([data-slot='ad-frame']) > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+:where([data-slot='ad-unit']) {
+  display: flex;
+  justify-content: center;
+}
+/* Above the still-empty element, so it can be clicked until an ad arrives. */
+:where([data-slot='ad-house']) {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  overflow: hidden;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  /* A wash of the brand colour, so it reads as a promotion and not as an empty box. */
+  background: linear-gradient(135deg, color-mix(in oklab, var(--primary) 12%, var(--card)), var(--card) 70%);
+  color: var(--card-foreground);
+  font-family: var(--font-body);
+  text-decoration: none;
+  transition: border-color var(--duration-base) var(--easing-out);
+}
+@media (hover: hover) {
+  :where([data-slot='ad-house']):hover {
+    border-color: var(--primary);
+  }
+}
+:where([data-slot='ad-house']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:where([data-slot='ad-house-icon']) {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-control);
+}
+:where([data-slot='ad-house-text']) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+:where([data-slot='ad-house-label']) {
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: var(--line-height-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:where([data-slot='ad-house-name']) {
+  font-family: var(--font-display, var(--font-body));
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  line-height: var(--line-height-lg);
+}
+:where([data-slot='ad-house-tagline']) {
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='ad-house-text']) {
+  flex: 1;
+}
+/* Looks like a button; the whole ad is the link. */
+:where([data-slot='ad-house-cta']) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--primary-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: var(--line-height-sm);
+  white-space: nowrap;
+}
+
+/* The tall slots: stacked, with a bigger name. */
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house']) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-6);
+}
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-name']) {
+  font-size: var(--font-size-2xl);
+  line-height: var(--line-height-2xl);
+}
+:where([data-slot='ad-frame']:has([data-ad-status='filled'])) :where([data-slot='ad-house']) {
+  display: none;
+}
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-text']) {
+  flex: none;
+}
+
+/* The house ad's mark: hidden in the short slots; in the tall ones it fills the lower corner, so
+   the card reads as designed, not as a box with space left over. Behind the words. */
+:where([data-slot='ad-house-mark']) {
+  display: none;
+}
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-mark']) {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  bottom: -0.12em;
+  z-index: -1;
+  display: block;
+  color: color-mix(in oklab, var(--primary) 14%, transparent);
+  font-family: var(--font-display, var(--font-body));
+  font-size: 7.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  user-select: none;
+}
+:where([data-slot='ad-house-mark']) :where(img) {
+  display: block;
+  width: 6rem;
+  height: 6rem;
+  margin-bottom: calc(0.12em + var(--space-5));
+  border-radius: var(--radius-card);
+}
+/* The icon is the mark in a tall slot, so it isn't shown twice. */
+:where([data-slot='ad-slot'][data-size='rectangle'], [data-slot='ad-slot'][data-size='fluid']) :where([data-slot='ad-house-icon']) {
+  display: none;
+}

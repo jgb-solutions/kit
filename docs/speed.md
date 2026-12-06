@@ -73,7 +73,8 @@ never throws and never waits past `timeoutMs`, whatever `call` does; `CircuitBre
 exported too.
 
 **Images inside the app's pages** (posters, avatars) that are missing in the browser fall back in the
-component instead: kit/ui's Avatar (and the poster fallback) draws initials on a colour. The failover here is
+component instead: kit/ui's `Avatar` and `Poster` draw the title's initials on a colour when there is no
+picture or it fails to load. The failover here is
 the server's, for images it asks Speed for.
 
 ## Social cards

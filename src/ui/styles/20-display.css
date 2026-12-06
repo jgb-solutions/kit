@@ -238,3 +238,59 @@
   /* A picture that fails to load leaves the initials showing, with no broken-image text over them. */
   color: transparent;
 }
+
+/* Poster: a cover, an upright poster or a wide still. The box holds its shape before the picture
+   arrives. Component tokens: --poster-radius, --poster-tone. */
+:where([data-slot='poster']) {
+  --poster-tone: var(--chart-1);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: var(--poster-radius, var(--radius-card));
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--poster-tone) 30%, var(--card)),
+    color-mix(in oklab, var(--poster-tone) 12%, var(--card))
+  );
+  color: color-mix(in oklab, var(--poster-tone) 45%, var(--card-foreground));
+  font-family: var(--font-display, var(--font-body));
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+:where([data-slot='poster'][data-ratio='portrait']) {
+  aspect-ratio: 2 / 3;
+}
+:where([data-slot='poster'][data-ratio='wide']) {
+  aspect-ratio: 16 / 9;
+}
+:where([data-slot='poster'][data-tone='2']) {
+  --poster-tone: var(--chart-2);
+}
+:where([data-slot='poster'][data-tone='3']) {
+  --poster-tone: var(--chart-3);
+}
+:where([data-slot='poster'][data-tone='4']) {
+  --poster-tone: var(--chart-4);
+}
+:where([data-slot='poster'][data-tone='5']) {
+  --poster-tone: var(--chart-5);
+}
+/* The initials grow with the box: a quarter of its width, between 14 and 48 px. */
+:where([data-slot='poster-fallback']) {
+  font-size: clamp(0.875rem, 25cqi, 3rem);
+}
+:where([data-slot='poster-image']) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* A picture that fails to load leaves the initials showing, with no broken-image text over them. */
+  color: transparent;
+}

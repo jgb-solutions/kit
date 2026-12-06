@@ -458,60 +458,76 @@ nativeTheme(theme, 'dark') // { colors: { background: '#0b0b0e', … }, radius, 
 Plain HTML elements with `data-slot`, `data-variant` and state attributes, styled by `@jgb-solutions/kit/ui/core.css` from the page's tokens. No behaviour library, no class strings and no runtime styles: each renders on the server as it will look, and an app bundles only the ones it imports (`bun run check:size`: a Button costs about 0.5 kB gzipped, all of them under 3 kB, the stylesheet under 5 kB). Names, parts and variants follow shadcn's.
 
 - **Components:** `Button` (`primary`, `secondary`, `outline`, `ghost`, `link`, `destructive`, `destructive-solid`; `sm`, `md`, `lg`, `icon`, `icon-sm`; `busy`), `Badge`, `Chip` and `ChipCount`, `Card` and its parts (`CardHeader`, `CardTitle`, `CardDescription`, `CardAction`, `CardContent`, `CardFooter`, `CardLink`), `Avatar`, `Field` and its parts (`FieldLabel`, `FieldDescription`, `FieldError`, `FieldGroup`, `FieldSet`, `FieldLegend`), `Input`, `Textarea`, `Checkbox`, `Radio`, `Switch`, `NativeSelect`, `Alert` and its parts, `Empty` and its parts, `Skeleton`, `Spinner`, `Separator`, `Kbd`, `VisuallyHidden`.
+- **Dialogs and drawers** are the browser's own `<dialog>`, opened as a modal: `Dialog`, `AlertDialog`, `ConfirmDialog` and `Drawer` (`side`: `bottom`, `top`, `start`, `end`), with `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogBody`, `DialogFooter`, `DialogClose` and `DrawerHandle`. The browser keeps focus inside, makes the page behind inert, and closes on Escape and on the phone's Back; the kit adds the exit animation in every browser, a press outside to close (`dismiss`: `any`, `escape`, `none`), focus back to the opening button (`finalFocus`, or `{...focusBackTo(button)}`), and the title and description wired to the dialog's name. `data-autofocus` on a field or button says where focus starts. No behaviour library and no inline styles: a confirm costs about 2 kB gzipped and opens with no loading step.
+
+  ```tsx
+  const [open, setOpen] = useState(false)
+  <Button variant="destructive" onClick={() => setOpen(true)}>Delete</Button>
+  <ConfirmDialog
+    open={open}
+    onOpenChange={setOpen}
+    title="Delete this station?"
+    description="This can't be undone."
+    cancelLabel="Keep it"
+    confirmLabel="Delete station"
+    tone="destructive"
+    onConfirm={deleteStation}
+  />
+  ```
+
+  `ConfirmDialog` starts on Cancel, ignores a press outside, and stays open and busy while `onConfirm`'s promise runs; if it rejects, the dialog stays open. Its `tone="destructive"` is the one place for the solid red button (`--destructive-solid`, which a dark theme sets to a strong red). To know: where the browser has no `@starting-style` (Safari before 17.5) a dialog appears without its enter animation; in Safari the page behind can still scroll under a finger at the end of a sheet; a drawer closes by its buttons, Escape or a press outside, not by a swipe.
+
 - **`render`** draws a component as another element, which keeps its own meaning: `<Button render={<a href="/docs" />}>`.
 - **Styling.** Every rule sits inside `:where()`, so it weighs nothing: a class of yours always wins, and with Tailwind the stylesheet goes in the components layer so utilities win too. An app changes the look with its theme, with the component tokens (`--button-weight`, `--card-shadow`, `--card-border`, `--badge-radius`, `--chip-radius`, `--avatar-radius`, `--field-bg`) or by styling a slot in its own CSS (`[data-slot='button'] { … }`). `className` is for layout.
 - **Accessibility.** Native controls, restyled: keyboard, forms and screen readers work as they always do. One 2 px focus ring everywhere. A `Field` wires its label, hint and error to its control on the server. On a touch screen every control is at least 44 px. `destructive` is an outline, so delete never looks like the main action, whatever the brand colour. Status is never colour alone.
 - **Words** in the four languages every app ships: `uiTextEn`, `uiTextFr`, `uiTextEs`, `uiTextHt` (each its own export, so a page bundles one).
 - **Content policy.** The stylesheet has no images and no inline styles: a strict Content-Security-Policy needs no exception for it.
 
-### `@jgb-solutions/kit/ui/overlays`: dialogs, drawers, menus, popovers, tooltips (React 19, UI SDK)
+### `@jgb-solutions/kit/ui/overlays`: menus, popovers, tooltips (React 19, UI SDK)
 
-The overlays, on [UI SDK](https://ui-sdk.dev)'s behaviours (focus, dismissal, positioning, ARIA) and styled by `@jgb-solutions/kit/ui/overlays.css` from the same tokens: `Dialog`, `AlertDialog` and `ConfirmDialog`, `Drawer` (any edge), `Menu`, `Popover`, `Tooltip`, each with its parts, plus `OverlayHeader`, `OverlayBody` and `OverlayFooter`. Needs `@ui-sdk/core` and `@ui-sdk/react` at the exact version in `peerDependencies` (optional peers: only this module uses them). Import overlays from here, never from `@ui-sdk/*`.
+What opens next to a button, on [UI SDK](https://ui-sdk.dev)'s behaviours (focus, dismissal, positioning, ARIA) and styled by `@jgb-solutions/kit/ui/overlays.css` from the same tokens: `Menu` (with `AnchoredMenu`), `Popover` and `Tooltip`, each with its parts. Needs `@ui-sdk/core` and `@ui-sdk/react` at the exact version in `peerDependencies` (optional peers: apps that don't import this module don't install them). Dialogs and drawers are not here: they are in `kit/ui`, on the browser's own `<dialog>`.
 
-This is the only part of the design system that carries a behaviour library (about 78 kB gzipped for all six), so it stays out of an app's first load. Each overlay lives in its own file and opens through three helpers from `kit/ui`, which carry none of that code:
+This is the only part of the design system that carries a behaviour library (about 70 kB gzipped for all three), so it stays out of an app's first load. Each menu or popover lives in its own file and opens through three helpers from `kit/ui`, which carry none of that code:
 
 ```tsx
-// DeleteStation.tsx: loaded later
-import { ConfirmDialog, focusBackTo } from '@jgb-solutions/kit/ui/overlays'
-import type { OverlayProps } from '@jgb-solutions/kit/ui'
+// AccountMenu.tsx: loaded later
+import { AnchoredMenu, MenuContent, MenuItem } from '@jgb-solutions/kit/ui/overlays'
+import { focusBackTo, type OverlayProps } from '@jgb-solutions/kit/ui'
 
-export default function DeleteStation({ open, onOpenChange, anchor }: OverlayProps) {
+export default function AccountMenu({ open, onOpenChange, anchor }: OverlayProps) {
   return (
-    <ConfirmDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      {...focusBackTo(anchor)}
-      title="Delete this station?"
-      description="This can't be undone."
-      cancelLabel="Keep it"
-      confirmLabel="Delete station"
-      tone="destructive"
-      onConfirm={deleteStation}
-    />
+    <AnchoredMenu open={open} onOpenChange={onOpenChange} anchor={anchor ?? null} onAction={choose}>
+      <MenuContent {...focusBackTo(anchor)} align="end">
+        <MenuItem value="account">Your account</MenuItem>
+        <MenuItem value="sign-out" destructive>
+          Sign out
+        </MenuItem>
+      </MenuContent>
+    </AnchoredMenu>
   )
 }
 
 // The page: in the first load
 import { Button, LazyOverlay, lazyOverlay, useOverlay } from '@jgb-solutions/kit/ui'
-const deleteStation = lazyOverlay(() => import('./DeleteStation'))
+const accountMenu = lazyOverlay(() => import('./AccountMenu'))
 
-function DeleteButton() {
-  const overlay = useOverlay(deleteStation) // fetches the code when the browser is idle, or on hover, focus or touch
+function AccountButton() {
+  const menu = useOverlay(accountMenu, { popup: 'menu' }) // fetches the code when the browser is idle, or on hover, focus or touch
   return (
     <>
-      <Button variant="destructive" {...overlay.triggerProps} busy={overlay.loading}>
-        Delete
+      <Button variant="secondary" {...menu.triggerProps} busy={menu.loading}>
+        Account
       </Button>
-      <LazyOverlay state={overlay} />
+      <LazyOverlay state={menu} />
     </>
   )
 }
 ```
 
-- The button is plain HTML from the first paint. Nothing of the overlay renders, on the server or in the browser, until it is first opened. A failed download closes the overlay and the next press tries again.
-- A menu or popover opens next to its button with `<MenuContent {...anchoredTo(anchor)}>`; `useOverlay(menu, { popup: 'menu' })` also opens it with the arrow keys.
-- `ConfirmDialog` starts on Cancel, ignores a press outside, and stays open and busy while `onConfirm`'s promise runs. Its `tone="destructive"` is the one place for the solid red button (`--destructive-solid`, which a dark theme sets to a strong red).
-- The page's global stylesheet starts with `@layer ui-sdk;`. Under a Content-Security-Policy, pages with overlays need `style-src-attr 'unsafe-inline'` and a `<meta property="csp-nonce" nonce="…">`: UI SDK positions popups with inline styles. The core components need neither.
+- The button is plain HTML from the first paint. Nothing of the menu renders, on the server or in the browser, until it is first opened. A failed download closes it and the next press tries again.
+- A popover opens next to its button with `<PopoverContent {...anchoredTo(anchor)}>`; `useOverlay(menu, { popup: 'menu' })` also opens a menu with the arrow keys, its first item focused.
+- A menu, popover or tooltip works inside a `Dialog`: it draws above it, and Escape closes it before the dialog.
+- The page's global stylesheet starts with `@layer ui-sdk;`. Under a Content-Security-Policy, pages with a menu, popover or tooltip need `style-src-attr 'unsafe-inline'` and a `<meta property="csp-nonce" nonce="…">`: UI SDK positions popups with inline styles. The core components, dialogs and drawers included, need neither.
 
 ## What goes in, and what never goes in
 

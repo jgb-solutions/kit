@@ -34,7 +34,7 @@ jobs:
       # an app bundle using them holds no admin or React code, and kit/admin renders with React alone.
       - run: bun run check:install
       # kit/admin and kit/account in a real browser: axe (WCAG 2.1 AA) in light and dark, desktop and phone, and each component's behaviour.
-      - run: bunx playwright install --with-deps chromium
+      - run: bunx playwright install --with-deps chromium firefox webkit
       - run: bun run test:e2e
       # kit/account's review screenshots (both themes, desktop and phone, web and Expo) for the owner's UI review.
       - run: bun run screenshots:account

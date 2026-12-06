@@ -32,6 +32,27 @@ export {
   type Tone,
 } from './display'
 export {
+  AlertDialog,
+  ConfirmDialog,
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Drawer,
+  DrawerHandle,
+  focusBackTo,
+  type AlertDialogProps,
+  type ConfirmDialogProps,
+  type DialogCloseProps,
+  type DialogDismiss,
+  type DialogProps,
+  type DrawerProps,
+  type FinalFocus,
+} from './dialog'
+export {
   Alert,
   AlertActions,
   AlertDescription,

@@ -34,6 +34,13 @@ for (const [label, viewport, mobile] of SIZES) {
       await page.waitForTimeout(250)
       await page.screenshot({ path: `${DIR}/showcase-app-frame-${look}-${label}.png` })
       if (mobile) {
+        // Its menu drawer: everything that isn't in the tab bar.
+        await page.getByRole('button', { name: 'Menu' }).click()
+        await page.getByRole('dialog', { name: 'Menu' }).waitFor()
+        await page.waitForTimeout(600)
+        await page.screenshot({ path: `${DIR}/showcase-app-frame-menu-${look}-${label}.png` })
+      }
+      if (mobile) {
         // The phone's menu: the pages and the controls, in a drawer.
         await page.goto(`${BASE}/?${query}`)
         await page.locator('html[data-alive]').waitFor({ state: 'attached' })

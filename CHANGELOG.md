@@ -2,7 +2,9 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## Unreleased (0.9.0)
+## 0.9.0-beta.2
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 
 - **Security:** `localizedPath` and `stripLocale` (and `defaultLocaleRedirect`) no longer return protocol-relative paths. `/fr//evil.com`, `//evil.com` and the backslash forms (`/fr/\\evil.com`) used to come back as `//evil.com` or `/\\evil.com`, which browsers read as another site; every result now starts with exactly one `/`, with query and hash kept.
 

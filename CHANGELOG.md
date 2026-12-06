@@ -2,7 +2,9 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## Unreleased (0.9.0)
+## 0.9.0-beta.1
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 
 - `kit/ui/overlays` (new): `Dialog`, `AlertDialog`, `ConfirmDialog`, `Drawer`, `Menu`, `Popover` and `Tooltip` on UI SDK's behaviours, styled by `@jgb-solutions/kit/ui/overlays.css`. `@ui-sdk/core` and `@ui-sdk/react` are new optional peer dependencies, pinned to the exact version the kit is tested with, and needed only by this module.
 - `kit/ui`: `lazyOverlay`, `useOverlay` and `LazyOverlay` keep an app's overlays (and UI SDK) out of its first load: the code arrives when the browser is idle or on hover, focus or touch of the button that opens it.

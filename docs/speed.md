@@ -83,7 +83,7 @@ the server's, for images it asks Speed for.
 const card = await cards.getCard({
   locale: 'fr', // en, fr, es or ht: the text is already in this language
   format: 'link', // link 1200×630 (the default), square 1080×1080, portrait 1000×1500, story 1080×1920
-  emoji: { emoji: '🐶', title: 'Chien', subtitle: 'Un ami fidèle', label: 'Animaux' },
+  emoji: { emoji: '🐶', title: 'Chien', subtitle: 'Un ami fidèle', label: 'Animaux', address: 'example.com/fr/emoji/chien' },
   // or: page: { title: 'Animaux', subtitle: '…', emoji: ['🐶', '🐱'] }
 })
 // { url: 'https://…/….png', width: 1200, height: 630, contentType: 'image/png', created: true, key: '…' }
@@ -93,6 +93,8 @@ const card = await cards.getCard({
   `canceled`, `unauthenticated`, `forbidden`, `invalid_input`, `rate_limited`, `unavailable`,
   `bad_response`, `not_configured` or `failed`. Pass `{ signal }` as its second argument to stop it sooner.
   Pages should use `getCardOr`.
+- **The page's address** (`address`, optional on both templates) shows in the card's footer in place of
+  the app's domain: host and path, no scheme, up to 80 characters. It is part of the card's identity.
 - **Same input, same URL.** Speed draws a card once and stores it; asking again returns the stored URL.
 - **Checked answers.** A card whose address isn't HTTPS (or carries a user name or password), without a
   size, or with a malformed `key` is refused as `bad_response`. `key` is an identifier: never use it as a

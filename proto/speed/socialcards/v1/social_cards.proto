@@ -63,6 +63,11 @@ message EmojiCard {
   string subtitle = 3;
   // A small line above the name, e.g. its category. Up to 40 characters.
   string label = 4;
+  // Optional page address shown in the card's footer instead of the app's
+  // domain: host and path without a scheme, e.g.
+  // "example.com/ht/emoji/firecracker". Up to 80 characters, no
+  // spaces; it must start with a host name. Part of the card's key.
+  string address = 5;
 }
 
 // Any other page (home, category, list): a title, a line and up to 4 emoji.
@@ -73,6 +78,11 @@ message PageCard {
   string subtitle = 2;
   // 0 to 4 emoji, each as in EmojiCard.emoji.
   repeated string emoji = 3;
+  // Optional page address shown in the card's footer instead of the app's
+  // domain: host and path without a scheme, e.g.
+  // "example.com/ht/emoji/firecracker". Up to 80 characters, no
+  // spaces; it must start with a host name. Part of the card's key.
+  string address = 4;
 }
 
 message GetCardResponse {

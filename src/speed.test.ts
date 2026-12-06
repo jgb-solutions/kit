@@ -99,6 +99,19 @@ describe('createSocialCardsClient', () => {
     expect(call?.request.template.value).toMatchObject({ title: 'Bèt', subtitle: '', emoji: ['🐶', '🐱'] })
   })
 
+  test("sends the page's address when given, and an empty one when not", async () => {
+    const speed = fakeSpeed(() => card())
+    const cards = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: speed.fetch })
+    await cards.getCard({ locale: 'fr', emoji: { emoji: '🧨', title: 'Pétard', address: 'example.com/fr/emoji/petard' } })
+    await cards.getCardOr({ locale: 'en', page: { title: 'Animals', address: 'example.com/en/animals' } }, { url: '/og.png' })
+    await cards.getCard({ locale: 'en', page: { title: 'Home' } })
+    expect(speed.seen.map((call) => call.request.template.value?.address)).toEqual([
+      'example.com/fr/emoji/petard',
+      'example.com/en/animals',
+      '',
+    ])
+  })
+
   test('maps the answer', async () => {
     const cards = createSocialCardsClient({ url: URL_BASE, token: TOKEN, fetch: fakeSpeed(() => card({ created: false })).fetch })
     expect(await cards.getCard({ locale: 'en', page: { title: 'Home' } })).toEqual({

@@ -33,7 +33,8 @@ test('a row that overflows has its arrows at the top right, each disabled at its
 
   await next.click()
   await expect(previous).toBeEnabled()
-  expect(await track.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50)
+  // The row glides there (instantly for people who ask for less motion).
+  await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50)
   // To the far end: the forward arrow gives up, the back one still works.
   await track.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: 'instant' }))
   await expect(next).toBeDisabled()
@@ -69,7 +70,7 @@ test('right to left: forward still means further along the row', async ({ page }
   await expect(row.getByRole('button', { name: 'Next: New this week' })).toBeEnabled()
   await row.getByRole('button', { name: 'Next: New this week' }).click()
   await expect(row.getByRole('button', { name: 'Previous: New this week' })).toBeEnabled()
-  expect(await track.evaluate((el) => el.scrollLeft)).toBeLessThan(-50)
+  await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBeLessThan(-50)
 })
 
 test('share buttons are plain links in the one order; copy says so', async ({ page, context, browserName }) => {
@@ -143,7 +144,8 @@ for (const info of PAGES) {
     test.skip(!['phone', 'iphone'].includes(testInfo.project.name), 'touch screens')
     await page.goto(`${BASE}${info.path}`)
     await alive(page)
-    const report = await page.evaluate(checkTouchTargets, { within: 'header, main' })
+    // A link-style button reads as a link in a line of text, and follows the line like one.
+    const report = await page.evaluate(checkTouchTargets, { within: 'header, main', ignore: '[data-variant="link"]' })
     expect(report.small, 'controls under 44 px').toEqual([])
     expect(report.covered, "buttons under a neighbour's touch area").toEqual([])
     expect(report.tiny, 'text under 12 px').toEqual([])

@@ -5,6 +5,7 @@
  * server as it will look, and an app bundles only the ones it imports. Names, parts and variants
  * follow shadcn's.
  */
+export { AdSlot, pickHouseAd, type AdSize, type AdSlotProps, type HouseAd } from './ad'
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './button'
 export {
   Avatar,
@@ -22,12 +23,14 @@ export {
   ChipCount,
   initials,
   Kbd,
+  Poster,
   Separator,
   VisuallyHidden,
   type AvatarProps,
   type BadgeProps,
   type CardProps,
   type ChipProps,
+  type PosterProps,
   type SeparatorProps,
   type Tone,
 } from './display'
@@ -94,5 +97,19 @@ export {
   type OverlayState,
   type UseOverlayOptions,
 } from './lazy'
+export {
+  Rail,
+  RailArrows,
+  RailDescription,
+  RailHeader,
+  RailHeading,
+  RailItem,
+  RailMore,
+  RailTitle,
+  RailTrack,
+  type RailArrowsProps,
+  type RailProps,
+} from './rail'
 export { cx, type RenderProp } from './render'
+export { ShareButtons, shareEmailHref, shareLinks, type ShareButtonsProps, type ShareNetwork } from './share'
 export { uiTextEn, uiTextEs, uiTextFr, uiTextHt, type UiText } from './text'

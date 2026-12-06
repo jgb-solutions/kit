@@ -110,6 +110,39 @@ export function Avatar({ name, src, size = 'md', decorative = false, ...props }:
   )
 }
 
+export type PosterProps = Omit<ComponentProps<'span'>, 'children'> & {
+  /** The title of the film, album, station or channel: the initials and the colour come from it. */
+  name: string
+  src?: string | null | undefined
+  /** The picture's shape: a square cover, an upright poster, a wide still. */
+  ratio?: 'square' | 'portrait' | 'wide'
+  /** The title is written right next to it, so screen readers skip the picture. */
+  decorative?: boolean
+  /** Pictures above the fold load at once (`eager`); the rest when they come near the screen. */
+  loading?: 'lazy' | 'eager'
+}
+/**
+ * A cover, poster or logo with a fallback: the box keeps its shape before the picture arrives (so
+ * nothing shifts), and shows the title's initials on a colour made from the title when there is no
+ * picture or it fails to load. Its width comes from where it sits.
+ */
+export function Poster({ name, src, ratio = 'square', decorative = false, loading = 'lazy', ...props }: PosterProps) {
+  return (
+    <span
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
+      {...props}
+      data-slot="poster"
+      data-ratio={ratio}
+      data-tone={avatarTone(name)}
+    >
+      <span data-slot="poster-fallback" aria-hidden="true">
+        {initials(name)}
+      </span>
+      {src ? <img data-slot="poster-image" src={src} alt="" loading={loading} decoding="async" /> : null}
+    </span>
+  )
+}
+
 export type SeparatorProps = ComponentProps<'div'> & { orientation?: 'horizontal' | 'vertical'; decorative?: boolean }
 /** A divider. Decorative by default; with `decorative={false}` it is announced as a separator. */
 export function Separator({ orientation = 'horizontal', decorative = true, ...props }: SeparatorProps) {

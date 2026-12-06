@@ -21,6 +21,7 @@ const FILES: [path: string, budget: number][] = [
   ['dist/tokens/tailwind.css', 1 * 1024],
   ['dist/ui/core.css', 8 * 1024],
   ['dist/ui/overlays.css', 4 * 1024],
+  ['dist/ui/patterns.css', 4 * 1024],
 ]
 for (const [path, budget] of FILES) {
   if (!existsSync(path)) {
@@ -64,7 +65,14 @@ await cost('kit/ui: Field + Input alone', keep('Field, FieldLabel, FieldError, I
 // Dialogs are the browser's own <dialog>: no behaviour library, so a confirm is part of the first load.
 await cost('kit/ui: ConfirmDialog alone', keep('ConfirmDialog'), 3 * 1024)
 await cost('kit/ui: Dialog and its parts', keep('Dialog, DialogHeader, DialogTitle, DialogBody, DialogFooter, DialogClose'), 3 * 1024)
-await cost('kit/ui: every core component', `import * as all from ${ui}; globalThis.__keep = Object.values(all)`, 6 * 1024)
+await cost(
+  'kit/ui: Rail and its parts',
+  keep('Rail, RailHeader, RailHeading, RailTitle, RailMore, RailArrows, RailTrack, RailItem'),
+  2 * 1024,
+)
+await cost('kit/ui: ShareButtons alone', keep('ShareButtons'), 2 * 1024)
+await cost('kit/ui: AdSlot alone', keep('AdSlot, pickHouseAd'), 1.5 * 1024)
+await cost('kit/ui: every core component', `import * as all from ${ui}; globalThis.__keep = Object.values(all)`, 9 * 1024)
 await cost(
   'kit/tokens: nativeTheme + a theme',
   `import { nativeTheme, neutralTheme } from ${tokens}; globalThis.__keep = [nativeTheme, neutralTheme]`,

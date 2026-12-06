@@ -18,8 +18,14 @@ const { roleOf, canOpenAdmin } = defineRoles({ roles: ['user', 'admin'], default
 const ac = createAccessControl({ ...defaultStatements })
 const roles = { user: ac.newRole({ ...userAc.statements }), admin: ac.newRole({ ...adminAc.statements }) }
 const PASSWORD = 'correct horse battery'
+// Rate limits count in fixed windows on the clock; a frozen clock keeps a test's attempts in one window
+// (slow password hashing could otherwise cross a window's edge and restart the count).
+const frozenClock = () => 1_800_000_000_000
 
-async function setup(rateLimit: AuthServerRateLimit = { storage: memoryRateLimit() }, limits: 'e2e' | 'production-like' = 'e2e') {
+async function setup(
+  rateLimit: AuthServerRateLimit = { storage: memoryRateLimit(frozenClock) },
+  limits: 'e2e' | 'production-like' = 'e2e',
+) {
   const db = new Database(':memory:')
   const options = standardAuthOptions({
     appName: 'Example',
@@ -231,7 +237,7 @@ describe('authServer rate limits (Better Auth skips them on direct auth.api call
 
   test("counts under Better Auth's own keys, in the store it is given", async () => {
     const keys: string[] = []
-    const inner = memoryRateLimit()
+    const inner = memoryRateLimit(frozenClock)
     const storage: BetterAuthRateLimitStorage = { consume: (key, rule) => (keys.push(key), inner.consume(key, rule)) }
     const { accounts, from } = await setup({ storage })
     from('198.51.100.7')

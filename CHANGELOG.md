@@ -2,6 +2,14 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.8
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- `kit/i18n`: `defineLocales({ locales, defaultLocale })` for a project that serves only some of kit's languages, or puts another one first. It returns the path and negotiation helpers bound to that set (`LOCALES`, `DEFAULT_LOCALE`, `LOCALE_NAMES`, `isLocale`, `localeFromPath`, `stripLocale`, `defaultLocaleRedirect`, `localizedPath`, `alternates`, `negotiate`, `suggestLocale`) and a narrowed `Locale` type (`(typeof LOCALES)[number]`). A language left out has no pages: its prefix is an ordinary path in the default language, hreflang doesn't list it, negotiation never offers it, and a cookie holding it isn't a choice. The protocol-relative guard holds through kept and excluded prefixes alike. It throws on an empty list, a repeat, a language kit has no rules for, or a default outside the list.
+- The top-level exports are unchanged: all four languages, English first. Nothing to do for a project that keeps them.
+- **To know when adopting:** define the set once (for example `packages/core/src/locales.ts`) and import the helpers and the `Locale` type from there everywhere, not from `kit/i18n`, or a page could still route, link or offer a language the project dropped. Translators, plural rules and `kit/i18n/names` take the narrowed type as they are.
+
 ## 0.9.0-beta.7
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

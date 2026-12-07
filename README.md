@@ -246,6 +246,30 @@ const offer = suggestLocale({ acceptLanguage: request.headers.get('accept-langua
 // null: no bar. 'es': show "View this page in Español?", and on a click set the LOCALE_COOKIE cookie and go to localizedPath(path, 'es').
 ```
 
+A project with fewer languages, or another one first, binds the same helpers to its own set, once:
+
+```ts
+// packages/core/src/locales.ts: import these everywhere, not the top-level ones.
+import { defineLocales } from '@jgb-solutions/kit/i18n'
+
+export const {
+  LOCALES,
+  DEFAULT_LOCALE,
+  LOCALE_NAMES,
+  isLocale,
+  localeFromPath,
+  stripLocale,
+  defaultLocaleRedirect,
+  localizedPath,
+  alternates,
+  negotiate,
+  suggestLocale,
+} = defineLocales({ locales: ['en', 'fr', 'es'], defaultLocale: 'en' })
+export type Locale = (typeof LOCALES)[number] // 'en' | 'fr' | 'es'
+```
+
+A language left out has no pages (`/ht/a` is an ordinary path, a 404 for the app), no hreflang link, and is never offered.
+
 Also: `localeFromPath`, `stripLocale`, `defaultLocaleRedirect` (the 301 target for an `/en/…` address), `isLocale`, `negotiate`, `LOCALES`, `LOCALE_NAMES` (each language in its own words). Placeholders are `{name}`; a plural leaf has `one` and `other` (plus `zero`, `two`, `few`, `many` where a language needs them) and takes `count`. Keep the catalogs honest in a test with `checkCatalog(en, fr)`: it lists missing and extra keys, empty strings, plurals without `other`, and placeholders that differ from English.
 
 #### `@jgb-solutions/kit/i18n/names`: country, month and weekday names

@@ -248,6 +248,24 @@ const offer = suggestLocale({ acceptLanguage: request.headers.get('accept-langua
 
 Also: `localeFromPath`, `stripLocale`, `defaultLocaleRedirect` (the 301 target for an `/en/…` address), `isLocale`, `negotiate`, `LOCALES`, `LOCALE_NAMES` (each language in its own words). Placeholders are `{name}`; a plural leaf has `one` and `other` (plus `zero`, `two`, `few`, `many` where a language needs them) and takes `count`. Keep the catalogs honest in a test with `checkCatalog(en, fr)`: it lists missing and extra keys, empty strings, plurals without `other`, and placeholders that differ from English.
 
+#### `@jgb-solutions/kit/i18n/names`: country, month and weekday names
+
+The same words on the server, in every browser and in the Expo app. Never `Intl.DisplayNames` or `Intl.DateTimeFormat` month and weekday names for these: for Haitian Creole, Bun and Safari print "M09" and bare codes, Chrome uses the visitor's language, and Hermes has no `Intl.DisplayNames`, so the page fails to hydrate.
+
+```ts
+import { countryName, countriesByName, monthName, weekdayName } from '@jgb-solutions/kit/i18n/names'
+
+countryName('US', 'fr') // 'États-Unis'
+countryName('us', 'ht') // 'Etazini'
+countryName('ZZ', 'en') // null: fall back to the data's own name, never show the code
+countriesByName('es') // [{ code: 'AF', name: 'Afganistán' }, …] in Spanish alphabetical order
+
+const date = new Date('2026-09-06T12:00:00Z')`${date.getUTCDate()} ${monthName(date.getUTCMonth(), 'ht')} ${date.getUTCFullYear()}` // '6 septanm 2026'
+weekdayName(date.getUTCDay(), 'fr', 'short') // 'dim.'
+```
+
+250 countries (ISO 3166-1 alpha-2, plus XK). English, French and Spanish from CLDR 49; Creole from a hand-kept list (drafts awaiting a native speaker's review), with English for the countries it doesn't name. About 6 kB gzipped, in its own entry. `bun run generate:names` rebuilds the tables.
+
 ### `@jgb-solutions/kit/admin`: the admin panel (React 19)
 
 The admin panel kit for JGB Solutions apps: a React shell, data blocks (sortable tables, rows per page), forms and SVG charts, styled once, accessible (WCAG 2.1 AA), phone-ready, light and dark. Each app builds its own pages from it. It was `@jgb-solutions/admin` until 0.1.5; from kit 0.3.0 it lives here (`import … from '@jgb-solutions/kit/admin'`).

@@ -2,6 +2,12 @@
 
 One package for JGB Solutions apps, in tree-shakable namespaces: the generic plumbing web apps need (Cloudflare Access, Better Auth) the admin panel kit (`kit/admin`), the shared sign-in and account pages (`kit/account`) and the design system (`kit/tokens`, `kit/ui`). An app bundles only the subpaths it imports: one using `kit/access` never ships admin or React code (`bun run check:install` proves it). ESM with TypeScript types, one subpath per module, MIT licensed. The modules run anywhere with Web Crypto and `fetch`: Bun, Node and Cloudflare Workers (`kit/auth/bun` on Bun only, `kit/auth/expo` in React Native, `kit/admin` and `kit/account` in React 19 apps, `kit/account/native` and `kit/shell/native` in Expo).
 
+## How it works
+
+![How the kit works](architecture/kit-architecture.png)
+
+The source and how to update it: [architecture/](architecture/README.md).
+
 ```bash
 bun add @jgb-solutions/kit
 ```

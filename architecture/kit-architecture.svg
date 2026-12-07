@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1240" width="1600" height="1240">
+  <defs>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="2.2" fill="#f2c94c" opacity="0.45"/></pattern>
+    <pattern id="dotsBlue" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="2" fill="#4fc3f7" opacity="0.35"/></pattern>
+    <pattern id="dotsPink" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="2" fill="#ff5c8a" opacity="0.28"/></pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a1a1a"/></marker>
+    <style>
+      text { font-family: "Chalkboard SE", "Comic Sans MS", "Comic Neue", cursive; fill: #1a1a1a; }
+      .title { font-size: 64px; font-weight: 700; } .sub { font-size: 22px; } .ph { font-size: 30px; font-weight: 700; }
+      .h { font-size: 21px; font-weight: 700; } .t { font-size: 17px; } .s { font-size: 14.5px; } .tiny { font-size: 12.5px; }
+      .panel { stroke: #1a1a1a; stroke-width: 5; } .box { stroke: #1a1a1a; stroke-width: 3.5; }
+      .line { stroke: #1a1a1a; stroke-width: 4; fill: none; marker-end: url(#arrow); } .dash { stroke: #1a1a1a; stroke-width: 3; fill: none; stroke-dasharray: 9 7; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1600" height="1240" fill="#fff8e7"/><rect width="1600" height="1240" fill="url(#dots)"/>
+  <g transform="rotate(-1.2 800 80)"><rect x="38" y="30" width="1524" height="104" fill="#1a1a1a"/><rect x="30" y="22" width="1524" height="104" fill="#7c4dff" class="panel"/><text x="60" y="96" class="title" style="fill:#fff">KIT</text><text x="600" y="72" class="sub" style="fill:#fff;font-weight:700">How the whole thing works!</text><text x="600" y="104" class="sub" style="fill:#fff">@jgb-solutions/kit · one npm package of shared plumbing for our apps</text></g>
+  <g><rect x="38" y="168" width="340" height="340" fill="#1a1a1a"/><rect x="30" y="160" width="340" height="340" fill="#fff" class="panel"/><text x="50" y="198" class="ph">1. Who uses it</text><text x="50" y="224" class="s">Our own apps, web and mobile</text></g>
+  <rect x="72" y="250" width="76" height="126" rx="14" fill="#4fc3f7" class="box"/><rect x="82" y="264" width="56" height="90" rx="4" fill="#fff" class="box" style="stroke-width:2"/><text x="110" y="315" text-anchor="middle" class="s" style="font-weight:700">Expo</text>
+  <rect x="182" y="260" width="134" height="88" rx="6" fill="#4fc3f7" class="box"/><rect x="192" y="270" width="114" height="64" fill="#fff" class="box" style="stroke-width:2"/><text x="249" y="310" text-anchor="middle" class="s">web app</text><path d="M170 348 h158 l-12 18 h-134 z" fill="#ddd" class="box"/>
+  <text x="250" y="380" text-anchor="middle" class="s">Bun · Workers · Node</text>
+  <path d="M60 402 h290 a10 10 0 0 1 10 10 v50 a10 10 0 0 1 -10 10 h-200 l-28 22 l6 -22 h-68 a10 10 0 0 1 -10 -10 v-50 a10 10 0 0 1 10 -10 z" fill="#fff" class="box"/><text x="76" y="430" class="t">“I import only the</text><text x="76" y="453" class="t">parts I need.”</text>
+  <path d="M372 330 L420 330" class="line" style="stroke-width:4"/>
+  <g><rect x="438" y="168" width="400" height="340" fill="#1a1a1a"/><rect x="430" y="160" width="400" height="340" fill="#fff" class="panel"/><rect x="430" y="160" width="400" height="340" fill="url(#dotsBlue)"/><text x="450" y="198" class="ph">2. The front door</text><text x="450" y="224" class="s">Published on npm, MIT licensed</text></g>
+  <path d="M470 318 a32 32 0 0 1 30 -44 a44 44 0 0 1 82 -10 a36 36 0 0 1 62 22 a28 28 0 0 1 4 56 h-170 a26 26 0 0 1 -8 -24 z" fill="#ff8a80" class="box"/><text x="558" y="322" text-anchor="middle" class="h">NPM</text>
+  <text x="452" y="372" class="t">bun add @jgb-solutions/kit</text>
+  <text x="452" y="400" class="t">Releases carry build provenance</text>
+  <text x="452" y="428" class="s">Betas go under the next tag,</text>
+  <text x="452" y="450" class="s">stable ones under latest</text>
+  <text x="452" y="484" class="s">Source and issues live on GitHub.</text>
+  <g transform="translate(752 314) rotate(-10)"><polygon points="0,-48 12,-20 44,-30 26,-4 52,14 20,18 24,50 0,30 -24,50 -20,18 -52,14 -26,-4 -44,-30 -12,-20" fill="#ffd93d" class="box"/><text x="0" y="5" text-anchor="middle" class="s" style="font-weight:700">MIT</text></g>
+  <path d="M832 330 L878 330" class="line" style="stroke-width:4"/>
+  <g><rect x="898" y="168" width="672" height="610" fill="#1a1a1a"/><rect x="890" y="160" width="672" height="610" fill="#fff" class="panel"/><text x="910" y="198" class="ph">3. Where it runs: the modules</text><text x="910" y="224" class="s">35 subpaths · each one a separate import</text></g>
+  <rect x="910" y="240" width="310" height="150" rx="10" fill="#a0f0c0" class="box" style="stroke-width:2.5"/><text x="924" y="266" class="h">Sign-in</text><text x="924" y="290" class="s">auth: Better Auth preset,</text><text x="924" y="311" class="s">passkeys, roles, usernames</text><text x="924" y="332" class="s">auth/bun · orpc · rules · server</text><text x="924" y="353" class="s">cache · redis · browser · expo</text><text x="924" y="374" class="s">access: server-side checks</text>
+  <rect x="1232" y="240" width="310" height="150" rx="10" fill="#bfe8ff" class="box" style="stroke-width:2.5"/><text x="1246" y="266" class="h">Screens</text><text x="1246" y="290" class="s">account: sign-in and account</text><text x="1246" y="311" class="s">pages (web, and Expo native)</text><text x="1246" y="332" class="s">admin: admin panel (React 19)</text><text x="1246" y="353" class="s">shell/native: app drawer</text><text x="1246" y="374" class="s">products: our products list</text>
+  <rect x="910" y="402" width="310" height="128" rx="10" fill="#ffd93d" class="box" style="stroke-width:2.5"/><text x="924" y="428" class="h">Design system</text><text x="924" y="452" class="s">tokens: colours and themes</text><text x="924" y="473" class="s">(CSS, Tailwind, native)</text><text x="924" y="494" class="s">ui: components, overlays,</text><text x="924" y="515" class="s">patterns, share icons</text>
+  <rect x="1232" y="402" width="310" height="128" rx="10" fill="#d6c8ff" class="box" style="stroke-width:2.5"/><text x="1246" y="428" class="h">Helpers</text><text x="1246" y="452" class="s">i18n: four languages, names</text><text x="1246" y="473" class="s">testing: shared checks</text><text x="1246" y="494" class="s">speed: typed client for our</text><text x="1246" y="515" class="s">image service (social cards)</text>
+  <rect x="910" y="544" width="632" height="96" rx="10" fill="#fff3c4" class="box" style="stroke-width:2.5"/><text x="924" y="570" class="h">Tree-shakable</text><text x="924" y="594" class="s">An app bundles only the subpaths it imports.</text><text x="924" y="615" class="s">An install check proves a sign-in-only app never ships admin or React code.</text>
+  <text x="912" y="668" class="s">Runs anywhere with Web Crypto and fetch: Bun, Node, Cloudflare Workers;</text>
+  <text x="912" y="690" class="s">React 19 modules in web apps; native modules in Expo (React Native).</text>
+  <text x="912" y="726" class="tiny">One file per module in src/, one entry in the package exports.</text>
+  <text x="912" y="748" class="tiny">ESM with TypeScript types. No app logic, no business rules.</text>
+  <g><rect x="38" y="538" width="800" height="240" fill="#1a1a1a"/><rect x="30" y="530" width="800" height="240" fill="#fff" class="panel"/><rect x="30" y="530" width="800" height="240" fill="url(#dotsPink)"/><text x="50" y="568" class="ph">4. What it builds on</text><text x="50" y="594" class="s">Outside libraries: optional, so an app installs only what it uses</text></g>
+  <rect x="52" y="612" width="240" height="152" rx="10" fill="#ffb4b4" class="box" style="stroke-width:2.5"/><text x="66" y="638" class="h">Optional peers</text><text x="66" y="662" class="s">Better Auth + passkeys</text><text x="66" y="683" class="s">oRPC (typed server calls)</text><text x="66" y="704" class="s">UI SDK (components)</text><text x="66" y="725" class="s">React 19 · React Native</text><text x="66" y="746" class="s">Connect-ES + protobuf</text>
+  <path d="M296 688 L334 688" class="line" style="stroke-width:4"/>
+  <rect x="340" y="612" width="230" height="70" rx="10" fill="#a0f0c0" class="box" style="stroke-width:2.5"/><text x="354" y="638" class="h">One dependency</text><text x="354" y="662" class="s">jose, for signed tokens</text>
+  <rect x="340" y="692" width="230" height="70" rx="10" fill="#d6c8ff" class="box" style="stroke-width:2.5"/><text x="354" y="718" class="h">Speed's API, copied</text><text x="354" y="742" class="s">proto file, code generated</text>
+  <path d="M574 652 L612 652" class="line" style="stroke-width:4"/>
+  <rect x="618" y="612" width="190" height="152" rx="10" fill="#ffd93d" class="box" style="stroke-width:2.5"/><text x="632" y="638" class="h">Generated</text><text x="632" y="662" class="s">src/speed/gen is</text><text x="632" y="683" class="s">rewritten by buf;</text><text x="632" y="704" class="s">CI fails if it</text><text x="632" y="725" class="s">drifts from proto</text>
+  <path d="M890 694 L838 694" class="line" style="stroke-width:4"/>
+  <g><rect x="38" y="808" width="520" height="400" fill="#1a1a1a"/><rect x="30" y="800" width="520" height="400" fill="#fff" class="panel"/><text x="50" y="838" class="ph">5. Shipping a change</text><text x="50" y="864" class="s">Pull request → checks → release → npm</text></g>
+  <rect x="58" y="886" width="464" height="42" rx="10" fill="#bfe8ff" class="box"/><text x="78" y="913" class="t">1 · Install · audit · format · types</text>
+  <path d="M290 930 L290 944" class="line" style="stroke-width:3"/>
+  <rect x="58" y="946" width="464" height="42" rx="10" fill="#a0f0c0" class="box"/><text x="78" y="973" class="t">2 · Proto check · unit tests · build</text>
+  <path d="M290 990 L290 1004" class="line" style="stroke-width:3"/>
+  <rect x="58" y="1006" width="464" height="42" rx="10" fill="#ffd93d" class="box"/><text x="78" y="1033" class="t">3 · Package, size and install checks</text>
+  <path d="M290 1050 L290 1064" class="line" style="stroke-width:3"/>
+  <rect x="58" y="1066" width="464" height="42" rx="10" fill="#ffb4b4" class="box"/><text x="78" y="1093" class="t">4 · E2E in 3 browsers · screenshots on PRs</text>
+  <text x="58" y="1140" class="s">Then a GitHub Release (the tag must match</text>
+  <text x="58" y="1162" class="s">the version) runs the publish job on GitHub-hosted runners.</text>
+  <g><rect x="588" y="808" width="470" height="400" fill="#1a1a1a"/><rect x="580" y="800" width="470" height="400" fill="#fff" class="panel"/><rect x="580" y="800" width="470" height="400" fill="url(#dotsBlue)"/><text x="600" y="838" class="ph">6. Scheduled jobs</text><text x="600" y="864" class="s">No scheduled jobs. Releases trigger everything.</text></g>
+  <rect x="604" y="880" width="200" height="70" rx="10" fill="#e8f7ee" class="box" style="stroke-width:2.5"/><text x="618" y="906" class="h">Release published</text><text x="618" y="930" class="s">npm publish + showcase</text>
+  <path d="M808 915 L830 915" class="line" style="stroke-width:4"/>
+  <rect x="834" y="880" width="194" height="70" rx="10" fill="#ffd93d" class="box" style="stroke-width:2.5"/><text x="848" y="906" class="h">showcase branch</text><text x="848" y="930" class="s">moves to the tag</text>
+  <path d="M931 954 L931 990" class="line" style="stroke-width:4"/>
+  <rect x="604" y="994" width="424" height="78" rx="10" fill="#bfe8ff" class="box" style="stroke-width:2.5"/><text x="618" y="1020" class="h">Cloudflare Workers Builds</text><text x="618" y="1044" class="s">builds the static showcase site</text><text x="618" y="1065" class="s">live at ui.jgb.solutions: tokens and ui, every theme</text>
+  <text x="604" y="1112" class="s">The showcase shows what is on npm, not main.</text>
+  <text x="604" y="1134" class="s">Other branches get preview addresses.</text>
+  <text x="604" y="1170" class="tiny">No Cloudflare token is stored in this repo.</text>
+  <g><rect x="1088" y="808" width="482" height="400" fill="#1a1a1a"/><rect x="1080" y="800" width="482" height="400" fill="#fff" class="panel"/><text x="1100" y="838" class="ph">7. By the numbers</text><text x="1100" y="864" class="s">What the repo holds today</text></g>
+  <text x="1110" y="906" class="t">Version 0.9.0-beta.9 (next tag)</text>
+  <text x="1110" y="932" class="s">Stable on npm: latest is 0.8.1</text>
+  <text x="1110" y="976" class="t">35 subpaths in the package</text>
+  <text x="1110" y="1002" class="s">40 unit and integration test files</text>
+  <text x="1110" y="1028" class="s">18 end-to-end specs in 3 browsers</text>
+  <text x="1110" y="1070" class="t">Build, CI and publish all use Bun</text>
+  <rect x="1110" y="1090" width="410" height="100" rx="10" fill="#fff3c4" class="box" style="stroke-width:2.5"/><text x="1124" y="1116" class="h">Why one package</text><text x="1124" y="1140" class="s">Sign-in, admin, accounts and the look</text><text x="1124" y="1161" class="s">are written once and used by every app.</text>
+  <g transform="translate(1440 1010) rotate(8)"><polygon points="0,-48 12,-20 44,-30 26,-4 52,14 20,18 24,50 0,30 -24,50 -20,18 -52,14 -26,-4 -44,-30 -12,-20" fill="#ff9fc8" class="box"/><text x="0" y="5" text-anchor="middle" class="s" style="font-weight:700">MIT</text></g>
+  <text x="800" y="1230" text-anchor="middle" class="tiny">Drawn by Control Center · 2026-12-07 · source: README.md, package.json, CHANGELOG.md, proto/README.md, showcase/wrangler.jsonc, .github/workflows/ (main @ ea4a1fc)</text>
+</svg>

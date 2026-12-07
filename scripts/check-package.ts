@@ -42,6 +42,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   './account': ['react'],
   './account/native': ['react', 'react-native', 'react-native-svg'],
   './shell/native': ['react', 'react-native'],
+  './products': [],
+  './products/native': ['react', 'react-native', 'react-native-svg'],
   './tokens': [],
   './ui': ['react'],
   // The one module that carries a behaviour library: an app loads it after first paint.
@@ -69,6 +71,7 @@ const OPTIONAL_PEERS = [
 const NOT_LOADED_HERE: Record<string, string[]> = {
   './account/native': ['SignInOrUp'],
   './shell/native': ['ShellProvider', 'HeaderActions', 'HeaderTitle', 'SideDrawer', 'SearchOverlay', 'openSearch', 'shellText'],
+  './products/native': ['JgbProductsScreen', 'ProductsShowcase', 'JgbCredit', 'JgbLogo', 'openProduct', 'useJgbProducts', 'productsText'],
 }
 
 const packageOf = (specifier: string) =>
@@ -133,9 +136,10 @@ if (existsSync('dist/account.js')) {
     if (!(name in account)) problems.push(`./account doesn't export ${name}`)
 }
 
-// kit/shell/native: the production JSX runtime (React Native doesn't load in Bun, so its exports are checked by the type build).
-if (existsSync('dist/shell/native.js') && readFileSync('dist/shell/native.js', 'utf8').includes('react/jsx-dev-runtime'))
-  problems.push('dist/shell/native.js uses the development JSX runtime')
+// kit/shell/native and kit/products/native: the production JSX runtime (React Native doesn't load in Bun, so their exports are checked by the type build).
+for (const file of ['dist/shell/native.js', 'dist/products/native.js'])
+  if (existsSync(file) && readFileSync(file, 'utf8').includes('react/jsx-dev-runtime'))
+    problems.push(`${file} uses the development JSX runtime`)
 
 // Each stylesheet stays inside its module: tokens on its root, classes with its prefix, nothing global.
 for (const [module, prefix] of [

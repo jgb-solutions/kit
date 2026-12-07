@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.7
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- `kit/products` (new, any runtime): the JGB Solutions products feed (`https://jgb.solutions/products.json`). `parseProductsFeed` checks it (https only, no system URL schemes, real store pages, unique ids, capped text), `fetchProducts` downloads it (no redirects, 256 kB at most, 8-second timeout that works on Hermes), `otherProducts` hides the current app, `byCategory` groups the rest, `productsText` gives the words in four languages and `jgbLogoSvg` the logo.
+- `kit/products/native` (new): the "More from JGB Solutions" screen from Top Facts, for every Expo app: `JgbProductsScreen` (hero, products by category, credit), `ProductsShowcase` to place in your own screen, `useJgbProducts` (fetched once per session, with an optional bundled snapshot), and `openProduct` (the app when installed, else its store page, else the website). Colours and words come from the app. Needs `react-native-svg` for the logo; about 8 kB gzipped, held by `check:size`.
+
 ## 0.9.0-beta.6
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

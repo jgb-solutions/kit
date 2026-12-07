@@ -472,6 +472,60 @@ const source = createFetchSource<'tv' | 'radio' | 'podcast'>({
 
 Needs `react` and `react-native` (optional peer dependencies). About 8 kB gzipped, held by `check:size`.
 
+### `@jgb-solutions/kit/products`: the JGB Solutions products feed (any runtime)
+
+The list of JGB Solutions products, read from `https://jgb.solutions/products.json` (`PRODUCTS_FEED_URL`), for a "More from JGB Solutions" screen or a footer.
+
+- `parseProductsFeed(json)` checks the feed and returns typed `JgbProduct`s. It refuses a wrong version, a duplicate or badly formed id, and any site that isn't plain https. Text is trimmed and capped. An icon that isn't an https SVG or PNG becomes `null`. An app block with a bad or system scheme (`tel`, `sms`, `intent`, `https`…), or a store page outside the App Store and Google Play, counts as no app.
+- `fetchProducts({ url?, timeoutMs?, signal?, fetch? })` downloads and checks the feed. It follows no redirects, accepts only 200, reads 256 kB at most and gives up after 8 seconds. It works on Hermes, which has no `AbortSignal.timeout`.
+- `otherProducts(products, currentId)` drops the app you're in. `byCategory(products)` groups the rest in feed order.
+- `productsText(locale, appName)` gives the screen's words in English, French, Spanish and Haitian Creole, with the app's name in the intro.
+- `JGB_LOGO` and `jgbLogoSvg({ mark, word })` give the JGB Solutions logo as SVG. It accepts hex colours only.
+
+### `@jgb-solutions/kit/products/native`: the "More from JGB Solutions" screen (Expo)
+
+Top Facts' JGB screen, shared by every app.
+
+**What the screen shows:**
+
+- A hero with the logo and the intro.
+- The other products, grouped by category.
+- A "a product of JGB Solutions" credit.
+
+**Opening a product:** a tap opens the app when it's installed (its scheme). Otherwise it opens the app's store page on this platform, then the website.
+
+**States:** loading, an error with a Retry button, and the list.
+
+**Look:** the app passes its colours (`ProductsTheme`, `productsDark` by default) and its words.
+
+```tsx
+import { JgbProductsScreen, productsDark, productsText } from '@jgb-solutions/kit/products/native'
+
+export default function JgbScreen() {
+  return (
+    <JgbProductsScreen
+      currentId="musivo" // hidden from the list
+      theme={{ ...productsDark, colors: { ...productsDark.colors, accent: '#e11d48' } }}
+      text={productsText(locale, 'Musivo')}
+      renderIcon={(product, size) => <Image source={product.icon} style={{ width: size, height: size }} />} // expo-image draws the SVG icons
+      openIcon={<Icon name="open" size={14} />}
+    />
+  )
+}
+```
+
+**Building your own screen:**
+
+- `useJgbProducts(currentId, { initial? })` returns `{ products, status, retry }`. It fetches once per session and shares the result between screens. Pass `initial` (a bundled snapshot) to show the list at once and refresh it in the background.
+- `ProductsShowcase` draws the content without the scroll view, to put inside your own screen.
+- `openProduct(product, { openWebsite })` opens one product. Pass `openWebsite` to use an in-app browser.
+
+**Icons:** React Native's `Image` can't draw SVG, and most feed icons are SVG. Pass `renderIcon` (expo-image, or `SvgUri`). Without it, PNG icons show, and the product's initial stands in for the rest.
+
+**Requirements:** `react`, `react-native` and `react-native-svg` (for the logo), all optional peer dependencies. The hero gradient uses `experimental_backgroundImage`, so it needs the New Architecture (RN 0.76+). About 8 kB gzipped, held by `check:size`.
+
+**Adding it to an app:** add a "JGB" tab, or a side-menu row, with the sparkle icon. It opens a route that renders `JgbProductsScreen`.
+
 ### `@jgb-solutions/kit/tokens`: the design tokens (web and Expo)
 
 One typed theme object per app is the source for both the website's CSS variables and the Expo app's colours. No imports: it runs in browsers, Workers, Bun and Hermes.

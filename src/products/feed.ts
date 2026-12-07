@@ -1,0 +1,199 @@
+/**
+ * JGB Solutions' products feed: the list every JGB app shows on its "More from JGB Solutions" screen.
+ * The list lives in the jgb-solutions repo and is published at PRODUCTS_FEED_URL. Everything here is
+ * plain TypeScript with `fetch`, so the website's server, a build script and the Expo app share it.
+ */
+export const PRODUCTS_FEED_URL = 'https://jgb.solutions/products.json'
+
+const KINDS = ['web-app', 'game', 'media'] as const
+export type JgbProductKind = (typeof KINDS)[number]
+
+export type JgbProduct = {
+  /** The product's id in the feed (`top-facts`, `musivo`…): what an app passes to hide itself. */
+  id: string
+  name: string
+  tagline: string
+  /** Its website, always https. */
+  url: string
+  kind: JgbProductKind
+  /** The group it's listed under, in English ("Entertainment", "Games"…); apps translate the known ones. */
+  category: string
+  /** Its square icon (https, SVG or PNG), or null. */
+  icon: string | null
+  /** Its mobile app, when it has one, or null. */
+  app: JgbApp | null
+}
+
+/**
+ * A product's mobile app: the link scheme that opens it when it's installed (`musivo` for `musivo://`),
+ * its iOS bundle id and Android package, and its store pages once it's published (null until then).
+ */
+export type JgbApp = { scheme: string; ios: string; android: string; appStore: string | null; googlePlay: string | null }
+
+/** Groups for products from an older feed without categories. */
+const KIND_CATEGORY: Record<JgbProductKind, string> = { 'web-app': 'Apps', game: 'Games', media: 'Media' }
+
+/**
+ * Schemes the phone itself handles: a feed that named one would dial, text, open files or another
+ * app's intent instead of a JGB app. Refused, so the worst a bad feed can do is link to a website.
+ */
+const SYSTEM_SCHEMES = new Set([
+  'http',
+  'https',
+  'file',
+  'content',
+  'data',
+  'javascript',
+  'about',
+  'blob',
+  'intent',
+  'market',
+  'itms',
+  'itms-apps',
+  'itms-services',
+  'tel',
+  'telprompt',
+  'sms',
+  'smsto',
+  'mms',
+  'mailto',
+  'facetime',
+  'facetime-audio',
+  'geo',
+  'maps',
+  'app-settings',
+  'prefs',
+  'shortcuts',
+  'exp',
+  'exps',
+])
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isKind = (value: unknown): value is JgbProductKind => KINDS.some((kind) => kind === value)
+const matches = (value: unknown, pattern: RegExp): value is string => typeof value === 'string' && pattern.test(value)
+
+/** An absolute https URL whose host is a real name (no credentials, no port tricks), or null. */
+export function safeHttpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 2048) return null
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || !url.hostname.includes('.')) return null
+  return value
+}
+
+const storeUrl = (value: unknown, prefix: string): string | null => {
+  const url = safeHttpsUrl(value)
+  return url?.startsWith(prefix) ? url : null
+}
+
+/** The optional `app` field; anything malformed counts as "no app", so a bad entry never breaks the list. */
+function parseApp(value: unknown): JgbApp | null {
+  if (!isRecord(value)) return null
+  const { scheme, ios, android } = value
+  if (
+    !matches(scheme, /^[a-z][a-z0-9+.-]{1,31}$/) ||
+    SYSTEM_SCHEMES.has(scheme) ||
+    !matches(ios, /^[a-z0-9]+(\.[a-z0-9-]+)+$/i) ||
+    !matches(android, /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/)
+  )
+    return null
+  return {
+    scheme,
+    ios,
+    android,
+    appStore: storeUrl(value.appStore, 'https://apps.apple.com/'),
+    googlePlay: storeUrl(value.googlePlay, 'https://play.google.com/store/apps/details?id='),
+  }
+}
+
+function text(record: Record<string, unknown>, key: string, max: number): string {
+  const value = record[key]
+  if (typeof value !== 'string' || value.trim() === '') throw new Error(`products feed: "${key}" must be a non-empty string`)
+  return value.trim().slice(0, max)
+}
+
+/** Checks a products feed (version 1) and returns its products. Throws if anything is off. */
+export function parseProductsFeed(feed: unknown): JgbProduct[] {
+  if (!isRecord(feed) || feed.version !== 1 || !Array.isArray(feed.products)) {
+    throw new Error('products feed: expected { version: 1, products: [...] }')
+  }
+  if (feed.products.length > 200) throw new Error('products feed: more than 200 products')
+  const seen = new Set<string>()
+  return feed.products.map((item: unknown) => {
+    if (!isRecord(item)) throw new Error('products feed: each product must be an object')
+    const id = text(item, 'id', 64)
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error(`products feed: bad id "${id}"`)
+    if (seen.has(id)) throw new Error(`products feed: "${id}" is listed twice`)
+    seen.add(id)
+    const url = safeHttpsUrl(item.url)
+    if (!url) throw new Error(`products feed: "${String(item.url)}" isn't an https URL`)
+    if (!isKind(item.kind)) throw new Error(`products feed: unknown kind "${String(item.kind)}"`)
+    const icon = safeHttpsUrl(item.icon)
+    return {
+      id,
+      name: text(item, 'name', 80),
+      tagline: text(item, 'tagline', 160),
+      url,
+      kind: item.kind,
+      category: typeof item.category === 'string' && item.category.trim() ? item.category.trim().slice(0, 40) : KIND_CATEGORY[item.kind],
+      icon: icon && /\.(svg|png)$/.test(new URL(icon).pathname) ? icon : null,
+      app: parseApp(item.app),
+    }
+  })
+}
+
+/** Products grouped by category, in the order categories first appear in the feed. */
+export function byCategory(products: readonly JgbProduct[]): { category: string; products: JgbProduct[] }[] {
+  const groups = new Map<string, JgbProduct[]>()
+  for (const product of products) groups.set(product.category, [...(groups.get(product.category) ?? []), product])
+  return [...groups].map(([category, items]) => ({ category, products: items }))
+}
+
+/** Every product except the app showing the list. */
+export const otherProducts = (products: readonly JgbProduct[], currentId: string): JgbProduct[] =>
+  products.filter((product) => product.id !== currentId)
+
+export type FetchProductsOptions = {
+  /** Defaults to PRODUCTS_FEED_URL. */
+  url?: string
+  /** Defaults to 8 seconds. */
+  timeoutMs?: number
+  /** Cancels the request (a screen that closes). */
+  signal?: AbortSignal
+  /** Defaults to the global `fetch`. */
+  fetch?: typeof fetch
+}
+
+/** The feed is a few kilobytes; anything far bigger is refused unread. */
+const MAX_BYTES = 256 * 1024
+
+/**
+ * Reads the live feed and returns its products. Throws on a network error, a timeout, a status other
+ * than 200, a redirect, a body over 256 KB or a feed that doesn't parse. Callers keep a fallback.
+ */
+export async function fetchProducts(options: FetchProductsOptions = {}): Promise<JgbProduct[]> {
+  const { url = PRODUCTS_FEED_URL, timeoutMs = 8000, signal, fetch: fetchImpl = fetch } = options
+  if (!safeHttpsUrl(url)) throw new Error('products feed: the feed URL must be https')
+  // A plain controller and timer: Hermes (React Native) has neither AbortSignal.timeout nor AbortSignal.any.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const stop = () => controller.abort()
+  if (signal?.aborted) controller.abort()
+  signal?.addEventListener('abort', stop)
+  try {
+    const response = await fetchImpl(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal })
+    if (response.status !== 200) throw new Error(`products feed: HTTP ${response.status}`)
+    const length = Number(response.headers.get('content-length') ?? 0)
+    if (length > MAX_BYTES) throw new Error('products feed: too large')
+    const body = await response.text()
+    if (body.length > MAX_BYTES) throw new Error('products feed: too large')
+    return parseProductsFeed(JSON.parse(body))
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
+}

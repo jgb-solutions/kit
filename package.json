@@ -1,6 +1,6 @@
 {
   "name": "@jgb-solutions/kit",
-  "version": "0.9.0-beta.9",
+  "version": "0.9.0-beta.10",
   "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth…) the admin panel kit (kit/admin, React 19), the shared sign-in and account pages (kit/account, web and Expo), and the design system (kit/tokens, kit/ui). An app bundles only the subpaths it imports.",
   "license": "MIT",
   "author": "JGB Solutions",
@@ -28,6 +28,7 @@
     "sign-in",
     "react-native",
     "grpc-web",
+    "openapi",
     "connect-rpc",
     "social-cards",
     "app-shell",
@@ -150,6 +151,10 @@
       "types": "./dist/speed.d.ts",
       "import": "./dist/speed.js"
     },
+    "./speed/client": {
+      "types": "./dist/speed/client.d.ts",
+      "import": "./dist/speed/client.js"
+    },
     "./package.json": "./package.json"
   },
   "engines": {
@@ -180,7 +185,7 @@
     "screenshots:ui": "bun --bun playwright test e2e/ui-screenshots.spec.ts",
     "screenshots:overlays": "bun --bun playwright test e2e/overlays-screenshots.spec.ts",
     "screenshots:showcase": "bun --bun playwright test e2e/showcase-screenshots.spec.ts",
-    "generate": "buf generate && bun fmt src/speed/gen",
+    "generate": "buf generate && bun --bun openapi-typescript openapi/speed.json -o src/speed/gen/openapi.ts && bun fmt src/speed/gen",
     "generate:names": "bun scripts/generate-names.ts"
   },
   "dependencies": {
@@ -198,7 +203,8 @@
     "@ui-sdk/react": "0.1.0-beta.23",
     "@bufbuild/protobuf": ">=2.17.0 <3",
     "@connectrpc/connect": ">=2.3.0 <3",
-    "@connectrpc/connect-web": ">=2.3.0 <3"
+    "@connectrpc/connect-web": ">=2.3.0 <3",
+    "openapi-fetch": ">=0.17.0 <0.18"
   },
   "peerDependenciesMeta": {
     "better-auth": {
@@ -236,6 +242,9 @@
     },
     "@connectrpc/connect-web": {
       "optional": true
+    },
+    "openapi-fetch": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -255,6 +264,8 @@
     "@ui-sdk/core": "0.1.0-beta.23",
     "@ui-sdk/react": "0.1.0-beta.23",
     "better-auth": "1.7.29",
+    "openapi-fetch": "0.17.0",
+    "openapi-typescript": "7.13.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-native": "0.88.1",

@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.10
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- `kit/speed/client` (new, server-side, any runtime): the typed client for Speed's HTTP API, generated from Speed's OpenAPI spec (`openapi/speed.json`, openapi-typescript) and sent with openapi-fetch (an optional peer, `>=0.17 <0.18`). `createSpeedClient({ url, token, access?, timeoutMs?, onFallback?, breaker?, fetch? })` gives `sendPush(push)` (queues a push to FCM device tokens) and `call((api, signal) => …)` for any typed endpoint. The same failover as kit/speed: a call never throws and never waits past its deadline (1.5 s, no retries), answers `{ ok: false, reason: 'not-configured' }` at once without `SPEED_URL` or `SPEED_TOKEN`, and goes through a circuit breaker that only 5xx, timeouts, network errors and malformed answers trip. Redirects are refused. `access` adds a Cloudflare Access service token's headers. About 4 kB gzipped, held by `check:size`.
+- `kit/speed`: unchanged for apps; its settings checks moved to a shared module both clients use.
+
 ## 0.9.0-beta.9
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

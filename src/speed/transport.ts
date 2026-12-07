@@ -3,8 +3,9 @@ import { Code, ConnectError, type Interceptor, type Transport } from '@connectrp
 import { createGrpcWebTransport } from '@connectrpc/connect-web'
 import { SpeedError, type SpeedErrorCode } from './errors'
 import { CircuitBreaker, type OnFallback } from './fallback'
+import { checkBaseUrl, checkHeaderSecret, checkTimeout } from './settings'
 
-export const DEFAULT_TIMEOUT_MS = 1500
+export { DEFAULT_TIMEOUT_MS } from './settings'
 
 /** The settings every Speed client takes. */
 export type SpeedClientOptions = {
@@ -52,22 +53,6 @@ export function toSpeedError(error: unknown): SpeedError {
   return new SpeedError(CODES[connect.code] ?? 'failed', `Speed: ${connect.rawMessage || Code[connect.code]}`, { cause: error })
 }
 
-/** The base address, checked: HTTPS, or plain HTTP on the machine itself; no user name, password, query or fragment. */
-function baseUrl(raw: string): string {
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    throw new SpeedError('failed', 'Speed: url is not an address')
-  }
-  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local))
-    throw new SpeedError('failed', 'Speed: url must use https (http only on localhost)')
-  if (url.username || url.password || url.search || url.hash)
-    throw new SpeedError('failed', 'Speed: url must not carry a user name, password, query or fragment')
-  return url.href.replace(/\/+$/, '')
-}
-
 /**
  * The fetch the transport calls. Connect asks for `redirect: 'error'`, which Cloudflare Workers refuse
  * before any request is sent unless the Worker sets the `fetch_redirect_error` flag (on by default only
@@ -91,15 +76,13 @@ function noRedirects(given: typeof globalThis.fetch | undefined): typeof globalT
 
 /** Checks the settings and builds the transport. Throws a SpeedError on settings that are set but unsafe. */
 export function connect(options: SpeedClientOptions): SpeedConnection {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  if (!(timeoutMs > 0 && timeoutMs <= 60_000)) throw new SpeedError('failed', 'Speed: timeoutMs must be between 1 and 60000')
+  const timeoutMs = checkTimeout(options.timeoutMs)
   const common = { timeoutMs, breaker: options.breaker ?? new CircuitBreaker(), onFallback: options.onFallback }
   const url = options.url?.trim()
   const token = options.token?.trim()
   if (!url || !token) return { ...common, transport: null }
-  const base = baseUrl(url)
-  // Printable ASCII only: no spaces, no control characters (header injection), nothing a header can't carry.
-  if (/[^\x21-\x7e]/.test(token)) throw new SpeedError('failed', 'Speed: token must be printable ASCII without spaces')
+  const base = checkBaseUrl(url)
+  checkHeaderSecret(token, 'token')
   const auth: Interceptor = (next) => (request) => {
     request.header.set('authorization', `Bearer ${token}`)
     return next(request)

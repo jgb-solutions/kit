@@ -739,7 +739,16 @@ const image = await cards.getCardOr(
 - `getCard` is the call without the failover: `{ url, width, height, contentType, created, key }`, or a `SpeedError` with a `code`.
 - `SPEED_TOKEN` is the app's key: server-side only. Mobile apps never call Speed; they ask their site, through its oRPC procedures.
 
-More in [docs/speed.md](docs/speed.md): the failover, Workers and Bun, caching, updating the API.
+Speed's HTTP features (push notifications first) come from `@jgb-solutions/kit/speed/client` (needs `openapi-fetch`), typed from Speed's OpenAPI spec, with the same failover: every call answers `{ ok: true, data }` or `{ ok: false, reason }`, never throws and never waits past its deadline:
+
+```ts
+import { createSpeedClient } from '@jgb-solutions/kit/speed/client'
+
+const speed = createSpeedClient({ url: env.SPEED_URL, token: env.SPEED_TOKEN })
+const sent = await speed.sendPush({ tokens, title: 'New episode', body: 'Listen now' })
+```
+
+More in [docs/speed.md](docs/speed.md): the failover, Workers and Bun, caching, the HTTP client, updating the API.
 
 ## What goes in, and what never goes in
 

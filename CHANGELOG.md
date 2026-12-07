@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.9
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- `kit/products`: taglines in the screen's language. The feed's optional `taglines` map (`{ "fr": "…", "es": "…" }`) is parsed into `JgbProduct.taglines` (a malformed map or entry is left out; each text is capped at 160 characters), and `productTagline(product, locale)` picks the one for a language or its main one, with the English `tagline` as the fallback. `productsText(locale, app)` now carries `locale`, and `JgbProductsScreen`/`ProductsShowcase` show each card's tagline (and its screen-reader label) in it. Before, French and Spanish screens showed English taglines.
+- Nothing to change in an app: the new fields are optional, and an older feed or a hand-built `ProductsText` shows the English taglines as before.
+
 ## 0.9.0-beta.8
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

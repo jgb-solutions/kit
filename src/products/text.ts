@@ -6,6 +6,11 @@ import type { Locale } from '../i18n'
  * builds the whole object from its own messages.
  */
 export type ProductsText = {
+  /**
+   * The language these words are in ("fr"), so the screen picks each product's tagline in it
+   * (productTagline). Optional: without it, the English taglines show.
+   */
+  locale?: string
   /** The screen's heading. */
   moreFrom: string
   /** The line under it. */
@@ -133,5 +138,10 @@ const ht = (app: string): ProductsText => ({
 
 export const PRODUCTS_TEXT: Record<Locale, (app: string) => ProductsText> = { en, fr, es, ht }
 
+const TEXT_LOCALES: readonly Locale[] = ['en', 'fr', 'es', 'ht']
+
 /** The screen's words in `locale` (English for any other value), naming `app` in the intro. */
-export const productsText = (locale: string, app: string): ProductsText => (PRODUCTS_TEXT[locale as Locale] ?? en)(app)
+export const productsText = (locale: string, app: string): ProductsText => {
+  const known = TEXT_LOCALES.find((code) => code === locale) ?? 'en'
+  return { ...PRODUCTS_TEXT[known](app), locale: known }
+}

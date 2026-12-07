@@ -502,8 +502,9 @@ The list of JGB Solutions products, read from `https://jgb.solutions/products.js
 
 - `parseProductsFeed(json)` checks the feed and returns typed `JgbProduct`s. It refuses a wrong version, a duplicate or badly formed id, and any site that isn't plain https. Text is trimmed and capped. An icon that isn't an https SVG or PNG becomes `null`. An app block with a bad or system scheme (`tel`, `sms`, `intent`, `https`…), or a store page outside the App Store and Google Play, counts as no app.
 - `fetchProducts({ url?, timeoutMs?, signal?, fetch? })` downloads and checks the feed. It follows no redirects, accepts only 200, reads 256 kB at most and gives up after 8 seconds. It works on Hermes, which has no `AbortSignal.timeout`.
+- `productTagline(product, locale)` gives a product's tagline in the screen's language: the feed's optional `taglines` map (`{ "fr": "…", "es": "…" }`, parsed into `product.taglines`) for that language or its main one (`es-MX` → `es`), else the English `tagline`. A malformed map or entry is left out, and each text is capped at 160 characters like `tagline`.
 - `otherProducts(products, currentId)` drops the app you're in. `byCategory(products)` groups the rest in feed order.
-- `productsText(locale, appName)` gives the screen's words in English, French, Spanish and Haitian Creole, with the app's name in the intro.
+- `productsText(locale, appName)` gives the screen's words in English, French, Spanish and Haitian Creole, with the app's name in the intro. Its `locale` field tells the screen which taglines to show; a hand-built text without it shows the English ones.
 - `JGB_LOGO` and `jgbLogoSvg({ mark, word })` give the JGB Solutions logo as SVG. It accepts hex colours only.
 
 ### `@jgb-solutions/kit/products/native`: the "More from JGB Solutions" screen (Expo)

@@ -2,6 +2,12 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.6
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- `kit/shell/native` (new): the app shell for content apps in Expo, taken from OnAir's app: `HeaderTitle` and `HeaderActions` (search and the account button on the right), `SideDrawer` (a menu that slides in from the right, closed by Back, a tap outside or a swipe), and `SearchOverlay` (the search screen under the header: four equal chips, recent searches, results grouped by kind, then one kind's paged list). Plain JavaScript, so apps get it over the air; no routing or data-fetching dependency: the app passes its path, theme, icons, menu items and a `SearchSource` (`createFetchSource` builds one from two fetch functions). Strings in English, French, Spanish and Haitian Creole (`shellText`). Accessible: 44 px touch areas, screen-reader labels and announcements, less motion when asked. About 8 kB gzipped, held by `check:size`.
+
 ## 0.9.0-beta.5
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

@@ -2,7 +2,8 @@
  * kit/i18n: four languages, one set of rules, for websites and Expo apps alike.
  * No imports and no runtime APIs beyond `Intl`, so it runs in browsers, Workers, Bun and Hermes.
  *
- * - Locales and paths: English has no prefix, the others live under /fr, /es and /ht.
+ * - Locales and paths: English has no prefix, the others live under /fr, /es and /ht. A project that
+ *   serves fewer languages (or puts another first) gets the same helpers from defineLocales.
  * - Negotiation: from an Accept-Language header, to offer (never force) a language.
  * - Messages: nested catalogs, `{name}` placeholders, plurals, typed keys and typed params.
  */
@@ -27,11 +28,139 @@ export function isLocale(value: unknown): value is Locale {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Paths
+// A project's own languages
 
-function prefixed(segment: string | undefined): segment is Exclude<Locale, 'en'> {
-  return segment !== undefined && segment !== DEFAULT_LOCALE && isLocale(segment)
+/** The path and negotiation helpers, bound to one set of languages (see defineLocales). */
+export type LocaleSet<L extends Locale> = {
+  /** The project's languages, in its order. */
+  readonly LOCALES: readonly L[]
+  /** The language with no URL prefix, and the one x-default points to. */
+  readonly DEFAULT_LOCALE: L
+  /** Each of the project's languages in its own words. */
+  readonly LOCALE_NAMES: Readonly<Record<L, string>>
+  isLocale(value: unknown): value is L
+  /** The language of a path: its first segment when that is one of the project's prefixes, else the default. */
+  localeFromPath(path: string): L
+  /** The path without the project's language prefix (query and hash kept). Always starts with "/". */
+  stripLocale(path: string): string
+  /** Where an address that spells out the default language should go ("/en/a" → "/a"); null otherwise. */
+  defaultLocaleRedirect(path: string): string | null
+  /** The path in another of the project's languages: any prefix is replaced; the default has none. */
+  localizedPath(path: string, locale: L): string
+  /** hreflang alternates for a page's <head>: one per project language, then x-default. */
+  alternates(path: string, origin: string): { hreflang: string; href: string }[]
+  /** The project language an Accept-Language header prefers (q-values; ties keep header order). */
+  negotiate(acceptLanguage: string | null | undefined): L
+  /** The project language a "view this page in X?" bar should offer, or null for no bar. */
+  suggestLocale(opts: { acceptLanguage: string | null | undefined; current: L; chosen: string | null | undefined }): L | null
 }
+
+/**
+ * The same helpers for a project that serves only some of kit's languages, or puts another one first:
+ *
+ *   export const { LOCALES, isLocale, localeFromPath, localizedPath, alternates, negotiate, suggestLocale } =
+ *     defineLocales({ locales: ['en', 'fr', 'es'], defaultLocale: 'en' })
+ *   export type Locale = (typeof LOCALES)[number] // 'en' | 'fr' | 'es'
+ *
+ * A language left out has no pages: "/ht/a" is an unprefixed path in the default language (a 404 for
+ * the app to answer), hreflang doesn't list it, and negotiation never offers it. Messages, plurals and
+ * kit/i18n/names take the narrowed type as they are. Throws on an empty list, a repeat, or a default
+ * that isn't in the list.
+ */
+export function defineLocales<const L extends Locale>(config: { locales: readonly L[]; defaultLocale: NoInfer<L> }): LocaleSet<L> {
+  const locales = [...config.locales]
+  const defaultLocale = config.defaultLocale
+  if (locales.length === 0) throw new Error('defineLocales: at least one language')
+  if (new Set(locales).size !== locales.length) throw new Error('defineLocales: a language is listed twice')
+  if (!locales.every((locale) => isLocale(locale))) throw new Error('defineLocales: a language kit has no rules for')
+  if (!locales.includes(defaultLocale)) throw new Error(`defineLocales: the default (${defaultLocale}) isn't in the list`)
+
+  const isOwn = (value: unknown): value is L => typeof value === 'string' && locales.some((locale) => locale === value)
+  const prefixed = (segment: string | undefined): segment is L => segment !== undefined && segment !== defaultLocale && isOwn(segment)
+
+  const localeFromPath = (path: string): L => {
+    const segment = firstSegment(splitPath(path).pathname)
+    return prefixed(segment) ? segment : defaultLocale
+  }
+  const stripLocale = (path: string): string => {
+    const { pathname, rest } = splitPath(path)
+    const segment = firstSegment(pathname)
+    if (!prefixed(segment)) return pathname + rest
+    return sitePath(pathname.slice(segment.length + 1)) + rest
+  }
+  const defaultLocaleRedirect = (path: string): string | null => {
+    const { pathname, rest } = splitPath(path)
+    if (firstSegment(pathname) !== defaultLocale) return null
+    return sitePath(pathname.slice(defaultLocale.length + 1)) + rest
+  }
+  const localizedPath = (path: string, locale: L): string => {
+    const stripped = stripLocale(path)
+    if (locale === defaultLocale) return stripped
+    const { pathname, rest } = splitPath(stripped)
+    return `/${locale}${pathname === '/' ? '' : pathname}${rest}`
+  }
+  const alternates = (path: string, origin: string): { hreflang: string; href: string }[] => {
+    const base = origin.replace(/\/+$/, '')
+    return [
+      ...locales.map((locale) => ({ hreflang: locale, href: base + localizedPath(path, locale) })),
+      { hreflang: 'x-default', href: base + localizedPath(path, defaultLocale) },
+    ]
+  }
+  const negotiate = (acceptLanguage: string | null | undefined): L => {
+    if (!acceptLanguage) return defaultLocale
+    let best: L = defaultLocale
+    let bestQuality = 0
+    for (const part of acceptLanguage.split(',')) {
+      const [tag = '', ...params] = part.split(';').map((piece) => piece.trim())
+      if (!LANGUAGE_TAG.test(tag)) continue
+      let quality = 1
+      let malformed = false
+      for (const param of params) {
+        const match = /^q=(\d(?:\.\d{0,3})?)$/i.exec(param)
+        const value = match?.[1] === undefined ? Number.NaN : Number(match[1])
+        if (Number.isNaN(value) || value > 1) malformed = true
+        else quality = value
+      }
+      if (malformed || quality <= 0) continue
+      const primary = tag.split('-')[0]?.toLowerCase()
+      if (isOwn(primary) && quality > bestQuality) {
+        best = primary
+        bestQuality = quality
+      }
+    }
+    return best
+  }
+  const suggestLocale = (opts: { acceptLanguage: string | null | undefined; current: L; chosen: string | null | undefined }): L | null => {
+    if (isOwn(opts.chosen)) return null
+    const wanted = negotiate(opts.acceptLanguage)
+    return wanted === opts.current ? null : wanted
+  }
+
+  const names: Partial<Record<L, string>> = {}
+  for (const locale of locales) names[locale] = LOCALE_NAMES[locale]
+  const complete = (value: Partial<Record<L, string>>): value is Record<L, string> => locales.every((locale) => value[locale] !== undefined)
+  if (!complete(names)) throw new Error('defineLocales: a language has no name')
+
+  return {
+    LOCALES: locales,
+    DEFAULT_LOCALE: defaultLocale,
+    LOCALE_NAMES: names,
+    isLocale: isOwn,
+    localeFromPath,
+    stripLocale,
+    defaultLocaleRedirect,
+    localizedPath,
+    alternates,
+    negotiate,
+    suggestLocale,
+  }
+}
+
+/** kit's four languages, English first: what the top-level helpers below use. */
+const ALL = defineLocales({ locales: LOCALES, defaultLocale: DEFAULT_LOCALE })
+
+// ---------------------------------------------------------------------------------------------
+// Paths (all four languages; a project with fewer uses defineLocales)
 
 /**
  * One leading "/" and nothing else in front: a run of slashes or backslashes ("//evil.com", "/\\evil.com")
@@ -55,16 +184,12 @@ function firstSegment(pathname: string): string | undefined {
 
 /** The language of a path: its first segment when that is /fr, /es or /ht, else English. */
 export function localeFromPath(path: string): Locale {
-  const segment = firstSegment(splitPath(path).pathname)
-  return prefixed(segment) ? segment : DEFAULT_LOCALE
+  return ALL.localeFromPath(path)
 }
 
 /** The path without its /fr, /es or /ht prefix (query and hash kept). Always starts with "/". */
 export function stripLocale(path: string): string {
-  const { pathname, rest } = splitPath(path)
-  const segment = firstSegment(pathname)
-  if (!prefixed(segment)) return pathname + rest
-  return sitePath(pathname.slice(segment.length + 1)) + rest
+  return ALL.stripLocale(path)
 }
 
 /**
@@ -73,26 +198,17 @@ export function stripLocale(path: string): string {
  * path ("/fr/a", "/english", "/"), which needs no redirect.
  */
 export function defaultLocaleRedirect(path: string): string | null {
-  const { pathname, rest } = splitPath(path)
-  if (firstSegment(pathname) !== DEFAULT_LOCALE) return null
-  return sitePath(pathname.slice(DEFAULT_LOCALE.length + 1)) + rest
+  return ALL.defaultLocaleRedirect(path)
 }
 
 /** The path in another language: any prefix is replaced; English has none. Query and hash kept. */
 export function localizedPath(path: string, locale: Locale): string {
-  const stripped = stripLocale(path)
-  if (locale === DEFAULT_LOCALE) return stripped
-  const { pathname, rest } = splitPath(stripped)
-  return `/${locale}${pathname === '/' ? '' : pathname}${rest}`
+  return ALL.localizedPath(path, locale)
 }
 
 /** hreflang alternates for a page's <head>: one per language, then x-default (English). */
 export function alternates(path: string, origin: string): { hreflang: string; href: string }[] {
-  const base = origin.replace(/\/+$/, '')
-  return [
-    ...LOCALES.map((locale) => ({ hreflang: locale, href: base + localizedPath(path, locale) })),
-    { hreflang: 'x-default', href: base + localizedPath(path, DEFAULT_LOCALE) },
-  ]
+  return ALL.alternates(path, origin)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -102,28 +218,7 @@ const LANGUAGE_TAG = /^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*$/
 
 /** The supported language an Accept-Language header prefers (q-values; ties keep header order). */
 export function negotiate(acceptLanguage: string | null | undefined): Locale {
-  if (!acceptLanguage) return DEFAULT_LOCALE
-  let best: Locale = DEFAULT_LOCALE
-  let bestQuality = 0
-  for (const part of acceptLanguage.split(',')) {
-    const [tag = '', ...params] = part.split(';').map((piece) => piece.trim())
-    if (!LANGUAGE_TAG.test(tag)) continue
-    let quality = 1
-    let malformed = false
-    for (const param of params) {
-      const match = /^q=(\d(?:\.\d{0,3})?)$/i.exec(param)
-      const value = match?.[1] === undefined ? Number.NaN : Number(match[1])
-      if (Number.isNaN(value) || value > 1) malformed = true
-      else quality = value
-    }
-    if (malformed || quality <= 0) continue
-    const primary = tag.split('-')[0]?.toLowerCase()
-    if (isLocale(primary) && quality > bestQuality) {
-      best = primary
-      bestQuality = quality
-    }
-  }
-  return best
+  return ALL.negotiate(acceptLanguage)
 }
 
 /**
@@ -135,9 +230,7 @@ export function suggestLocale(opts: {
   current: Locale
   chosen: string | null | undefined
 }): Locale | null {
-  if (isLocale(opts.chosen)) return null
-  const wanted = negotiate(opts.acceptLanguage)
-  return wanted === opts.current ? null : wanted
+  return ALL.suggestLocale(opts)
 }
 
 // ---------------------------------------------------------------------------------------------

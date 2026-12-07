@@ -5,6 +5,7 @@ import {
   cldrPluralCategory,
   createTranslator,
   defineCatalog,
+  defineLocales,
   DEFAULT_LOCALE,
   isLocale,
   LOCALE_COOKIE,
@@ -308,4 +309,105 @@ test('placeholders and keys read own properties only, never built-ins', () => {
   expect(t('hi', { name: 'Ana' })).toBe('Hi {constructor} Ana')
   expect(t('toString')).toBe('toString')
   expect(t('hi.constructor')).toBe('hi.constructor')
+})
+
+describe('defineLocales', () => {
+  const three = defineLocales({ locales: ['en', 'fr', 'es'], defaultLocale: 'en' })
+
+  test('the set, its default and its names', () => {
+    expect(three.LOCALES).toEqual(['en', 'fr', 'es'])
+    expect(three.DEFAULT_LOCALE).toBe('en')
+    expect(three.LOCALE_NAMES).toEqual({ en: 'English', fr: 'Français', es: 'Español' })
+    expect(three.isLocale('fr')).toBe(true)
+    expect(three.isLocale('ht')).toBe(false)
+    expect(three.isLocale('de')).toBe(false)
+  })
+
+  test('a language left out has no pages: its prefix is an ordinary path in the default language', () => {
+    expect(three.localeFromPath('/ht/about')).toBe('en')
+    expect(three.stripLocale('/ht/about?x=1')).toBe('/ht/about?x=1')
+    expect(three.localizedPath('/ht/about', 'fr')).toBe('/fr/ht/about')
+    expect(three.localeFromPath('/es/about')).toBe('es')
+    expect(three.localizedPath('/es/about?x=1#top', 'en')).toBe('/about?x=1#top')
+    expect(three.defaultLocaleRedirect('/en/about')).toBe('/about')
+    expect(three.defaultLocaleRedirect('/ht/about')).toBeNull()
+  })
+
+  test('never a protocol-relative path, through a kept or an excluded prefix', () => {
+    const attacks = [
+      '//evil.com',
+      '/\\evil.com',
+      '/fr//evil.com',
+      '/fr/\\evil.com',
+      '/ht//evil.com',
+      '/ht/\\evil.com',
+      '///evil.com?x#y',
+      '\\\\evil.com',
+    ]
+    for (const path of attacks) {
+      const results = [
+        three.stripLocale(path),
+        ...three.LOCALES.map((locale) => three.localizedPath(path, locale)),
+        three.defaultLocaleRedirect(`/en${path}`) ?? '/',
+      ]
+      for (const result of results) {
+        expect(result.startsWith('/')).toBe(true)
+        expect(result).not.toMatch(/^[/\\]{2}/)
+      }
+    }
+    expect(three.stripLocale('/fr//evil.com')).toBe('/evil.com')
+    expect(three.stripLocale('/ht//evil.com')).toBe('/ht//evil.com')
+  })
+
+  test('hreflang lists only the set, then x-default', () => {
+    expect(three.alternates('/about', 'https://example.com/')).toEqual([
+      { hreflang: 'en', href: 'https://example.com/about' },
+      { hreflang: 'fr', href: 'https://example.com/fr/about' },
+      { hreflang: 'es', href: 'https://example.com/es/about' },
+      { hreflang: 'x-default', href: 'https://example.com/about' },
+    ])
+  })
+
+  test('negotiation never offers a language left out', () => {
+    expect(three.negotiate('ht')).toBe('en')
+    expect(three.negotiate('ht, fr;q=0.5')).toBe('fr')
+    expect(three.negotiate('ht-HT, es;q=0.4, fr;q=0.3')).toBe('es')
+    expect(three.suggestLocale({ acceptLanguage: 'ht', current: 'fr', chosen: null })).toBe('en')
+    // A cookie holding a language the project doesn't serve isn't a choice.
+    expect(three.suggestLocale({ acceptLanguage: 'es', current: 'en', chosen: 'ht' })).toBe('es')
+    expect(three.suggestLocale({ acceptLanguage: 'es', current: 'en', chosen: 'fr' })).toBeNull()
+  })
+
+  test('another language first: no prefix for it, /en for English', () => {
+    const creoleFirst = defineLocales({ locales: ['ht', 'fr', 'en'], defaultLocale: 'ht' })
+    expect(creoleFirst.localizedPath('/a', 'ht')).toBe('/a')
+    expect(creoleFirst.localizedPath('/a', 'en')).toBe('/en/a')
+    expect(creoleFirst.localeFromPath('/en/a')).toBe('en')
+    expect(creoleFirst.localeFromPath('/a')).toBe('ht')
+    expect(creoleFirst.defaultLocaleRedirect('/ht/a?x=1')).toBe('/a?x=1')
+    expect(creoleFirst.defaultLocaleRedirect('/en/a')).toBeNull()
+    expect(creoleFirst.alternates('/a', 'https://example.com').at(-1)).toEqual({ hreflang: 'x-default', href: 'https://example.com/a' })
+    expect(creoleFirst.negotiate(null)).toBe('ht')
+  })
+
+  test('the narrowed type works with translators', () => {
+    const locale = three.negotiate('es')
+    const t = createTranslator(locale, { hi: 'hola' })
+    expect(t('hi')).toBe('hola')
+  })
+
+  test('the top-level helpers keep all four languages', () => {
+    expect(LOCALES).toEqual(['en', 'fr', 'es', 'ht'])
+    expect(localeFromPath('/ht/a')).toBe('ht')
+    expect(alternates('/a', 'https://example.com').map((link) => link.hreflang)).toEqual(['en', 'fr', 'es', 'ht', 'x-default'])
+    expect(negotiate('ht')).toBe('ht')
+  })
+
+  test('refuses an empty list, a repeat, an unknown language or a default outside the list', () => {
+    const parse = (json: string): { locales: readonly ('en' | 'fr')[]; defaultLocale: 'en' | 'fr' } => JSON.parse(json)
+    expect(() => defineLocales(parse('{"locales":[],"defaultLocale":"en"}'))).toThrow()
+    expect(() => defineLocales({ locales: ['en', 'en'], defaultLocale: 'en' })).toThrow()
+    expect(() => defineLocales(parse('{"locales":["en","fr"],"defaultLocale":"es"}'))).toThrow()
+    expect(() => defineLocales(parse('{"locales":["en","de"],"defaultLocale":"en"}'))).toThrow()
+  })
 })

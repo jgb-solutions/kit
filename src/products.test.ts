@@ -9,6 +9,7 @@ import {
   PRODUCTS_FEED_URL,
   PRODUCTS_TEXT,
   productsText,
+  productTagline,
   safeHttpsUrl,
 } from './products'
 
@@ -32,6 +33,7 @@ describe('parseProductsFeed', () => {
       id: 'musivo',
       name: 'Musivo',
       tagline: 'Find any song',
+      taglines: {},
       url: 'https://musivo.app/',
       kind: 'web-app',
       category: 'Entertainment',
@@ -74,6 +76,58 @@ describe('parseProductsFeed', () => {
     const parsed = parseProductsFeed(feed(product({ app })))[0]!.app!
     expect(parsed.appStore).toBeNull()
     expect(parsed.googlePlay).toBe('https://play.google.com/store/apps/details?id=solutions.jgb.musivo')
+  })
+})
+
+describe('taglines in other languages', () => {
+  const taglines = { fr: 'Trouvez une chanson', es: 'Encuentra una canción' }
+  const parse = (value: unknown) => parseProductsFeed(feed(product({ taglines: value })))[0]!
+
+  test('a feed without the map shows the English tagline everywhere', () => {
+    const musivo = parse(undefined)
+    expect(musivo.taglines).toEqual({})
+    for (const locale of [...LOCALES, undefined]) expect(productTagline(musivo, locale)).toBe('Find any song')
+  })
+  test('a full map: each language gets its own, and English stays English', () => {
+    const musivo = parse(taglines)
+    expect(productTagline(musivo, 'fr')).toBe('Trouvez une chanson')
+    expect(productTagline(musivo, 'es')).toBe('Encuentra una canción')
+    expect(productTagline(musivo, 'en')).toBe('Find any song')
+  })
+  test('a partial map falls back to English for the missing language', () => {
+    const musivo = parse({ fr: 'Trouvez une chanson' })
+    expect(productTagline(musivo, 'fr')).toBe('Trouvez une chanson')
+    expect(productTagline(musivo, 'es')).toBe('Find any song')
+  })
+  test('a regional or unknown locale: its main language, else English', () => {
+    const musivo = parse(taglines)
+    expect(productTagline(musivo, 'es-MX')).toBe('Encuentra una canción')
+    expect(productTagline(musivo, 'fr_CA')).toBe('Trouvez une chanson')
+    expect(productTagline(musivo, 'de')).toBe('Find any song')
+    expect(productTagline(musivo, '')).toBe('Find any song')
+    // Never a property of Object.prototype.
+    for (const locale of ['constructor', 'toString', '__proto__', 'hasOwnProperty'])
+      expect(productTagline(musivo, locale)).toBe('Find any song')
+    expect(productTagline({ tagline: 'Find any song' }, 'fr')).toBe('Find any song')
+  })
+  test('oversize text is cut to 160 characters, like the English tagline', () => {
+    expect(parse({ fr: `  ${'é'.repeat(400)}  ` }).taglines!.fr).toBe('é'.repeat(160))
+  })
+  test('a malformed map or entry is left out, never breaking the list', () => {
+    for (const value of ['Trouvez', 42, null, ['fr', 'x']]) expect(parse(value).taglines).toEqual({})
+    const musivo = parse({ fr: '  ', es: 42, FR: 'x', 'fr-CA': 'x', '../x': 'x', __proto__: 'x', ht: ' Jwenn nenpòt chante ' })
+    expect(musivo.taglines).toEqual({ ht: 'Jwenn nenpòt chante' })
+    expect(
+      Object.keys(
+        parse(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`l${String.fromCharCode(97 + (i % 26))}${i < 26 ? '' : 'z'}`, 'x'])))
+          .taglines!,
+      ),
+    ).toHaveLength(16)
+  })
+  test('productsText carries its language, so the screen picks the tagline', () => {
+    expect(productsText('fr', 'Musivo').locale).toBe('fr')
+    expect(productsText('de', 'Musivo').locale).toBe('en')
+    expect(productTagline(parse(taglines), productsText('es', 'Musivo').locale)).toBe('Encuentra una canción')
   })
 })
 

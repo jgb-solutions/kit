@@ -12,7 +12,13 @@ export type JgbProduct = {
   /** The product's id in the feed (`top-facts`, `musivo`…): what an app passes to hide itself. */
   id: string
   name: string
+  /** In English. For the screen's language, use `productTagline(product, locale)`. */
   tagline: string
+  /**
+   * The tagline in other languages, keyed by language code (`fr`, `es`…), from the feed's optional
+   * `taglines` map. Missing for an older feed, and on products an app builds by hand.
+   */
+  taglines?: Readonly<Record<string, string>>
   /** Its website, always https. */
   url: string
   kind: JgbProductKind
@@ -110,6 +116,37 @@ function parseApp(value: unknown): JgbApp | null {
   }
 }
 
+const TAGLINE_MAX = 160
+const MAX_TAGLINES = 16
+
+/**
+ * The optional `taglines` map: language codes ("fr", "es") to non-empty text, each cut to the English
+ * tagline's 160 characters. A malformed map or entry is left out (the English tagline shows instead),
+ * so a bad translation never breaks the list.
+ */
+function parseTaglines(value: unknown): Record<string, string> {
+  const taglines: Record<string, string> = {}
+  if (!isRecord(value)) return taglines
+  for (const [code, text] of Object.entries(value).slice(0, MAX_TAGLINES)) {
+    if (/^[a-z]{2,3}$/.test(code) && typeof text === 'string' && text.trim() !== '') taglines[code] = text.trim().slice(0, TAGLINE_MAX)
+  }
+  return taglines
+}
+
+/**
+ * A product's tagline in `locale` ("fr", "es-MX"): the feed's translation for that language (or its
+ * main language), else the English tagline.
+ */
+export function productTagline(product: Pick<JgbProduct, 'tagline' | 'taglines'>, locale: string | undefined): string {
+  const taglines = product.taglines
+  if (!taglines || !locale) return product.tagline
+  for (const code of [locale.toLowerCase(), locale.toLowerCase().split(/[-_]/)[0] ?? '']) {
+    const text = Object.hasOwn(taglines, code) ? taglines[code] : undefined
+    if (typeof text === 'string' && text !== '') return text
+  }
+  return product.tagline
+}
+
 function text(record: Record<string, unknown>, key: string, max: number): string {
   const value = record[key]
   if (typeof value !== 'string' || value.trim() === '') throw new Error(`products feed: "${key}" must be a non-empty string`)
@@ -136,7 +173,8 @@ export function parseProductsFeed(feed: unknown): JgbProduct[] {
     return {
       id,
       name: text(item, 'name', 80),
-      tagline: text(item, 'tagline', 160),
+      tagline: text(item, 'tagline', TAGLINE_MAX),
+      taglines: parseTaglines(item.taglines),
       url,
       kind: item.kind,
       category: typeof item.category === 'string' && item.category.trim() ? item.category.trim().slice(0, 40) : KIND_CATEGORY[item.kind],

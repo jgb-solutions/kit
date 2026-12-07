@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
-import { byCategory, type JgbProduct } from '../feed'
+import { byCategory, productTagline, type JgbProduct } from '../feed'
 import { JGB_LOGO, jgbLogoSvg } from '../logo'
 import type { ProductsText } from '../text'
 import { openProduct, type OpenProductOptions } from './open'
@@ -124,10 +124,11 @@ function ProductCard({
 }) {
   const { colors } = theme
   const hasApp = product.app !== null
+  const tagline = productTagline(product, text.locale)
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={text.productLabel(product.name, product.tagline)}
+      accessibilityLabel={text.productLabel(product.name, tagline)}
       accessibilityHint={hasApp ? text.hintApp : text.hintWeb}
       onPress={() => onOpen(product)}
       android_ripple={{ color: colors.raised }}
@@ -148,7 +149,7 @@ function ProductCard({
       {icon(product, 56)}
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>{product.name}</Text>
-        <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 19 }}>{product.tagline}</Text>
+        <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 19 }}>{tagline}</Text>
       </View>
       <View
         style={{

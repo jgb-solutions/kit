@@ -52,6 +52,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   './testing': [],
   // Speed's clients: Connect-ES over gRPC-Web, and the messages protobuf-es generates.
   './speed': ['@connectrpc/connect', '@connectrpc/connect-web', '@bufbuild/protobuf'],
+  // Speed's HTTP API: openapi-fetch over the runtime's fetch.
+  './speed/client': ['openapi-fetch'],
 }
 const OPTIONAL_PEERS = [
   'better-auth',
@@ -66,6 +68,7 @@ const OPTIONAL_PEERS = [
   '@bufbuild/protobuf',
   '@connectrpc/connect',
   '@connectrpc/connect-web',
+  'openapi-fetch',
 ]
 /** Modules that only load inside their platform: React Native's own code doesn't run in Bun, so they're checked by their imports alone. */
 const NOT_LOADED_HERE: Record<string, string[]> = {

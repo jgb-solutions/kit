@@ -1,0 +1,162 @@
+{
+  "components": {
+    "schemas": {
+      "Error": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["message"],
+        "type": "object"
+      },
+      "NewPush": {
+        "properties": {
+          "body": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            "description": "String key/value pairs delivered to the app. Keys are 1 to 64 characters; FCM-reserved keys (from, message_type, google.*, gcm.*) are refused.",
+            "maxProperties": 20,
+            "type": "object"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "tokens": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "ttl_seconds": {
+            "description": "How long FCM keeps the message for an offline device, in seconds.",
+            "maximum": 2419200,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["tokens", "title", "body"],
+        "type": "object"
+      },
+      "Queued": {
+        "properties": {
+          "job_id": {
+            "type": "string"
+          }
+        },
+        "required": ["job_id"],
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "errors": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["message", "errors"],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "appToken": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Backend jobs for our apps. Every call needs the calling app's bearer token.",
+    "title": "Speed API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/api/v1/pushes": {
+      "post": {
+        "operationId": "pushes.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPush"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queued"
+                }
+              }
+            },
+            "description": "Queued: the job that will send the push."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing or unknown app token."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "The input failed validation."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too many requests for this app."
+          }
+        },
+        "summary": "Queue a push notification to a list of FCM device tokens",
+        "tags": ["pushes"]
+      }
+    }
+  },
+  "security": [
+    {
+      "appToken": []
+    }
+  ]
+}

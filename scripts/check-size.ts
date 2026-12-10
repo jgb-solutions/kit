@@ -108,13 +108,19 @@ await cost(
   `import { createSocialCardsClient } from ${speed}; globalThis.__keep = [createSocialCardsClient]`,
   40 * 1024,
 )
+// kit/speed/client: the HTTP client, with openapi-fetch bundled in.
+await cost(
+  'kit/speed/client: the HTTP client',
+  `import { createSpeedClient } from ${JSON.stringify(resolve('dist/speed/client.js'))}; globalThis.__keep = [createSpeedClient]`,
+  8 * 1024,
+)
 
 // kit/i18n/names: the four languages' tables come together with countryName (pages that show names only).
 const names = JSON.stringify(resolve('dist/i18n/names.js'))
 await cost(
   'kit/i18n/names: countryName and the tables',
   `import { countryName } from ${names}; globalThis.__keep = [countryName]`,
-  12 * 1024,
+  8 * 1024,
 )
 
 const width = Math.max(...rows.map((row) => row.what.length))

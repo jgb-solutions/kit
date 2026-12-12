@@ -19,7 +19,16 @@ import { APIError, createAuthEndpoint, createAuthMiddleware } from 'better-auth/
 import { admin, type AdminOptions } from 'better-auth/plugins/admin'
 import { bearer } from 'better-auth/plugins/bearer'
 import { username } from 'better-auth/plugins/username'
-import { type AuthUser, isPlaceholderEmail, PASSWORD, USERNAME, usernameCandidates, usernameFromName } from './auth/rules'
+import {
+  type AuthUser,
+  isPlaceholderEmail,
+  isReservedUsername,
+  PASSWORD,
+  USERNAME,
+  usernameCandidates,
+  usernameFromName,
+} from './auth/rules'
+import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
 type Env = Record<string, string | undefined>
 
@@ -141,6 +150,10 @@ export const RATE_LIMIT_RULES = {
   '/set-password': { window: 60, max: 5 },
   '/delete-user': { window: 60, max: 5 },
   '/google/nonce': { window: 60, max: 10 },
+  // The live username check: enough for typing (one check per pause), too few to list usernames.
+  '/is-username-available': { window: 60, max: 30 },
+  // Name and username changes (a username changes at most once a month anyway: usernameChanges).
+  '/update-user': { window: 60, max: 5 },
 } as const
 
 /** A counter store: Redis, Dragonfly, Workers KV with a Durable Object, or anything with an atomic increment. */
@@ -552,6 +565,14 @@ export type StandardAuthInput<A extends AdminOptions> = {
   sessionDays?: number
   /** IP headers for rate limits, in order: only ones your proxy sets (`cf-connecting-ip` by default). */
   ipAddressHeaders?: string[]
+  /**
+   * Username changes (Better Auth's /update-user with `username`, and the live check
+   * /is-username-available): the left username held for its account, one change a month. Needs the
+   * `usernameHold` table (run the migrations). Without it, usernames can't change after sign-up.
+   */
+  usernameChanges?: UsernameChangeOptions
+  /** The app's own reserved usernames (its name, its brand), on top of RESERVED_USERNAMES. */
+  reservedUsernames?: readonly string[]
   /** The app's own plugins, after the standard ones. */
   plugins?: BetterAuthPlugin[]
   /** Must stay last: `tanstackStartCookies()` on TanStack Start, so server functions can set cookies. */
@@ -598,13 +619,25 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
     databaseHooks: {
       user: {
         create: {
-          before: async (user: { email: string; name: string } & Record<string, unknown>) => {
+          before: async (
+            user: { email: string; name: string } & Record<string, unknown>,
+            ctx: { context: { adapter: unknown } } | null,
+          ) => {
             const data: Record<string, unknown> = {
               ...user,
               role: roleForNewUser(user, settings.adminEmails, input.admin.defaultRole, input.admin.adminRoles[0] ?? 'admin'),
             }
             if (typeof data.username !== 'string' || !data.username) {
-              const name = await freeUsername(user.name, user.email, input.takenUsernames, input.usernameFallback)
+              // Taken: used by an account, reserved, or held by someone who left it.
+              const taken = async (candidates: string[]) => {
+                const used = await input.takenUsernames(candidates)
+                const held =
+                  input.usernameChanges && ctx
+                    ? await heldByOthers(ctx.context.adapter as Parameters<typeof heldByOthers>[0], candidates, null)
+                    : new Set<string>()
+                return new Set([...used, ...held, ...candidates.filter((name) => isReservedUsername(name, input.reservedUsernames ?? []))])
+              }
+              const name = await freeUsername(user.name, user.email, taken, input.usernameFallback)
               data.username = name
               data.displayUsername = name
             }
@@ -626,7 +659,12 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
     ...(input.signedInFlag ? { hooks: { after: signedInFlagHook(input.signedInFlag) } } : {}),
     advanced: { ipAddress: { ipAddressHeaders: input.ipAddressHeaders ?? ['cf-connecting-ip'] } },
     plugins: [
-      username({ minUsernameLength: USERNAME.min, maxUsernameLength: USERNAME.max }),
+      username({
+        minUsernameLength: USERNAME.min,
+        maxUsernameLength: USERNAME.max,
+        // ASCII letters, digits, dots and underscores, checked before lower-casing: no Unicode look-alikes.
+        usernameValidator: (name) => /^[a-zA-Z0-9_.]+$/.test(name),
+      }),
       passkey({
         rpName: input.appName,
         // Without an origin list, Better Auth checks passkeys against the request's own origin.
@@ -641,6 +679,10 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       }),
       admin(input.admin),
       bearer(),
+      // After bearer(): its hook turns the app's Bearer token into the session these hooks read.
+      input.usernameChanges
+        ? usernameChanges({ ...input.usernameChanges, reserved: input.reservedUsernames ?? [] })
+        : usernamesFixed({ reserved: input.reservedUsernames ?? [] }),
       // Per-login sign-in counts, in the same store as the other limits (in memory with the database store).
       ...(settings.rateLimit ? [accountSignInLimit(input.rateLimitStorage ?? memoryRateLimit())] : []),
       ...(settings.google ? [googleIdTokenNonce({ mode: input.googleNonce ?? 'optional' })] : []),

@@ -252,3 +252,97 @@ export function isSafeRedirectPath(path: string): boolean {
 export function safeRedirect(value: unknown): string | undefined {
   return typeof value === 'string' && isSafeRedirectPath(value) ? value : undefined
 }
+
+// ---------------------------------------------------------------------------------------------
+// Changing a username
+
+/**
+ * Usernames nobody can take, at sign-up or later: words people read as the site speaking
+ * ("admin", "support"…). An app adds its own (its name, its brand) through `usernameChanges.reserved`.
+ * Compared by {@link usernameLookalike}, so "adm1n" and "a.d.m.i.n" are refused too.
+ */
+export const RESERVED_USERNAMES = [
+  'admin',
+  'administrator',
+  'root',
+  'system',
+  'sysadmin',
+  'superuser',
+  'moderator',
+  'mod',
+  'staff',
+  'support',
+  'help',
+  'helpdesk',
+  'security',
+  'abuse',
+  'official',
+  'team',
+  'owner',
+  'billing',
+  'payments',
+  'account',
+  'accounts',
+  'api',
+  'auth',
+  'login',
+  'signin',
+  'signup',
+  'register',
+  'settings',
+  'null',
+  'undefined',
+  'anonymous',
+  'everyone',
+  'jgb',
+  'jgbsolutions',
+  'jgb.solutions',
+] as const
+
+/**
+ * What a username looks like to a reader, to catch impersonation: lower case, without dots and
+ * underscores, and with the characters people mistake for each other made the same (0→o, 1/i→l,
+ * 5→s, "rn"→"m", "vv"→"w"). "Adm1n", "a_dmin" and "admin" give the same key. Usernames are ASCII
+ * only ({@link USERNAME}), so Unicode look-alikes ("аdmin" with a Cyrillic а) never get this far.
+ */
+export function usernameLookalike(username: string): string {
+  return username
+    .toLowerCase()
+    .replace(/[._]/g, '')
+    .replace(/rn/g, 'm')
+    .replace(/vv/g, 'w')
+    .replace(/0/g, 'o')
+    .replace(/[1i]/g, 'l')
+    .replace(/5/g, 's')
+}
+
+/** True when the username reads like a reserved one (the kit's list and the app's `extra`). */
+export function isReservedUsername(username: string, extra: readonly string[] = []): boolean {
+  const key = usernameLookalike(username)
+  return [...RESERVED_USERNAMES, ...extra].some((name) => usernameLookalike(name) === key)
+}
+
+/** Codes a username change can answer with, besides Better Auth's own (USERNAME_IS_ALREADY_TAKEN…). */
+export const USERNAME_CHANGE_CODES = {
+  /** The last change was under `changeEveryDays` ago; `usernameStatus().nextChangeAt` says when. */
+  changedRecently: 'USERNAME_CHANGED_RECENTLY',
+  /** The app hasn't turned username changes on (`usernameChanges` in standardAuthOptions). */
+  off: 'USERNAME_IS_IMMUTABLE',
+  /** A display username that isn't the username in another case. */
+  displayMismatch: 'INVALID_DISPLAY_USERNAME',
+} as const
+
+/**
+ * What the live check shows while someone types a new username, from the same rules the server uses:
+ * a problem with the name itself (answered without asking the server), or `check` (ask the server
+ * whether it's free). `same` when it is already theirs.
+ */
+export function usernameDraft(
+  draft: string,
+  current: string,
+): { state: 'same' } | { state: 'invalid'; problem: 'too-short' | 'too-long' | 'characters' } | { state: 'check'; username: string } {
+  const username = draft.trim().toLowerCase()
+  if (username === current.toLowerCase()) return { state: 'same' }
+  const problem = usernameProblem(username)
+  return problem ? { state: 'invalid', problem } : { state: 'check', username }
+}

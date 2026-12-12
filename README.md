@@ -67,6 +67,8 @@ export const auth = betterAuth(
     admin: { ac, roles, defaultRole: 'user', adminRoles: ['admin'] }, // the app's permissions
     takenUsernames: (candidates) => findUsedUsernames(candidates), // one query
     usernameFallback: 'member',
+    usernameChanges: {}, // usernames can change: the left one held 30 days, one change in 30 days (needs the usernameHold table)
+    reservedUsernames: ['example'], // the app's own, on top of RESERVED_USERNAMES
     localOrigins: ['http://localhost:5173'],
     password: argon2idHasher(),
     beforeDeleteUser: (user) => deleteEverythingOf(user.id),
@@ -114,7 +116,7 @@ const { withUser, requireUser, requireAdmin } = authMiddleware({
 
 #### `kit/auth/rules`: the same rules in the browser
 
-`USERNAME`, `PASSWORD`, `usernameProblem`, `isPlaceholderEmail`, `placeholderEmail`, `defineRoles({ roles, defaultRole, adminPanel })` (`roleOf`, `canOpenAdmin`, `isRole`), the `AuthUser` type, `authErrorCode` with `ACCOUNT_NOT_LINKED`, `GOOGLE_ALREADY_LINKED` and `GOOGLE_EMAIL_NOT_CONFIRMED`, `avatarSrc` (https pictures only, sized) and `avatarInitials`.Also `usernameErrorCode` (a username's problem as Better Auth's code: `USERNAME_TOO_SHORT`, `USERNAME_TOO_LONG`, `INVALID_USERNAME`), `displayNameProblem(name, max = 50)`, `defineSignInReasons(list)` (an allow-list for `?reason=` or `#done=`: `reasonOf(value)` answers a listed code or undefined), and `safeRedirect(value)` / `isSafeRedirectPath(path)` for "back to where you were" after sign-in: a path on this site only, refusing `//host`, backslashes and control characters, also percent-encoded. No dependencies.
+`USERNAME`, `PASSWORD`, `usernameProblem`, `isPlaceholderEmail`, `placeholderEmail`, `defineRoles({ roles, defaultRole, adminPanel })` (`roleOf`, `canOpenAdmin`, `isRole`), the `AuthUser` type, `authErrorCode` with `ACCOUNT_NOT_LINKED`, `GOOGLE_ALREADY_LINKED` and `GOOGLE_EMAIL_NOT_CONFIRMED`, `avatarSrc` (https pictures only, sized) and `avatarInitials`. For username changes: `usernameDraft`, `usernameLookalike`, `isReservedUsername`, `RESERVED_USERNAMES` and `USERNAME_CHANGE_CODES`.Also `usernameErrorCode` (a username's problem as Better Auth's code: `USERNAME_TOO_SHORT`, `USERNAME_TOO_LONG`, `INVALID_USERNAME`), `displayNameProblem(name, max = 50)`, `defineSignInReasons(list)` (an allow-list for `?reason=` or `#done=`: `reasonOf(value)` answers a listed code or undefined), and `safeRedirect(value)` / `isSafeRedirectPath(path)` for "back to where you were" after sign-in: a path on this site only, refusing `//host`, backslashes and control characters, also percent-encoded. No dependencies.
 
 #### `kit/auth/server`: accounts on the server, answering codes
 
@@ -136,11 +138,16 @@ await accounts.signIn({ login, password }) // username or email; a placeholder a
 await accounts.signUp({ username, password, email }) // no email: a placeholder address
 await accounts.changePassword({ currentPassword, newPassword }) // signs out the other devices
 await accounts.passkeys() // newest first
+await accounts.checkUsername({ username }) // the live check (after ~300 ms of no typing): free, taken, same or invalid with its code
+await accounts.changeUsername({ username }) // USERNAME_IS_ALREADY_TAKEN, USERNAME_CHANGED_RECENTLY, USERNAME_IS_IMMUTABLE…
+await accounts.usernameStatus() // { nextChangeAt }: when the next change is allowed (null: now)
 await accounts.googleStartUrl({ redirect, home: '/account', signInPath: '/sign-in' }) // redirect checked with safeRedirect
 await accounts.deleteOwnAccount({ password }) // without a password (Google): a sign-in from the last 5 minutes, else REAUTH_REQUIRED
 await accounts.admin.listUsers({ page, pageSize: 25, search })
 await accounts.admin.ban({ userId }) // also setRole, unban, resetPassword: never on the admin's own account
 ```
+
+**Changing a username.** Built on Better Auth's username plugin: the live check is its /is-username-available, the change its /update-user with `username`. With `usernameChanges`, the kit adds: the check answers signed-in people only (nobody lists usernames from outside; 30 checks a minute, 5 changes a minute); reserved names (`RESERVED_USERNAMES` and `reservedUsernames`, compared by `usernameLookalike`, so "Adm1n" and "a.dmin" count) are taken everywhere, sign-up and Google's automatic usernames included; the username someone leaves is held for them `holdDays` (30), so nobody else can take it to pass as them, and they can take it back at any time (an undo); one change per `changeEveryDays` (30); the display username is always the username in the case it was typed. Usernames are ASCII and checked before lower-casing, so Unicode look-alikes are invalid. Held names live in the `usernameHold` table (Better Auth's migrations, or your Drizzle schema: `id`, `username` unique, `user_id` → user, `changed_at`, `until`). Without `usernameChanges`, usernames are fixed after sign-up (USERNAME_IS_IMMUTABLE) and reserved names are still refused at sign-up. `usernameDraft(draft, current)` (kit/auth/rules) is the browser half of the live check.
 
 **Rate limits.** The client's address comes from `ipAddressHeaders` (`cf-connecting-ip` by default): that header is trustworthy only when every request comes through Cloudflare. A server reachable directly must list the header its own proxy sets, or anyone can pick a new address per request. Better Auth limits only requests to its own routes (/api/auth/…), never a direct `auth.api` call, so a server function calling it is unthrottled. `authServer` counts each attempt itself, in the same store and under Better Auth's own keys (`<ip>|<path>`, the address read the way the instance reads it), so the two add up. Password sign-in also counts per login, through either door: `standardAuthOptions` adds `accountSignInLimit` (`ACCOUNT_SIGN_IN_RULE`, 30 in 15 minutes per login, its username and its address each, keyed by a hash), a Better Auth hook that runs for /api/auth requests and direct calls alike, so a new address per attempt doesn't reset it. It uses `rateLimitStorage` (in memory with the database store). `rateLimit: 'off'` throws on a production server unless E2E=1. Over the limit: `TOO_MANY_REQUESTS` with `retryAfter` in seconds.
 

@@ -2,6 +2,25 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.11
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- **Changing a username** (owner, 2026-12-12: "I can't update my username. That should be doable. In all our apps."). `standardAuthOptions({ usernameChanges: { holdDays?, changeEveryDays? } })` turns it on, on Better Auth's own username endpoints: the live check is /is-username-available, the change /update-user with `username`. The kit adds:
+  - the check answers signed-in people only, against listing usernames from outside;
+  - rate limits: 30 checks a minute and 5 updates a minute (`RATE_LIMIT_RULES`, the same keys through `authServer`);
+  - reserved names, compared by look-alike key ("Adm1n", "a.dmin"), are taken everywhere, sign-up and Google's automatic usernames included;
+  - the username someone leaves stays theirs for 30 days: nobody else can take it, and they can take it back at any time;
+  - one change in 30 days, with taking a held name back always allowed;
+  - the display username is always the username, as typed.
+- `authServer`: `checkUsername({ username })` (`free`, `taken`, `same` or `invalid` with its code), `changeUsername({ username })` and `usernameStatus()` (`nextChangeAt`). The `AuthApi` type gains `isUsernameAvailable`, `updateUser` and the optional `usernameChangeStatus`.
+- `kit/auth/rules`: `usernameDraft(draft, current)` (the browser half of the live check), `usernameLookalike`, `isReservedUsername`, `RESERVED_USERNAMES` and `USERNAME_CHANGE_CODES`.
+- **Safer for every app, even without `usernameChanges`:**
+  - usernames are fixed after sign-up (USERNAME_IS_IMMUTABLE); before, /update-user could change one without any of the rules above;
+  - reserved names are refused at sign-up;
+  - a display username that isn't the username (in another case at most) is refused at sign-up and on update. Before, an account could sign up as "bob" and show as "admin".
+- **To adopt:** add the `usernameHold` table (Better Auth's migrations, or your Drizzle schema with `id`, `username` unique, `user_id` → user with cascade, `changed_at`, `until`), then pass `usernameChanges: {}` and the app's `reservedUsernames` (its name). An app with its own username-change code (OnAir, Musivo) keeps it until it moves over: without `usernameChanges` the kit only refuses changes through /update-user, which those apps already refuse.
+
 ## 0.9.0-beta.10
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

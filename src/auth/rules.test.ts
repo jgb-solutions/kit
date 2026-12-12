@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   ACCOUNT_NOT_LINKED,
   authErrorCode,
+  isReservedUsername,
+  usernameDraft,
+  usernameLookalike,
   defineSignInReasons,
   displayNameProblem,
   isSafeRedirectPath,
@@ -161,5 +164,32 @@ describe('safe redirects', () => {
     expect(safeRedirect('/account')).toBe('/account')
     expect(safeRedirect('//evil.example')).toBeUndefined()
     expect(safeRedirect(42)).toBeUndefined()
+  })
+})
+
+describe('username changes', () => {
+  test('look-alike keys: case, dots, underscores and confusable characters', () => {
+    expect(usernameLookalike('Adm1n')).toBe(usernameLookalike('admin'))
+    expect(usernameLookalike('a.d_m.i.n')).toBe(usernameLookalike('admin'))
+    expect(usernameLookalike('rnod')).toBe(usernameLookalike('mod'))
+    expect(usernameLookalike('5upp0rt')).toBe(usernameLookalike('support'))
+    expect(usernameLookalike('maria')).not.toBe(usernameLookalike('marta'))
+  })
+
+  test('reserved: the kit list, its look-alikes and the app list', () => {
+    expect(isReservedUsername('admin')).toBe(true)
+    expect(isReservedUsername('Supp0rt')).toBe(true)
+    expect(isReservedUsername('cinetta')).toBe(false)
+    expect(isReservedUsername('c1netta', ['cinetta'])).toBe(true)
+    expect(isReservedUsername('maria.lopez')).toBe(false)
+  })
+
+  test('the draft check: same, invalid with the reason, or ask the server', () => {
+    expect(usernameDraft(' ANA ', 'ana')).toEqual({ state: 'same' })
+    expect(usernameDraft('ab', 'ana')).toEqual({ state: 'invalid', problem: 'too-short' })
+    expect(usernameDraft('a'.repeat(31), 'ana')).toEqual({ state: 'invalid', problem: 'too-long' })
+    expect(usernameDraft('ana k', 'ana')).toEqual({ state: 'invalid', problem: 'characters' })
+    expect(usernameDraft('аna', 'ana')).toEqual({ state: 'invalid', problem: 'characters' })
+    expect(usernameDraft('Ana.K', 'ana')).toEqual({ state: 'check', username: 'ana.k' })
   })
 })

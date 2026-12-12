@@ -12,7 +12,7 @@
 import type { BetterAuthRateLimitStorage } from 'better-auth'
 import { APIError, getIP } from 'better-auth/api'
 import { RATE_LIMIT_RULES, type SessionUser, toAuthUser } from '../auth'
-import { type AuthUser, isPlaceholderEmail, placeholderEmail, safeRedirect } from './rules'
+import { type AuthUser, isPlaceholderEmail, placeholderEmail, safeRedirect, usernameDraft } from './rules'
 
 /** What an action answers: done, or Better Auth's code (or one of this module's) for the app to word. */
 export type AuthResult = { ok: true } | { ok: false; code: string; retryAfter?: number }
@@ -75,6 +75,10 @@ export type AuthApi<Role extends string = string> = {
     input: Call<{ provider: 'google'; callbackURL: string; errorCallbackURL: string }>,
   ): Promise<{ url?: string | undefined }>
   deleteUser(input: Call<{ password?: string }>): Promise<unknown>
+  isUsernameAvailable(input: Call<{ username: string }>): Promise<{ available: boolean }>
+  updateUser(input: Call<{ username?: string; displayUsername?: string; name?: string }>): Promise<unknown>
+  /** Only with standardAuthOptions' `usernameChanges`. */
+  usernameChangeStatus?(input: { headers: Headers_ }): Promise<{ nextChangeAt: string | null }>
   listUsers(input: {
     headers: Headers_
     query: {
@@ -120,6 +124,18 @@ export type AuthServerConfig<Role extends string> = {
   /** A new placeholder address's random part (Hermes has no global crypto; servers keep the default). */
   randomId?: () => string
 }
+
+/**
+ * The live check's answer while someone types a new username: `free`, `taken` (by an account, reserved
+ * or held), `same` (already theirs) or `invalid` with Better Auth's code (USERNAME_TOO_SHORT…).
+ */
+export type UsernameCheck =
+  | { ok: true; state: 'free' | 'taken' | 'same' }
+  | { ok: true; state: 'invalid'; code: string }
+  | { ok: false; code: string; retryAfter?: number }
+
+const PROBLEM_CODES = { 'too-short': 'USERNAME_TOO_SHORT', 'too-long': 'USERNAME_TOO_LONG', characters: 'INVALID_USERNAME' } as const
+const INVALID_USERNAME_CODES: ReadonlySet<string> = new Set(Object.values(PROBLEM_CODES))
 
 /** A passkey as an account page shows it. */
 export type PasskeyRow = { id: string; name: string | null; createdAt: string }
@@ -309,6 +325,56 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
       if (refused) return refused
       const auth = await api()
       return authResult(() => auth.setPassword({ body: { newPassword: input.newPassword }, headers: config.headers() }))
+    },
+
+    /**
+     * The live check while the signed-in person types a new username (call it after a short pause,
+     * about 300 ms). Problems with the name itself are answered here without a lookup; the rest asks
+     * Better Auth's /is-username-available, which counts against its rate limit (30 a minute, per
+     * address and per account).
+     */
+    async checkUsername(input: { username: string }): Promise<UsernameCheck> {
+      const me = await viewer()
+      if (!me) return { ok: false, code: AUTH_SERVER_CODES.unauthorized }
+      const draft = usernameDraft(input.username, me.username)
+      if (draft.state === 'same') return { ok: true, state: 'same' }
+      if (draft.state === 'invalid') return { ok: true, state: 'invalid', code: PROBLEM_CODES[draft.problem] }
+      const refused = await limited('/is-username-available', [`user:${me.id}`])
+      if (refused) return refused
+      const auth = await api()
+      try {
+        const answer = await auth.isUsernameAvailable({ body: { username: draft.username }, headers: config.headers() })
+        return { ok: true, state: answer.available ? 'free' : 'taken' }
+      } catch (error) {
+        if (error instanceof APIError) {
+          const code = String(error.body?.code ?? error.status)
+          return INVALID_USERNAME_CODES.has(code) ? { ok: true, state: 'invalid', code } : { ok: false, code }
+        }
+        throw error
+      }
+    },
+
+    /**
+     * Changes the signed-in person's username (Better Auth's /update-user). The display username
+     * becomes the new one as typed. Refused when it is taken, reserved or held by someone else
+     * (USERNAME_IS_ALREADY_TAKEN), when the last change was too recent (USERNAME_CHANGED_RECENTLY), or
+     * when the app hasn't turned changes on (USERNAME_IS_IMMUTABLE). Read the viewer `fresh` afterwards.
+     */
+    async changeUsername(input: { username: string }): Promise<AuthResult> {
+      const me = await viewer({ fresh: true })
+      if (!me) return { ok: false, code: AUTH_SERVER_CODES.unauthorized }
+      const refused = await limited('/update-user', [`user:${me.id}`])
+      if (refused) return refused
+      const username = input.username.trim()
+      const auth = await api()
+      return authResult(() => auth.updateUser({ body: { username, displayUsername: username }, headers: config.headers() }))
+    },
+
+    /** When the signed-in person may change their username again (ISO), or null when they may now (or changes are off). */
+    async usernameStatus(): Promise<{ nextChangeAt: string | null }> {
+      const auth = await api()
+      if (!auth.usernameChangeStatus || !(await viewer())) return { nextChangeAt: null }
+      return auth.usernameChangeStatus({ headers: config.headers() })
     },
 
     /** The signed-in person's passkeys, newest first (empty when signed out). */

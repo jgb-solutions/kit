@@ -1,0 +1,62 @@
+name: Bun canary
+
+# kit's checks on Bun's canary build, beside the main CI on the pinned Bun (the owner, 2026-12-13:
+# "kit, in CI"). It shows what the next Bun release would change for us (bun check, bun fmt, bun test)
+# before we upgrade. It never blocks a merge: the job is continue-on-error and isn't a required check.
+# Weekly too, so canary drift shows up without a pull request.
+on:
+  pull_request:
+  schedule:
+    # Mondays, 09:00 UTC
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bun-canary:
+    # GitHub's own runners: kit is public.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: canary
+      # Which canary ran: the commit it was built from.
+      - run: bun --revision
+      - run: bun ci
+      # Every check runs even when one fails, so the summary lists each difference from the pinned Bun.
+      - id: format
+        run: bun run format:check
+        continue-on-error: true
+      - id: typecheck
+        run: bun run typecheck
+        continue-on-error: true
+      - id: test
+        run: bun run test
+        continue-on-error: true
+      - name: Summary
+        if: always()
+        env:
+          FORMAT: ${{ steps.format.outcome }}
+          TYPECHECK: ${{ steps.typecheck.outcome }}
+          TEST: ${{ steps.test.outcome }}
+        run: |
+          {
+            echo "### kit on Bun canary $(bun --revision)"
+            echo
+            echo "| Check | Outcome |"
+            echo "| --- | --- |"
+            echo "| bun fmt --check | $FORMAT |"
+            echo "| bun check | $TYPECHECK |"
+            echo "| bun test | $TEST |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Red when a check differs, so the run shows it; continue-on-error keeps it from blocking.
+          [ "$FORMAT" = success ] && [ "$TYPECHECK" = success ] && [ "$TEST" = success ]

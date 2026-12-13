@@ -3,8 +3,12 @@ import { LOCALES } from './i18n'
 import {
   byCategory,
   fetchProducts,
+  fetchProductsFeed,
+  type JgbAppStoreLink,
   jgbLogoSvg,
+  otherApps,
   otherProducts,
+  parseApps,
   parseProductsFeed,
   PRODUCTS_FEED_URL,
   PRODUCTS_TEXT,
@@ -186,4 +190,128 @@ test('words in every kit language, naming the app', () => {
 test('the logo takes only hex colours', () => {
   expect(jgbLogoSvg({ mark: '#111111' })).toContain('fill="#111111"')
   expect(jgbLogoSvg({ mark: '"/><script>' })).toContain('fill="#ffffff"')
+})
+
+const PLAY = 'https://play.google.com/store/apps/details?id=solutions.jgb.onair'
+const storeApp = (overrides: Record<string, unknown> = {}) => ({
+  id: 'on-air',
+  product: 'on-air',
+  name: 'OnAir',
+  tagline: 'Live TV, radio and podcasts',
+  taglines: { fr: 'TV, radio, podcasts en direct' },
+  icon: 'https://jgb.solutions/assets/images/products/on-air.svg',
+  stores: [{ store: 'googlePlay', url: PLAY }],
+  ...overrides,
+})
+const withApps = (...apps: unknown[]) => ({ ...feed(product()), apps })
+const storesOf = (stores: unknown[]) => parseApps(withApps(storeApp({ stores })))[0]?.stores ?? []
+
+describe('parseApps', () => {
+  test('reads the Apps section', () => {
+    expect(parseApps(withApps(storeApp()))).toEqual([
+      {
+        id: 'on-air',
+        product: 'on-air',
+        name: 'OnAir',
+        tagline: 'Live TV, radio and podcasts',
+        taglines: { fr: 'TV, radio, podcasts en direct' },
+        icon: 'https://jgb.solutions/assets/images/products/on-air.svg',
+        stores: [{ store: 'googlePlay', url: PLAY }],
+      },
+    ])
+  })
+
+  test('is optional: an older feed, or a malformed list, gives no apps and never throws', () => {
+    expect(parseApps(feed(product()))).toEqual([])
+    expect(parseApps({ ...feed(product()), apps: 'nope' })).toEqual([])
+    expect(parseApps(null)).toEqual([])
+    expect(parseApps(withApps(null, 42, 'x'))).toEqual([])
+    // The websites still parse next to a broken Apps list
+    expect(parseProductsFeed({ ...feed(product()), apps: { broken: true } })).toHaveLength(1)
+  })
+
+  test('keeps every known store, in feed order', () => {
+    const stores: JgbAppStoreLink[] = [
+      { store: 'appStore', url: 'https://apps.apple.com/app/id123' },
+      { store: 'googlePlay', url: PLAY },
+      { store: 'galaxyStore', url: 'https://galaxystore.samsung.com/detail/solutions.jgb.onair' },
+      { store: 'amazonAppstore', url: 'https://www.amazon.com/dp/B0ABCDEFGH' },
+    ]
+    expect(storesOf(stores)).toEqual(stores)
+    expect(storesOf([{ store: 'amazonAppstore', url: 'https://www.amazon.com/gp/mas/dl/android?p=solutions.jgb.onair' }])).toHaveLength(1)
+  })
+
+  test("keeps only each store's own app pages", () => {
+    const bad = [
+      { store: 'googlePlay', url: 'http://play.google.com/store/apps/details?id=x' },
+      { store: 'googlePlay', url: 'https://play.google.com.evil.example/store/apps/details?id=x' },
+      { store: 'googlePlay', url: 'https://evil.example/?https://play.google.com/store/apps/details?id=x' },
+      { store: 'googlePlay', url: 'https://user:pw@play.google.com/store/apps/details?id=x' },
+      { store: 'googlePlay', url: 'javascript:alert(1)' },
+      // A real store page under the wrong store
+      { store: 'appStore', url: PLAY },
+      { store: 'galaxyStore', url: 'https://apps.apple.com/app/id1' },
+      { store: 'amazonAppstore', url: 'https://www.amazon.com/s?k=onair' },
+    ]
+    for (const entry of bad) expect(storesOf([entry]), entry.url).toEqual([])
+  })
+
+  test('drops unknown stores and a repeated store', () => {
+    expect(
+      storesOf([
+        { store: 'fdroid', url: 'https://f-droid.org/packages/x' },
+        { store: 'toString', url: PLAY },
+      ]),
+    ).toEqual([])
+    expect(
+      storesOf([
+        { store: 'googlePlay', url: PLAY },
+        { store: 'googlePlay', url: 'https://play.google.com/store/apps/details?id=other' },
+      ]),
+    ).toEqual([{ store: 'googlePlay', url: PLAY }])
+  })
+
+  test('drops apps without a store link, with bad fields or a repeated id', () => {
+    expect(parseApps(withApps(storeApp({ stores: [] })))).toEqual([])
+    expect(parseApps(withApps(storeApp({ stores: undefined })))).toEqual([])
+    expect(parseApps(withApps(storeApp({ stores: [{ store: 'googlePlay', url: 'https://evil.example/app' }] })))).toEqual([])
+    expect(parseApps(withApps(storeApp({ name: '' })))).toEqual([])
+    expect(parseApps(withApps(storeApp({ id: 'Bad Id' })))).toEqual([])
+    expect(parseApps(withApps(storeApp({ product: 42 })))).toEqual([])
+    expect(parseApps(withApps(storeApp(), storeApp({ name: 'Copy' }))).map((a) => a.name)).toEqual(['OnAir'])
+  })
+
+  test('drops a bad icon but keeps the app', () => {
+    expect(parseApps(withApps(storeApp({ icon: 'http://jgb.solutions/x.svg' })))[0]?.icon).toBeNull()
+    expect(parseApps(withApps(storeApp({ icon: 'https://jgb.solutions/x.gif' })))[0]?.icon).toBeNull()
+  })
+
+  test('otherApps leaves out the current product, and taglines follow the screen language', () => {
+    const apps = parseApps(withApps(storeApp(), storeApp({ id: 'jgb-tools', product: 'jgb-tools', name: 'Tools' })))
+    expect(otherApps(apps, 'on-air').map((a) => a.id)).toEqual(['jgb-tools'])
+    const [onAir] = apps
+    expect(onAir && productTagline(onAir, 'fr-CA')).toBe('TV, radio, podcasts en direct')
+    expect(onAir && productTagline(onAir, 'es')).toBe('Live TV, radio and podcasts')
+  })
+})
+
+describe('fetchProductsFeed', () => {
+  test('returns the websites and the apps from one request', async () => {
+    let calls = 0
+    const fetchImpl = (async () => {
+      calls++
+      return new Response(JSON.stringify(withApps(storeApp())))
+    }) as unknown as typeof fetch
+    const { products, apps } = await fetchProductsFeed({ fetch: fetchImpl })
+    expect(products.map((p) => p.id)).toEqual(['musivo'])
+    expect(apps.map((a) => a.id)).toEqual(['on-air'])
+    expect(calls).toBe(1)
+  })
+
+  test('gives no apps for an older feed, and fails like fetchProducts on a bad one', async () => {
+    const respond = (body: string, init: ResponseInit = {}) => (async () => new Response(body, init)) as unknown as typeof fetch
+    expect((await fetchProductsFeed({ fetch: respond(JSON.stringify(feed(product()))) })).apps).toEqual([])
+    expect(fetchProductsFeed({ fetch: respond('{}', { status: 500 }) })).rejects.toThrow(/500/)
+    expect(fetchProductsFeed({ fetch: respond('{}') })).rejects.toThrow(/version: 1/)
+  })
 })

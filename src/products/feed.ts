@@ -184,6 +184,97 @@ export function parseProductsFeed(feed: unknown): JgbProduct[] {
   })
 }
 
+/**
+ * One of our mobile apps from the feed's optional `apps` list (the "Apps" section, next to the
+ * websites in `products`): only apps live in a store are listed, each linked to its website by
+ * `product` (that product's id).
+ */
+export type JgbStoreApp = {
+  id: string
+  /** The id of its website in the feed's `products`. */
+  product: string
+  name: string
+  /** In English. For the screen's language, use `productTagline(app, locale)`. */
+  tagline: string
+  taglines: Readonly<Record<string, string>>
+  /** Its square icon (https, SVG or PNG), or null. */
+  icon: string | null
+  /** Its store pages, in the order to show their badges: at least one (apps with none are left out). */
+  stores: readonly JgbAppStoreLink[]
+}
+
+/** A store an app can be listed in. Unknown stores in the feed are left out, so new ones are safe to add. */
+export type JgbAppStore = 'googlePlay' | 'appStore' | 'galaxyStore' | 'amazonAppstore'
+export type JgbAppStoreLink = { store: JgbAppStore; url: string }
+
+/** The start of a real app page on each store; a link elsewhere is dropped. */
+export const APP_STORE_PREFIXES: Readonly<Record<JgbAppStore, readonly string[]>> = {
+  googlePlay: ['https://play.google.com/store/apps/details?id='],
+  appStore: ['https://apps.apple.com/'],
+  galaxyStore: ['https://galaxystore.samsung.com/detail/'],
+  amazonAppstore: ['https://www.amazon.com/dp/', 'https://www.amazon.com/gp/mas/dl/android?p='],
+}
+
+const MAX_APPS = 50
+
+/** An app's `stores`: known stores with a real store page, each once, in feed order. */
+function parseStores(value: unknown): JgbAppStoreLink[] {
+  if (!Array.isArray(value)) return []
+  const stores: JgbAppStoreLink[] = []
+  for (const item of value.slice(0, 16)) {
+    if (!isRecord(item) || typeof item.store !== 'string' || !Object.hasOwn(APP_STORE_PREFIXES, item.store)) continue
+    const store = item.store as JgbAppStore
+    if (stores.some((s) => s.store === store)) continue
+    const url = APP_STORE_PREFIXES[store].map((prefix) => storeUrl(item.url, prefix)).find(Boolean)
+    if (url) stores.push({ store, url })
+  }
+  return stores
+}
+
+/** A non-empty string cut to `max` characters, or null (apps are optional: nothing here throws). */
+const optionalText = (value: unknown, max: number): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, max) : null
+
+/**
+ * Reads the feed's optional `apps` list. It never throws: a feed without it (an older one), or with
+ * something malformed there, gives the apps that do check out, so the websites always still show.
+ * An app is left out when its id, product, name or tagline is missing or bad, when its id repeats,
+ * or when no entry of its `stores` is a known store with a real store page (APP_STORE_PREFIXES).
+ * Unknown stores, bad links and a repeated store are dropped from `stores`.
+ */
+export function parseApps(feed: unknown): JgbStoreApp[] {
+  if (!isRecord(feed) || !Array.isArray(feed.apps)) return []
+  const seen = new Set<string>()
+  const apps: JgbStoreApp[] = []
+  for (const item of feed.apps.slice(0, MAX_APPS)) {
+    if (!isRecord(item)) continue
+    const id = optionalText(item.id, 64)
+    const product = optionalText(item.product, 64)
+    const name = optionalText(item.name, 80)
+    const tagline = optionalText(item.tagline, TAGLINE_MAX)
+    if (!id || !product || !name || !tagline) continue
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !/^[a-z0-9][a-z0-9-]*$/.test(product) || seen.has(id)) continue
+    const stores = parseStores(item.stores)
+    if (stores.length === 0) continue
+    const icon = safeHttpsUrl(item.icon)
+    seen.add(id)
+    apps.push({
+      id,
+      product,
+      name,
+      tagline,
+      taglines: parseTaglines(item.taglines),
+      icon: icon && /\.(svg|png)$/.test(new URL(icon).pathname) ? icon : null,
+      stores,
+    })
+  }
+  return apps
+}
+
+/** Every app except the one belonging to the product showing the list. */
+export const otherApps = (apps: readonly JgbStoreApp[], currentProductId: string): JgbStoreApp[] =>
+  apps.filter((app) => app.product !== currentProductId)
+
 /** Products grouped by category, in the order categories first appear in the feed. */
 export function byCategory(products: readonly JgbProduct[]): { category: string; products: JgbProduct[] }[] {
   const groups = new Map<string, JgbProduct[]>()
@@ -209,11 +300,8 @@ export type FetchProductsOptions = {
 /** The feed is a few kilobytes; anything far bigger is refused unread. */
 const MAX_BYTES = 256 * 1024
 
-/**
- * Reads the live feed and returns its products. Throws on a network error, a timeout, a status other
- * than 200, a redirect, a body over 256 KB or a feed that doesn't parse. Callers keep a fallback.
- */
-export async function fetchProducts(options: FetchProductsOptions = {}): Promise<JgbProduct[]> {
+/** Reads the live feed's JSON, with the limits fetchProducts describes. */
+async function fetchFeed(options: FetchProductsOptions): Promise<unknown> {
   const { url = PRODUCTS_FEED_URL, timeoutMs = 8000, signal, fetch: fetchImpl = fetch } = options
   if (!safeHttpsUrl(url)) throw new Error('products feed: the feed URL must be https')
   // A plain controller and timer: Hermes (React Native) has neither AbortSignal.timeout nor AbortSignal.any.
@@ -229,9 +317,27 @@ export async function fetchProducts(options: FetchProductsOptions = {}): Promise
     if (length > MAX_BYTES) throw new Error('products feed: too large')
     const body = await response.text()
     if (body.length > MAX_BYTES) throw new Error('products feed: too large')
-    return parseProductsFeed(JSON.parse(body))
+    return JSON.parse(body) as unknown
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', stop)
   }
+}
+
+/**
+ * Reads the live feed and returns its products. Throws on a network error, a timeout, a status other
+ * than 200, a redirect, a body over 256 KB or a feed that doesn't parse. Callers keep a fallback.
+ */
+export async function fetchProducts(options: FetchProductsOptions = {}): Promise<JgbProduct[]> {
+  return parseProductsFeed(await fetchFeed(options))
+}
+
+/**
+ * Reads the live feed and returns both sections: the websites (`products`, checked like
+ * fetchProducts, so it throws the same way) and the apps live in a store (`apps`, from the optional
+ * list: empty for an older feed, never a reason to throw).
+ */
+export async function fetchProductsFeed(options: FetchProductsOptions = {}): Promise<{ products: JgbProduct[]; apps: JgbStoreApp[] }> {
+  const feed = await fetchFeed(options)
+  return { products: parseProductsFeed(feed), apps: parseApps(feed) }
 }

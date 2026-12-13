@@ -53,6 +53,23 @@ export type LocaleSet<L extends Locale> = {
   negotiate(acceptLanguage: string | null | undefined): L
   /** The project language a "view this page in X?" bar should offer, or null for no bar. */
   suggestLocale(opts: { acceptLanguage: string | null | undefined; current: L; chosen: string | null | undefined }): L | null
+  /**
+   * The language to move this page to, in the browser, or null to stay (see the top-level switchTarget).
+   * Only the default language's (unprefixed) addresses ever move.
+   */
+  switchTarget(opts: SwitchTargetOptions): L | null
+}
+
+/** What switchTarget reads: the page, the remembered choice and the browser. */
+export type SwitchTargetOptions = {
+  /** The page's language, from its address. */
+  current: string
+  /** The remembered choice (the LOCALE_COOKIE cookie), if any. */
+  chosen: string | null | undefined
+  /** The browser's languages, as an Accept-Language value (`navigator.languages.join(',')`). */
+  acceptLanguage: string | null | undefined
+  /** The visitor came from another page of this site (same-origin referrer): they chose this language. */
+  fromOwnSite?: boolean | undefined
 }
 
 /**
@@ -136,6 +153,15 @@ export function defineLocales<const L extends Locale>(config: { locales: readonl
     return wanted === opts.current ? null : wanted
   }
 
+  const switchTarget = (opts: SwitchTargetOptions): L | null => {
+    // A prefixed address is always honoured: a shared /fr link opens in French.
+    if (opts.current !== defaultLocale) return null
+    if (isOwn(opts.chosen)) return opts.chosen === defaultLocale ? null : opts.chosen
+    if (opts.fromOwnSite) return null
+    const wanted = negotiate(opts.acceptLanguage)
+    return wanted === defaultLocale ? null : wanted
+  }
+
   const names: Partial<Record<L, string>> = {}
   for (const locale of locales) names[locale] = LOCALE_NAMES[locale]
   const complete = (value: Partial<Record<L, string>>): value is Record<L, string> => locales.every((locale) => value[locale] !== undefined)
@@ -153,6 +179,7 @@ export function defineLocales<const L extends Locale>(config: { locales: readonl
     alternates,
     negotiate,
     suggestLocale,
+    switchTarget,
   }
 }
 
@@ -231,6 +258,22 @@ export function suggestLocale(opts: {
   chosen: string | null | undefined
 }): Locale | null {
   return ALL.suggestLocale(opts)
+}
+
+/**
+ * The language to move a page to, in the browser after it shows, or null to stay. Never a server
+ * redirect: each address stays one cacheable page, and crawlers are never moved.
+ *
+ * - A prefixed address (/fr/…, /es/…) is always honoured, so a shared link opens in its language.
+ * - On a default-language (unprefixed) address, a remembered choice wins (a cookie holding a language
+ *   the project doesn't offer counts as none).
+ * - Arriving from another page of the same site counts as a choice of this page's language.
+ * - Otherwise the browser's preferred language decides; the default language stays.
+ *
+ * Remember the result (the LOCALE_COOKIE cookie) when you switch, so it happens once.
+ */
+export function switchTarget(opts: SwitchTargetOptions): Locale | null {
+  return ALL.switchTarget(opts)
 }
 
 // ---------------------------------------------------------------------------------------------

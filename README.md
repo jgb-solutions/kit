@@ -223,6 +223,8 @@ import {
   alternates,
   negotiate,
   suggestLocale,
+  switchTarget,
+  localeFromPath,
   LOCALE_COOKIE,
 } from '@jgb-solutions/kit/i18n'
 
@@ -248,9 +250,19 @@ t('home.greeting') // type error: needs { name }
 localizedPath('/about', 'es') // '/es/about'
 alternates('/about', 'https://example.com') // en, fr, es, ht and x-default
 
-// Suggest, never redirect: Google advises against redirecting by browser language.
+// The language rule (2026-12-13): a prefixed address (/fr, /es) is always honoured; on an unprefixed one, the
+// browser moves the visitor once, after the page shows, to their saved or preferred language. Never a server
+// redirect, so each address stays one cacheable page and crawlers are never moved.
+const target = switchTarget({
+  current: localeFromPath(location.pathname),
+  chosen: cookieValue, // LOCALE_COOKIE
+  acceptLanguage: navigator.languages.join(','),
+  fromOwnSite: document.referrer.startsWith(location.origin + '/'),
+})
+// null: stay. 'fr': set the LOCALE_COOKIE cookie to 'fr', then location.replace(localizedPath(path, 'fr')).
+
+// Or offer instead of moving: a "View this page in Español?" bar.
 const offer = suggestLocale({ acceptLanguage: request.headers.get('accept-language'), current: 'fr', chosen: cookieValue })
-// null: no bar. 'es': show "View this page in Español?", and on a click set the LOCALE_COOKIE cookie and go to localizedPath(path, 'es').
 ```
 
 A project with fewer languages, or another one first, binds the same helpers to its own set, once:
@@ -271,6 +283,7 @@ export const {
   alternates,
   negotiate,
   suggestLocale,
+  switchTarget,
 } = defineLocales({ locales: ['en', 'fr', 'es'], defaultLocale: 'en' })
 export type Locale = (typeof LOCALES)[number] // 'en' | 'fr' | 'es'
 ```

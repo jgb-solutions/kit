@@ -2,7 +2,7 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## 0.9.0-beta.13
+## 0.9.0-beta.12
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 

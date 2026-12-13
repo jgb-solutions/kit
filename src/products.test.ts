@@ -4,6 +4,7 @@ import {
   byCategory,
   fetchProducts,
   fetchProductsFeed,
+  type JgbAppStoreLink,
   jgbLogoSvg,
   otherApps,
   otherProducts,
@@ -199,11 +200,11 @@ const storeApp = (overrides: Record<string, unknown> = {}) => ({
   tagline: 'Live TV, radio and podcasts',
   taglines: { fr: 'TV, radio, podcasts en direct' },
   icon: 'https://jgb.solutions/assets/images/products/on-air.svg',
-  googlePlay: PLAY,
-  appStore: null,
+  stores: [{ store: 'googlePlay', url: PLAY }],
   ...overrides,
 })
 const withApps = (...apps: unknown[]) => ({ ...feed(product()), apps })
+const storesOf = (stores: unknown[]) => parseApps(withApps(storeApp({ stores })))[0]?.stores ?? []
 
 describe('parseApps', () => {
   test('reads the Apps section', () => {
@@ -215,8 +216,7 @@ describe('parseApps', () => {
         tagline: 'Live TV, radio and podcasts',
         taglines: { fr: 'TV, radio, podcasts en direct' },
         icon: 'https://jgb.solutions/assets/images/products/on-air.svg',
-        googlePlay: PLAY,
-        appStore: null,
+        stores: [{ store: 'googlePlay', url: PLAY }],
       },
     ])
   })
@@ -230,26 +230,51 @@ describe('parseApps', () => {
     expect(parseProductsFeed({ ...feed(product()), apps: { broken: true } })).toHaveLength(1)
   })
 
-  test('keeps only real store pages', () => {
-    const [app] = parseApps(withApps(storeApp({ googlePlay: PLAY, appStore: 'https://apps.apple.com/app/id123' })))
-    expect(app?.appStore).toBe('https://apps.apple.com/app/id123')
-    const bad = [
-      'http://play.google.com/store/apps/details?id=x',
-      'https://play.google.com.evil.example/store/apps/details?id=x',
-      'https://evil.example/?https://play.google.com/store/apps/details?id=x',
-      'https://user:pw@play.google.com/store/apps/details?id=x',
-      'javascript:alert(1)',
+  test('keeps every known store, in feed order', () => {
+    const stores: JgbAppStoreLink[] = [
+      { store: 'appStore', url: 'https://apps.apple.com/app/id123' },
+      { store: 'googlePlay', url: PLAY },
+      { store: 'galaxyStore', url: 'https://galaxystore.samsung.com/detail/solutions.jgb.onair' },
+      { store: 'amazonAppstore', url: 'https://www.amazon.com/dp/B0ABCDEFGH' },
     ]
-    for (const googlePlay of bad) {
-      const [kept] = parseApps(withApps(storeApp({ googlePlay, appStore: 'https://apps.apple.com/app/id1' })))
-      expect(kept?.googlePlay, googlePlay).toBeNull()
-    }
-    expect(parseApps(withApps(storeApp({ appStore: 'https://apps.apple.com.evil.example/x' })))[0]?.appStore).toBeNull()
+    expect(storesOf(stores)).toEqual(stores)
+    expect(storesOf([{ store: 'amazonAppstore', url: 'https://www.amazon.com/gp/mas/dl/android?p=solutions.jgb.onair' }])).toHaveLength(1)
+  })
+
+  test("keeps only each store's own app pages", () => {
+    const bad = [
+      { store: 'googlePlay', url: 'http://play.google.com/store/apps/details?id=x' },
+      { store: 'googlePlay', url: 'https://play.google.com.evil.example/store/apps/details?id=x' },
+      { store: 'googlePlay', url: 'https://evil.example/?https://play.google.com/store/apps/details?id=x' },
+      { store: 'googlePlay', url: 'https://user:pw@play.google.com/store/apps/details?id=x' },
+      { store: 'googlePlay', url: 'javascript:alert(1)' },
+      // A real store page under the wrong store
+      { store: 'appStore', url: PLAY },
+      { store: 'galaxyStore', url: 'https://apps.apple.com/app/id1' },
+      { store: 'amazonAppstore', url: 'https://www.amazon.com/s?k=onair' },
+    ]
+    for (const entry of bad) expect(storesOf([entry]), entry.url).toEqual([])
+  })
+
+  test('drops unknown stores and a repeated store', () => {
+    expect(
+      storesOf([
+        { store: 'fdroid', url: 'https://f-droid.org/packages/x' },
+        { store: 'toString', url: PLAY },
+      ]),
+    ).toEqual([])
+    expect(
+      storesOf([
+        { store: 'googlePlay', url: PLAY },
+        { store: 'googlePlay', url: 'https://play.google.com/store/apps/details?id=other' },
+      ]),
+    ).toEqual([{ store: 'googlePlay', url: PLAY }])
   })
 
   test('drops apps without a store link, with bad fields or a repeated id', () => {
-    expect(parseApps(withApps(storeApp({ googlePlay: null })))).toEqual([])
-    expect(parseApps(withApps(storeApp({ googlePlay: 'https://evil.example/app' })))).toEqual([])
+    expect(parseApps(withApps(storeApp({ stores: [] })))).toEqual([])
+    expect(parseApps(withApps(storeApp({ stores: undefined })))).toEqual([])
+    expect(parseApps(withApps(storeApp({ stores: [{ store: 'googlePlay', url: 'https://evil.example/app' }] })))).toEqual([])
     expect(parseApps(withApps(storeApp({ name: '' })))).toEqual([])
     expect(parseApps(withApps(storeApp({ id: 'Bad Id' })))).toEqual([])
     expect(parseApps(withApps(storeApp({ product: 42 })))).toEqual([])

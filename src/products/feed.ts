@@ -199,12 +199,37 @@ export type JgbStoreApp = {
   taglines: Readonly<Record<string, string>>
   /** Its square icon (https, SVG or PNG), or null. */
   icon: string | null
-  /** Its store pages: at least one is a link (apps with neither are left out). */
-  googlePlay: string | null
-  appStore: string | null
+  /** Its store pages, in the order to show their badges: at least one (apps with none are left out). */
+  stores: readonly JgbAppStoreLink[]
+}
+
+/** A store an app can be listed in. Unknown stores in the feed are left out, so new ones are safe to add. */
+export type JgbAppStore = 'googlePlay' | 'appStore' | 'galaxyStore' | 'amazonAppstore'
+export type JgbAppStoreLink = { store: JgbAppStore; url: string }
+
+/** The start of a real app page on each store; a link elsewhere is dropped. */
+export const APP_STORE_PREFIXES: Readonly<Record<JgbAppStore, readonly string[]>> = {
+  googlePlay: ['https://play.google.com/store/apps/details?id='],
+  appStore: ['https://apps.apple.com/'],
+  galaxyStore: ['https://galaxystore.samsung.com/detail/'],
+  amazonAppstore: ['https://www.amazon.com/dp/', 'https://www.amazon.com/gp/mas/dl/android?p='],
 }
 
 const MAX_APPS = 50
+
+/** An app's `stores`: known stores with a real store page, each once, in feed order. */
+function parseStores(value: unknown): JgbAppStoreLink[] {
+  if (!Array.isArray(value)) return []
+  const stores: JgbAppStoreLink[] = []
+  for (const item of value.slice(0, 16)) {
+    if (!isRecord(item) || typeof item.store !== 'string' || !Object.hasOwn(APP_STORE_PREFIXES, item.store)) continue
+    const store = item.store as JgbAppStore
+    if (stores.some((s) => s.store === store)) continue
+    const url = APP_STORE_PREFIXES[store].map((prefix) => storeUrl(item.url, prefix)).find(Boolean)
+    if (url) stores.push({ store, url })
+  }
+  return stores
+}
 
 /** A non-empty string cut to `max` characters, or null (apps are optional: nothing here throws). */
 const optionalText = (value: unknown, max: number): string | null =>
@@ -214,7 +239,8 @@ const optionalText = (value: unknown, max: number): string | null =>
  * Reads the feed's optional `apps` list. It never throws: a feed without it (an older one), or with
  * something malformed there, gives the apps that do check out, so the websites always still show.
  * An app is left out when its id, product, name or tagline is missing or bad, when its id repeats,
- * or when it has no valid store link (Google Play `details?id=` pages and apps.apple.com only).
+ * or when no entry of its `stores` is a known store with a real store page (APP_STORE_PREFIXES).
+ * Unknown stores, bad links and a repeated store are dropped from `stores`.
  */
 export function parseApps(feed: unknown): JgbStoreApp[] {
   if (!isRecord(feed) || !Array.isArray(feed.apps)) return []
@@ -228,9 +254,8 @@ export function parseApps(feed: unknown): JgbStoreApp[] {
     const tagline = optionalText(item.tagline, TAGLINE_MAX)
     if (!id || !product || !name || !tagline) continue
     if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !/^[a-z0-9][a-z0-9-]*$/.test(product) || seen.has(id)) continue
-    const googlePlay = storeUrl(item.googlePlay, 'https://play.google.com/store/apps/details?id=')
-    const appStore = storeUrl(item.appStore, 'https://apps.apple.com/')
-    if (!googlePlay && !appStore) continue
+    const stores = parseStores(item.stores)
+    if (stores.length === 0) continue
     const icon = safeHttpsUrl(item.icon)
     seen.add(id)
     apps.push({
@@ -240,8 +265,7 @@ export function parseApps(feed: unknown): JgbStoreApp[] {
       tagline,
       taglines: parseTaglines(item.taglines),
       icon: icon && /\.(svg|png)$/.test(new URL(icon).pathname) ? icon : null,
-      googlePlay,
-      appStore,
+      stores,
     })
   }
   return apps

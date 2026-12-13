@@ -2,11 +2,11 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## 0.9.0-beta.12
+## 0.9.0-beta.13
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 
-- **`kit/products`: the feed's Apps section** (owner, 2026-12-12: "2 products categories for web and apps"). The feed now lists the websites in `products` and the mobile apps live in a store in an optional top-level `apps`, each linked to its website by `product`. `parseApps(feed)` reads it into typed `JgbStoreApp`s and never throws: an older feed without it gives `[]`, and a malformed entry, a repeated id or an app with no real store page (Google Play `details?id=` or apps.apple.com) is left out. `otherApps(apps, currentProductId)` hides the current product's app. `fetchProductsFeed()` returns `{ products, apps }` from one request; `fetchProducts()` and `parseProductsFeed()` are unchanged.
+- **`kit/products`: the feed's Apps section** (owner, 2026-12-12: "2 products categories for web and apps"). The feed now lists the websites in `products` and the mobile apps live in a store in an optional top-level `apps`, each linked to its website by `product`. `parseApps(feed)` reads it into typed `JgbStoreApp`s and never throws: an older feed without it gives `[]`, and a malformed entry or a repeated id is left out. Each app's `stores` is an ordered list of `{ store, url }` (owner: apps will be in more stores later), `store` one of `googlePlay`, `appStore`, `galaxyStore` or `amazonAppstore` (`JgbAppStore`); an unknown store, a repeated one or a URL outside that store's own app pages (`APP_STORE_PREFIXES`) is dropped, and an app left with no store is left out. `otherApps(apps, currentProductId)` hides the current product's app. `fetchProductsFeed()` returns `{ products, apps }` from one request; `fetchProducts()` and `parseProductsFeed()` are unchanged.
 
 ## 0.9.0-beta.11
 

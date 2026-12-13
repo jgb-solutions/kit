@@ -2,6 +2,16 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.13
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+- **`kit/i18n`: `switchTarget`, the language rule** (owner, 2026-12-06: "auto detect user's language and switch to that if it's available"; Control Center, 2026-12-13, tracker #78). It returns the language to move a page to, in the browser, or null to stay:
+  - a prefixed address (/fr, /es) is always honoured, so a shared link opens in its language;
+  - on an unprefixed address, a remembered choice wins, a visit from another page of the same site counts as a choice, and otherwise the browser's preferred language decides.
+
+  It's on `defineLocales` too, bound to the project's languages. A remembered language the project doesn't offer counts as none. Musivo, Cinetta and Dojo each had their own copy of this rule. `suggestLocale` is unchanged.
+
 ## 0.9.0-beta.12
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

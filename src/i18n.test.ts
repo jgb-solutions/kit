@@ -17,6 +17,7 @@ import {
   stripLocale,
   defaultLocaleRedirect,
   suggestLocale,
+  switchTarget,
   type Catalog,
   type MessageKey,
 } from './i18n'
@@ -153,6 +154,23 @@ describe('negotiation', () => {
     expect(suggestLocale({ acceptLanguage: 'fr', current: 'en', chosen: 'en' })).toBeNull()
     expect(suggestLocale({ acceptLanguage: 'fr', current: 'en', chosen: 'xx' })).toBe('fr')
     expect(suggestLocale({ acceptLanguage: null, current: 'es', chosen: undefined })).toBe('en')
+  })
+  test('switchTarget: a prefixed address is always honoured', () => {
+    for (const current of ['fr', 'es', 'ht'])
+      for (const chosen of [undefined, 'en', 'es', 'xx'])
+        expect(switchTarget({ current, chosen, acceptLanguage: 'es,en', fromOwnSite: false })).toBeNull()
+  })
+  test('switchTarget: on an unprefixed address, a saved choice, then the referrer, then the browser', () => {
+    expect(switchTarget({ current: 'en', chosen: 'fr', acceptLanguage: 'es' })).toBe('fr')
+    expect(switchTarget({ current: 'en', chosen: 'fr', acceptLanguage: 'es', fromOwnSite: true })).toBe('fr')
+    expect(switchTarget({ current: 'en', chosen: 'en', acceptLanguage: 'fr' })).toBeNull()
+    expect(switchTarget({ current: 'en', chosen: undefined, acceptLanguage: 'fr', fromOwnSite: true })).toBeNull()
+    expect(switchTarget({ current: 'en', chosen: undefined, acceptLanguage: 'fr-CA,en;q=0.8' })).toBe('fr')
+    expect(switchTarget({ current: 'en', chosen: null, acceptLanguage: 'en-US,fr' })).toBeNull()
+    expect(switchTarget({ current: 'en', chosen: undefined, acceptLanguage: 'de,ja' })).toBeNull()
+    expect(switchTarget({ current: 'en', chosen: undefined, acceptLanguage: null })).toBeNull()
+    // A remembered language the project doesn't offer counts as none: the browser decides.
+    expect(switchTarget({ current: 'en', chosen: 'xx', acceptLanguage: 'es' })).toBe('es')
   })
 })
 
@@ -313,6 +331,10 @@ test('placeholders and keys read own properties only, never built-ins', () => {
 
 describe('defineLocales', () => {
   const three = defineLocales({ locales: ['en', 'fr', 'es'], defaultLocale: 'en' })
+  test("switchTarget uses only the project's languages", () => {
+    expect(three.switchTarget({ current: 'en', chosen: 'ht', acceptLanguage: 'ht,es;q=0.5' })).toBe('es')
+    expect(three.switchTarget({ current: 'en', chosen: undefined, acceptLanguage: 'ht' })).toBeNull()
+  })
 
   test('the set, its default and its names', () => {
     expect(three.LOCALES).toEqual(['en', 'fr', 'es'])

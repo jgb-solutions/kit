@@ -695,6 +695,33 @@ expect(await page.evaluate(adsAfterContent, { before: 1 })).toEqual([])
 
 A control counts by its box or by the touch area a `::before` / `::after` gives it. Links inside a sentence are left out.
 
+### `@jgb-solutions/kit/images`: every image through wsrv.nl, at its display size
+
+The owner's rule, in one line: every image goes through [wsrv.nl](https://wsrv.nl/docs/) at its display size, with a srcset of 1x and 2x, as WebP, lazy except the LCP image. No dependency, any runtime. An app never builds these addresses itself: the server (the oRPC procedure) calls `sizedImage` and returns the sized URLs.
+
+```ts
+import { sizedImage, wsrvUrl } from '@jgb-solutions/kit/images'
+
+const image = sizedImage(photo, { width: 160, height: 240, align: 'top' }) // { src: 2x file, srcset: '<1x> 1x, <2x> 2x' } | null
+// <img src={image.src} srcSet={image.srcset} width={160} height={240} loading="lazy" decoding="async" alt="" />
+wsrvUrl(photo, { width: 96 }) // one file, or null when the source isn't a plain http(s) address
+```
+
+Options: `width`, `height` (CSS px, 1 to 4096), `fit` (`cover` with a height), `format` (`webp`), `quality` (75), `dpr`, `align`, `fallback` (`source` redirects to the original when wsrv.nl can't fetch it). Files are never enlarged. Only http(s) sources without credentials are accepted (anything else gives `null`), the source is URL-encoded, and an address that's already wsrv.nl's is never wrapped twice. `wsrvSrcSet` gives the srcset alone.
+
+#### `kit/testing/images`: the oversized-image check (Playwright, in e2e only)
+
+```ts
+import { expectNoOversizedImages } from '@jgb-solutions/kit/testing/images'
+
+test('no oversized images', async ({ page }) => {
+  await page.goto('/')
+  await expectNoOversizedImages(page) // at 1280 and 390 px; ignore: /badge\.png/ and maxRatio are optional
+})
+```
+
+It scrolls the page so lazy images load, then fails listing each `<img>` whose file is wider than 2.5x the width it's shown at (SVGs and images that didn't load are left out). `findOversizedImages(page)` returns the list for the current viewport. `@playwright/test` is an optional peer, used for types only.
+
 ### `@jgb-solutions/kit/ui/overlays`: menus, popovers, tooltips (React 19, UI SDK)
 
 What opens next to a button, on [UI SDK](https://ui-sdk.dev)'s behaviours (focus, dismissal, positioning, ARIA) and styled by `@jgb-solutions/kit/ui/overlays.css` from the same tokens: `Menu` (with `AnchoredMenu`), `Popover` and `Tooltip`, each with its parts. Needs `@ui-sdk/core` and `@ui-sdk/react` at the exact version in `peerDependencies` (optional peers: apps that don't import this module don't install them). Dialogs and drawers are not here: they are in `kit/ui`, on the browser's own `<dialog>`.

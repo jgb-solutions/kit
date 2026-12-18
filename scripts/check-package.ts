@@ -50,6 +50,9 @@ const IMPORTS: Record<string, readonly string[]> = {
   './ui/overlays': ['react', '@ui-sdk/react'],
   // Checks a test runner sends into the page: no import at all, so they stay self-contained.
   './testing': [],
+  // Image addresses through wsrv.nl: no import. Its Playwright check imports types only (erased in the JS, kept in the types).
+  './images': [],
+  './testing/images': ['@playwright/test'],
   // Speed's clients: Connect-ES over gRPC-Web, and the messages protobuf-es generates.
   './speed': ['@connectrpc/connect', '@connectrpc/connect-web', '@bufbuild/protobuf'],
   // Speed's HTTP API: openapi-fetch over the runtime's fetch.
@@ -63,6 +66,7 @@ const OPTIONAL_PEERS = [
   'react-dom',
   'react-native',
   'react-native-svg',
+  '@playwright/test',
   '@ui-sdk/core',
   '@ui-sdk/react',
   '@bufbuild/protobuf',

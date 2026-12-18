@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- **`kit/images` and `kit/testing/images`: one image helper** (Control Center, tracker #172), upstreamed from Cinetta and OnAir. `wsrvUrl`, `wsrvSrcSet` and `sizedImage` build wsrv.nl addresses at display size (WebP, never enlarged, 1x and 2x), accepting only http(s) sources and never wrapping a wsrv.nl address twice. `expectNoOversizedImages` and `findOversizedImages` are the Playwright check that no loaded image is more than 2.5x wider than shown, at 1280 and 390 px. `@playwright/test` becomes an optional peer (types only).
+
 ## 0.9.0-beta.13
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

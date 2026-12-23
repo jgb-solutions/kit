@@ -36,14 +36,19 @@
   color: var(--muted-foreground);
   opacity: 1;
 }
-/* The field's own X in the text's colour: the browser's is blue, and hard to see on a dark page. */
-:where([data-slot='search-input'])::-webkit-search-cancel-button {
-  width: 0.875rem;
-  height: 0.875rem;
-  background: currentColor;
-  clip-path: polygon(8% 0, 50% 42%, 92% 0, 100% 8%, 58% 50%, 100% 92%, 92% 100%, 50% 58%, 8% 100%, 0 92%, 42% 50%, 0 8%);
-  cursor: pointer;
-  appearance: none;
+/* The field's own X in the text's colour: the browser's is blue, and hard to see on a dark page. High contrast keeps the browser's. */
+@media not (forced-colors: active) {
+  :where([data-slot='search-input'])::-webkit-search-cancel-button {
+    width: 1.5rem;
+    height: 1.5rem;
+    background:
+      linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px))
+        center / 0.75rem 0.75rem no-repeat,
+      linear-gradient(-45deg, transparent calc(50% - 1px), currentColor calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px))
+        center / 0.75rem 0.75rem no-repeat;
+    cursor: pointer;
+    appearance: none;
+  }
 }
 :where([data-slot='search-input']):where(:focus-visible) {
   outline: 2px solid var(--ring);
@@ -202,14 +207,17 @@
   color: var(--muted-foreground);
 }
 :where([data-slot='search-all']) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  display: block;
   padding: var(--space-3) var(--space-4);
   color: var(--primary-text);
   font-weight: 600;
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+:where([data-slot='search-all']):where(:has(> svg)) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 :where([data-slot='search-announce']) {
   position: absolute;

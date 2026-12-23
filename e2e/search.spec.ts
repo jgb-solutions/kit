@@ -120,6 +120,15 @@ for (const { framework, path, files, entry } of [
       await expect(page.locator('[data-slot="search-all"] svg')).toHaveCount(0)
     })
 
+    test('the field’s X clears it, pressed anywhere in its square', async ({ page }) => {
+      const box = await open(page)
+      await box.fill('mar')
+      const { width, height } = (await box.boundingBox())!
+      // The X is 24 px wide, 16 px and the border from the end. This is its left edge, beside the lines.
+      await box.click({ position: { x: width - 38, y: height / 2 } })
+      await expect(box).toHaveValue('')
+    })
+
     test('Escape keeps the text, a press elsewhere closes, and "See all" searches', async ({ page }) => {
       const box = await open(page)
       await box.fill('mar')

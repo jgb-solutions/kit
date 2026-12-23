@@ -90,6 +90,26 @@ test('Escape keeps the text, a press elsewhere closes, and "See all" searches', 
   await expect(went(page)).toHaveText('/search?q=mar')
 })
 
+test('a screen reader hears how to remove a recent search, in each language', async ({ page }) => {
+  for (const [language, label, hint] of [
+    ['en', 'Search', 'Press Delete to remove it.'],
+    ['fr', 'Rechercher', 'Appuyez sur Suppr pour la retirer.'],
+    ['es', 'Buscar', 'Pulse Suprimir para quitarla.'],
+  ] as const) {
+    await page.goto(`/search?lang=${language}`)
+    const box = page.getByRole('combobox', { name: label })
+    await box.fill('marina')
+    await box.press('Enter')
+    await box.fill('')
+    await box.press('ArrowDown')
+    const recent = options(page).first()
+    await expect(recent).toHaveAttribute('aria-selected', 'true')
+    await expect(recent).toHaveAccessibleDescription(hint)
+    await box.press('Delete')
+    await expect(options(page)).toHaveCount(0)
+  }
+})
+
 test('while it searches, when nothing is found and when it fails, it says so; Enter still searches', async ({ page }) => {
   const box = await open(page)
   await box.fill('slow mar')

@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  max-width: 28rem;
+  max-width: 31rem;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border: 1px solid var(--input);
   border-radius: var(--radius-card);
@@ -69,4 +69,19 @@
 :where([data-slot='update-button'], [data-slot='update-close']):where(:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+/* On a phone, a note with more to say: its text over the full width, and the button below. */
+@media (width < 30rem) {
+  :where([data-slot='update-note']:has(small)) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    width: 100%;
+    padding-inline-start: var(--space-4);
+  }
+  :where([data-slot='update-note']:has(small)) > :where([data-slot='update-button']) {
+    order: 1;
+    grid-column: 1 / -1;
+    margin-inline-end: var(--space-2);
+    margin-block-end: var(--space-2);
+  }
 }

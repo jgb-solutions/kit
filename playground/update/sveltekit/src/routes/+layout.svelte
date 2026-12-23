@@ -30,4 +30,4 @@
   <button type="button" onclick={() => (playing ? player?.pause() : player?.play())}>{playing ? 'Pause' : 'Play'}</button>
 </header>
 <main>{#key page.url.pathname}{@render children()}{/key}</main>
-<UpdateNote updates={site} text={UPDATE_TEXT_EN} warning={playing ? 'Updating stops what’s playing.' : undefined} />
+<UpdateNote updates={site} text={UPDATE_TEXT_EN} warning={playing ? UPDATE_TEXT_EN.sound : undefined} />

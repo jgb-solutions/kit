@@ -13,11 +13,6 @@ declare const BUILD: string
 
 const asked = new URLSearchParams(location.search).get('lang')
 const LANGUAGE = asked === 'fr' || asked === 'es' ? asked : 'en'
-const WARNING = {
-  en: 'Updating stops what’s playing.',
-  fr: 'La mise à jour arrête la lecture.',
-  es: 'Al actualizar se detiene la reproducción.',
-}
 
 const listeners = new Set<() => void>()
 const player = new Audio('/silence.wav')
@@ -50,7 +45,7 @@ function Layout() {
       <main>
         <Outlet />
       </main>
-      <UpdateNote updates={site} text={UPDATE_TEXT[LANGUAGE]} warning={playing ? WARNING[LANGUAGE] : undefined} />
+      <UpdateNote updates={site} text={UPDATE_TEXT[LANGUAGE]} warning={playing ? UPDATE_TEXT[LANGUAGE].sound : undefined} />
     </>
   )
 }

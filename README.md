@@ -867,7 +867,7 @@ connectRouter(router, site)
 createStart(() => ({ serverFns: { fetch: site.fetch } }))
 
 // The root layout
-<UpdateNote updates={site} text={UPDATE_TEXT_EN} warning={playing ? 'Updating stops what’s playing.' : undefined} />
+<UpdateNote updates={site} text={UPDATE_TEXT_EN} warning={playing ? UPDATE_TEXT_EN.sound : undefined} />
 ```
 
 - **A page that refreshes its own data** (`router.invalidate()`, `invalidateAll()`) isn't a page change: the old code draws what comes. The next page change loads in full.

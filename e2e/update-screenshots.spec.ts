@@ -14,6 +14,8 @@ for (const [size, viewport] of Object.entries(WIDTHS))
       ['broke', 'en'],
       ['broke', 'fr'],
       ['broke', 'es'],
+      // A site's own accent colour.
+      ['red', 'en'],
     ] as const)
       test(`${state} ${lang} ${size} ${colorScheme} @screenshots`, async ({ page, context }) => {
         await page.setViewportSize(viewport)
@@ -22,7 +24,14 @@ for (const [size, viewport] of Object.entries(WIDTHS))
         if (state === 'ready') await page.getByLabel('Message').fill('Dear Mara, thank you for the song.')
         else await page.getByRole('button', { name: 'Play' }).click()
         await context.addCookies([{ name: 'build', value: 'b', url: SITE }])
-        if (state === 'broke') await page.getByRole('link', { name: 'Song one' }).click()
+        if (state === 'red')
+          await page.addStyleTag({
+            content:
+              colorScheme === 'light'
+                ? ':root:root:root { --primary: #c81e1e; --primary-foreground: #fff; --primary-text: #b91c1c }'
+                : ':root:root:root { --primary: #dc2626; --primary-foreground: #fff; --primary-text: #f87171 }',
+          })
+        if (state === 'broke' || state === 'red') await page.getByRole('link', { name: 'Song one' }).click()
         else
           await page.evaluate(() => {
             for (const hidden of [true, false]) {

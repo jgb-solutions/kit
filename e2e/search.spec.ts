@@ -70,6 +70,15 @@ test('recent searches: listed when the box is empty, kept after a reload, remove
   await box.press('ArrowDown')
   await box.press('Delete')
   await expect(recent).toHaveCount(1)
+  await box.fill('mars')
+  await box.press('Enter')
+  await box.fill('ma')
+  // A Mac's delete key edits text first, and never goes on to the list
+  for (let i = 0; i < 4; i++) await box.press('Backspace')
+  await expect(recent).toHaveCount(2)
+  await box.press('ArrowDown')
+  await box.press('Backspace')
+  await expect(recent).toHaveCount(1)
   await page.getByRole('button', { name: 'Clear all' }).click()
   await expect(page.getByRole('listbox')).toHaveCount(0)
 })
@@ -108,6 +117,29 @@ test('a screen reader hears how to remove a recent search, in each language', as
     await box.press('Delete')
     await expect(options(page)).toHaveCount(0)
   }
+})
+
+test('a screen reader without a keyboard has a button to remove each recent search', async ({ page }) => {
+  const box = await open(page)
+  for (const term of ['marina', 'mars']) {
+    await box.fill(term)
+    await box.press('Enter')
+  }
+  await box.fill('')
+  await expect(options(page)).toHaveCount(2)
+  const button = page.getByRole('button', { name: 'Remove “marina”' })
+  await expect(button).toHaveCount(1)
+  // Nobody else sees it
+  const hides = await button.evaluate((element) => {
+    const { width, height } = element.parentElement!.getBoundingClientRect()
+    return { size: [width, height], clip: getComputedStyle(element.parentElement!).clipPath }
+  })
+  expect(hides).toEqual({ size: [1, 1], clip: 'inset(50%)' })
+  // As a screen reader presses it
+  await button.dispatchEvent('click')
+  await expect(options(page)).toHaveCount(1)
+  await expect(options(page)).toContainText('mars')
+  await expect(box).toBeFocused()
 })
 
 test('while it searches, when nothing is found and when it fails, it says so; Enter still searches', async ({ page }) => {

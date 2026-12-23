@@ -4,6 +4,8 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## Unreleased
 
+- **`kit/search/svelte`:** with a screen reader on a phone, each recent search can be removed again, with a button of its own.
+- **`kit/search`:** a Mac's delete key removes the recent search that the arrows highlighted, in an empty box.
 - **A forgotten password, when a passkey still opens the account** (tracker #289). For 5 minutes after signing in with a passkey, that session can set a new password or delete the account without the old password. On by default in `standardAuthOptions`; no new table.
   - It counts only when the device checked the person (fingerprint, face or PIN) and the passkey is at least 7 days old, or was added with the account.
   - It works for one new password; the account's other devices are signed out.

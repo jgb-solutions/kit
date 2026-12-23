@@ -24,7 +24,8 @@ export default defineConfig({
     // the same overlay tests run again in Firefox and in WebKit (Safari's engine).
     { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1366, height: 900 } }, testMatch: OVERLAY_TESTS },
     { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1366, height: 900 } }, testMatch: OVERLAY_TESTS },
-    { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: OVERLAY_TESTS },
+    // The search box too: Safari moves the focus its own way when a button is pressed.
+    { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: [OVERLAY_TESTS, /search\.spec\.ts$/], grepInvert: /@screenshots/ },
   ],
   webServer: [
     {

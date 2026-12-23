@@ -122,6 +122,8 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
   let status: SearchState<Row, Extra>['status'] = 'idle'
   let kind: string | null = null
   let active = -1
+  /** The arrows highlighted it, not the mouse. */
+  let byKeyboard = false
   let answer: SearchAnswer<Row, Extra> | null = null
   /** The language of the last question. */
   let asked = ''
@@ -358,10 +360,14 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
         const total = count()
         if (shown.panel === null) return false
         if (total > 0) active = event.key === 'ArrowDown' ? (active + 1) % total : active <= 0 ? total - 1 : active - 1
+        byKeyboard = true
         changed()
         return true
       }
-      const highlighted = event.key === 'Delete' && shown.panel === 'recent' ? shown.recent[active] : undefined
+      // A Mac's delete key is Backspace, which edits text first: only in an empty box, on a search the arrows highlighted.
+      // Under a mouse that rests there, one press too many would remove a search.
+      const removes = event.key === 'Delete' || (event.key === 'Backspace' && text === '' && byKeyboard)
+      const highlighted = removes && shown.panel === 'recent' ? shown.recent[active] : undefined
       if (highlighted) {
         this.removeRecent(highlighted.query)
         return true
@@ -376,6 +382,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     highlight(index) {
       if (index === active) return
       active = index
+      byKeyboard = false
       changed()
     },
     pick,

@@ -5,7 +5,7 @@ export type SearchText = {
   recent: string
   clear: string
   remove: (query: string) => string
-  /** Read with a recent search: its remove button is for a pointer only. */
+  /** Read with a recent search, for a keyboard. */
   removeHint: string
   suggestions: string
   /** The group of filters. */

@@ -809,7 +809,7 @@ A tab opened before a deploy runs the old code with the new server's data, and c
 | ---------------------------------------- | ----------------------------------------------------- | -------------------------------------------- |
 | Back to the tab, with a new version out  | it loads at once                                      | the note                                     |
 | A page change                            | that page loads in full                               | it opens as usual, with the note             |
-| A page's data comes from a newer version | that page loads in full, before the old code draws it | it opens |
+| A page's data comes from a newer version | that page loads in full, before the old code draws it | it opens                                     |
 | A page breaks                            | that page loads in full, once                         | the page before it comes back, with the note |
 
 ```ts

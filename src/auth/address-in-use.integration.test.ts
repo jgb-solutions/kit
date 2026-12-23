@@ -58,6 +58,16 @@ async function setup({ env = {}, ask = true, signUpEmail = 'optional', limits = 
   const storage = memoryRateLimit(() => 1_800_000_000_000)
   const settings = authSettings({ ...(limits ? { BETTER_AUTH_SECRET: 'test-secret-'.padEnd(40, 'x') } : { E2E: '1' }), ...google, ...env })
   const options = standardAuthOptions({
+    // The second lock: what each address does if an app opens it.
+    openPaths: [
+      '/google-address',
+      '/google-address/connect',
+      '/google-address/new',
+      '/address-notice',
+      '/address-notice/seen',
+      '/delete-user',
+      '/get-session',
+    ],
     appName: 'Example',
     siteUrl: SITE,
     settings,
@@ -208,6 +218,20 @@ describe('yes, it is mine', () => {
     expect((await ana.post('/google-address/connect')).status).toBe(200)
     expect(await ana.me()).toBe(first)
     expect(waysIn(first)).toEqual(['credential', 'google'])
+  })
+
+  test('an account that already has a Google account doesn’t get a second one; "no" still works', async () => {
+    const { ana, db, first, waysIn } = await asked()
+    db.run("insert into account (id, accountId, providerId, userId, createdAt, updatedAt) values ('g', 'g-other', 'google', ?, 0, 0)", [
+      first,
+    ])
+    // A wrong password says only that.
+    expect(await code(await ana.post('/google-address/connect', { password: 'not the password' }))).toBe('INVALID_PASSWORD')
+    expect(await code(await ana.post('/google-address/connect', { password: PASSWORD }))).toBe('GOOGLE_ALREADY_CONNECTED')
+    expect(waysIn(first)).toEqual(['credential', 'google'])
+    expect(await ana.me()).toBeNull()
+    expect((await ana.post('/google-address/new')).status).toBe(200)
+    expect(await ana.me()).not.toBe(first)
   })
 })
 

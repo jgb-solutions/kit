@@ -173,6 +173,19 @@ export const ADDRESS_CODES = {
   otherAccount: 'ADDRESS_OTHER_ACCOUNT',
 } as const
 
+/** How recent a sign-in must be to stand in for a password: to delete an account that has none, or right after a passkey. */
+export const REAUTH_MINUTES = 5
+
+/** Why a passkey can't stand in for a forgotten password (kit/auth/server's `recentPasskey` and `newPassword`). */
+export const PASSKEY_CODES = {
+  /** No passkey sign-in from the last REAUTH_MINUTES in this session: sign in with the passkey again. */
+  required: 'PASSKEY_SIGN_IN_REQUIRED',
+  /** The passkey was added in the last 7 days, and not when the account was made. */
+  tooNew: 'PASSKEY_TOO_NEW',
+  /** The device didn't check the person (no fingerprint, face or PIN). */
+  notChecked: 'PASSKEY_NOT_CHECKED',
+} as const
+
 /**
  * One code for the app to word, from whatever Better Auth answered: an error body
  * (`{ code, message }` from an API call or a server function's APIError), the `?error=` value of an

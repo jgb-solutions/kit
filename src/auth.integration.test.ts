@@ -10,6 +10,7 @@ import { getMigrations } from 'better-auth/db/migration'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { adminAc, defaultStatements, userAc } from 'better-auth/plugins/admin/access'
 import { authSettings, standardAuthOptions, toAuthUser } from './auth'
+import { onlyOpenPaths, OPEN_AUTH_PATHS } from './auth/open-paths'
 import { defineRoles } from './auth/rules'
 
 const SITE = 'http://localhost:3000'
@@ -69,6 +70,78 @@ describe('standardAuthOptions with Better Auth', () => {
 
     const wrong = await auth.handler(json('/sign-in/username', { username: 'ana', password: 'wrong password!!' }))
     expect(wrong.status).toBe(401)
+  })
+
+  test('only the addresses the kit uses are answered; the rest of the library is a 404, however it is written', async () => {
+    const { auth, db } = await makeAuth()
+    const signUp = await auth.handler(
+      json('/sign-up/email', { name: 'Ana', username: 'ana', email: 'ana@example.com', password: 'correct horse battery' }),
+    )
+    const headers = { authorization: `Bearer ${signUp.headers.get('set-auth-token')}` }
+    const everything = Object.values(auth.api).flatMap((endpoint) => {
+      const path: unknown = 'path' in endpoint ? endpoint.path : undefined
+      return typeof path === 'string' ? [path] : []
+    })
+    expect(everything.length).toBeGreaterThan(50)
+    const open = new Set<string>(OPEN_AUTH_PATHS)
+    // Each open one exists: a renamed address would leave the phone app with nothing.
+    for (const path of open)
+      if (path !== '/google/nonce') expect(everything).toContain(path === '/callback/google' ? '/callback/:id' : path)
+    for (const path of everything.filter((path) => !open.has(path)))
+      for (const method of ['GET', 'POST']) {
+        const body = method === 'POST' ? { body: '{}' } : {}
+        const request = new Request(`${SITE}/api/auth${path}`, {
+          method,
+          headers: { ...headers, origin: SITE, 'content-type': 'application/json' },
+          ...body,
+        })
+        expect(`${method} ${path} ${(await auth.handler(request)).status}`).toBe(`${method} ${path} 404`)
+      }
+    for (const path of [
+      '/delete-user/',
+      '//delete-user',
+      '/%64elete-user',
+      '/Delete-User',
+      '/sign-out/../delete-user',
+      '/delete-user?x=1',
+      '/callback/github',
+    ])
+      expect((await auth.handler(json(path, {}, headers))).status).toBe(404)
+    expect(db.query('select 1 from user').all()).toHaveLength(1)
+    expect((await auth.handler(new Request(`${SITE}/api/auth/list-accounts`, { headers }))).status).toBe(200)
+  })
+
+  test('a closed address is logged once, by its path only; openPaths opens one', async () => {
+    const lines: string[] = []
+    const plugin = onlyOpenPaths(['/get-session'])
+    const ctx = { baseURL: `${SITE}/api/auth`, logger: { warn: (line: string) => lines.push(line) } } as unknown as Parameters<
+      typeof plugin.onRequest
+    >[1]
+    const ask = (path: string) =>
+      plugin.onRequest(
+        new Request(`${SITE}/api/auth${path}`, { headers: { authorization: 'Bearer secret-token', cookie: 'a=secret' } }),
+        ctx,
+      )
+    expect(await ask('/get-session?x=1')).toBeUndefined()
+    for (const path of [
+      '/update-user?email=ana@example.com',
+      '/update-user',
+      '/reset-password/Xy9secret',
+      '/Ana',
+      '/profile/ana',
+      '/admin/list-users',
+    ])
+      await ask(path)
+    expect(lines.map((line) => line.split(': ')[2]?.split(' (')[0])).toEqual([
+      'GET /update-user',
+      'GET /reset-password/:other',
+      'GET /:other',
+      'GET /profile/:other',
+      'GET /admin/list-users',
+    ])
+    expect(lines.join()).not.toMatch(/secret|ana/i)
+    for (let i = 0; i < 200; i++) await ask(`/admin/${'a'.repeat((i % 20) + 1)}${'b'.repeat(Math.floor(i / 20) + 1)}`)
+    expect(lines).toHaveLength(50)
   })
 
   test("the plugins' endpoints keep their types through the preset", async () => {

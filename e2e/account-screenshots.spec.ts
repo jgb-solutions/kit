@@ -24,6 +24,7 @@ for (const theme of ['nightcast', 'tidepool'] as const) {
         'address',
         'recovery',
         'account-removed',
+        'account-passkey',
         'sign-up-no-email',
       ]) {
         await page.goto(`/account?theme=${theme}&view=${view}`)
@@ -31,7 +32,7 @@ for (const theme of ['nightcast', 'tidepool'] as const) {
         await page.screenshot({ path: `${DIR}/web-${view}-${label}-${theme}.png`, fullPage: true })
       }
       for (const lang of ['fr', 'es'])
-        for (const view of ['address', 'recovery', 'account-removed']) {
+        for (const view of ['address', 'recovery', 'account-removed', 'account-passkey']) {
           await page.goto(`/account?theme=${theme}&view=${view}&lang=${lang}`)
           await page.evaluate(() => document.fonts.ready)
           await page.screenshot({ path: `${DIR}/web-${view}-${lang}-${label}-${theme}.png`, fullPage: true })

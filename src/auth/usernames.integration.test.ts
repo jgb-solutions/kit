@@ -21,6 +21,8 @@ const PASSWORD = 'correct horse battery'
 async function makeAuth(changes: boolean) {
   const db = new Database(':memory:')
   const options = standardAuthOptions({
+    // The second lock: what each address does if an app opens it.
+    openPaths: ['/is-username-available', '/update-user', '/username-change-status'],
     appName: 'Example',
     siteUrl: SITE,
     settings: authSettings({ E2E: '1' }),

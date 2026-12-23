@@ -4,6 +4,14 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## Unreleased
 
+- **A forgotten password, when a passkey still opens the account** (tracker #289). For 5 minutes after signing in with a passkey, that session can set a new password or delete the account without the old password. On by default in `standardAuthOptions`; no new table.
+  - It counts only when the device checked the person (fingerprint, face or PIN) and the passkey is at least 7 days old, or was added with the account.
+  - It works for one new password; the account's other devices are signed out.
+  - `authServer`: `recentPasskey()` (`{ recent: true }`, or `{ recent: false, code }`) and `newPassword({ newPassword })`; `deleteOwnAccount({})` works then too. Codes: `PASSKEY_CODES` in `kit/auth/rules`.
+  - **To adopt on the website:** for an account with a passkey, give `AccountPage`'s `password` a `passkey: { recent, code, onUse, onNew }`, and its `danger` `{ mode: 'reauth', fresh: true, … }` while `recent`. Words in English, French and Spanish: `PASSKEY_PASSWORD_TEXT`, given as `AccountText`'s `passkeyPassword`. An app that opens only some of Better Auth's addresses has nothing to add: the page calls `authServer`.
+- **Only the addresses the kit's sign-in uses are answered under `/api/auth`** (`src/auth/open-paths.ts`): the phone app's, passkeys, and Google's way back. The rest of the library is a 404 there; `auth.api` and `kit/auth/server` aren't touched. **To adopt:** an app whose pages, phone app or browser tests call another one lists it in `openPaths`.
+- **Deleting an account always asks again**, in every app that uses `standardAuthOptions`: the password, a recent passkey, or, for an account without a password, a sign-in from the last 5 minutes. `/unlink-account`, in an app that opens it, asks for a sign-in from the last 5 minutes too.
+- **The address question** (`askAddressOwner`): "yes" is refused with `GOOGLE_ALREADY_CONNECTED` when that account already has a Google account. "No" still works.
 - **`kit/search` and `kit/search/svelte`: one search box for every site** (tracker #198). Suggestions as you type, grouped by kind with the best group first; filters by click or Alt+1 to 9; recent searches, kept in the browser only; arrows, Enter and Escape. A plain form without JavaScript. Words in English, French and Spanish; an app can pass its own.
   - `kit/search` is the logic, with no framework and no dependency. `kit/search/svelte` draws it (Svelte 5.40 or newer, a new optional peer). React comes next.
   - 3.8 kB compressed in a page's first load, and 2.6 kB more for the pop-up, on first use.

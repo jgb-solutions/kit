@@ -18,6 +18,7 @@ for (const theme of ['nightcast', 'tidepool'] as const) {
     'account',
     'account-google',
     'account-removed',
+    'account-passkey',
   ] as const) {
     test(`${view} (${theme}) is accessible and fits the screen`, async ({ page }) => {
       await openAccount(page, theme, view)
@@ -156,4 +157,29 @@ test('sign-up without an address has no field for one; a removed address is said
   await expect(page.getByText('From now on, sign in with your username: ada')).toBeVisible()
   await page.getByRole('button', { name: 'Got it' }).click()
   await expect(page.getByText('Your email address was removed')).toHaveCount(0)
+})
+
+test('a forgotten password: the passkey takes the old password’s place, once', async ({ page }) => {
+  await openAccount(page, 'tidepool', 'account')
+  const section = page.getByRole('region', { name: 'Change password' })
+  await expect(section.getByLabel('Current password')).toBeVisible()
+  await section.getByRole('button', { name: 'Use my passkey' }).click()
+  await expect(section.getByText('You used your passkey less than 5 minutes ago')).toBeVisible()
+  await expect(section.getByLabel('Current password')).toHaveCount(0)
+  await section.getByLabel('New password').fill('a brand new password')
+  await section.getByRole('button', { name: 'Change password' }).click()
+  await expect(section.getByText('Check above that you know every passkey')).toBeVisible()
+  await expect(section.getByLabel('Current password')).toBeVisible()
+})
+
+test('a passkey that can’t replace the password says why, and too late asks for it again', async ({ page }) => {
+  await page.goto('/account?theme=nightcast&view=account-passkey&refuse=PASSKEY_TOO_NEW')
+  const section = page.getByRole('region', { name: 'Change password' })
+  await section.getByLabel('New password').fill('a brand new password')
+  await section.getByRole('button', { name: 'Change password' }).click()
+  await expect(section.getByRole('alert')).toContainText('less than 7 days ago')
+  const danger = page.getByRole('region', { name: 'Delete account' })
+  await danger.getByRole('button', { name: 'Delete my account' }).click()
+  await danger.getByRole('button', { name: 'Yes, delete it' }).click()
+  await expect(danger.getByRole('alert')).toHaveText('That was more than 5 minutes ago. Use your passkey again.')
 })

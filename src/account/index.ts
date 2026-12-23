@@ -35,6 +35,7 @@ export {
 } from './SignIn'
 export { AddressInUsePanel, AddressRemovedNotice, RecoveryPanel, type AddressInUsePanelProps, type RecoveryPanelProps } from './Address'
 export { ADDRESS_TEXT, type AddressText } from '../auth/address-text'
+export { PASSKEY_PASSWORD_TEXT, type PasskeyPasswordText } from './passkey-text'
 export {
   AccountHeader,
   AccountPage,
@@ -50,6 +51,7 @@ export {
   type DeleteConfirm,
   type GoogleSectionProps,
   type Passkey,
+  type PasskeyPassword,
   type PasskeysSectionProps,
   type PasswordSectionProps,
   type ProfileSectionProps,

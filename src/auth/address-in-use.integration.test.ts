@@ -495,6 +495,35 @@ describe('when something goes wrong halfway (security review, 2026-12-22)', () =
     expect(await later.me()).toBe(first)
   })
 
+  test('"no" fails and gives the address back, then another "no" wins: the first is still told and still gets in', async () => {
+    const { auth, ana, other, first, users, browser } = await asked()
+    const twin = browser()
+    await twin.google(ANA)
+    const context = (await auth.$context) as unknown as {
+      internalAdapter: { createUser: (...input: never[]) => Promise<unknown> }
+      adapter: { update: (input: { model: string; update: Record<string, unknown> }) => Promise<unknown> }
+    }
+    const { createUser } = context.internalAdapter
+    const { update } = context.adapter
+    context.internalAdapter.createUser = async () => null
+    context.adapter.update = async (input) => {
+      const done = await update(input)
+      // The address has just gone back: the other browser answers before the first has finished failing.
+      if (input.model === 'user' && input.update.email === 'ana@example.com') {
+        context.adapter.update = update
+        context.internalAdapter.createUser = createUser
+        expect((await twin.post('/google-address/new')).status).toBe(200)
+      }
+      return done
+    }
+    expect((await ana.post('/google-address/new')).status).toBe(401)
+    expect(users()).toBe(2)
+    expect(await other.accounts.addressNotice()).toBe(true)
+    const later = browser()
+    expect((await later.signIn('ana@example.com')).status).toBe(200)
+    expect(await later.me()).toBe(first)
+  })
+
   test('"no" lands while "yes" is being checked: "yes" is refused and changes nothing', async () => {
     const { auth, ana, first, row, waysIn, browser } = await asked()
     const twin = browser()

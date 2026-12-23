@@ -299,14 +299,11 @@ export function addressInUse(options: AddressInUseOptions) {
           { identifier: key, value: `moved:${id}`, expiresAt: new Date(now + MOVED_ADDRESS_DAYS * DAY) },
           { identifier: noticeKey(id), value: `moved:${id}`, expiresAt: new Date(now + NOTICE_DAYS * DAY) },
         ]
-        const forgetNotes = async () => {
-          for (const { identifier } of notes) await internalAdapter.deleteVerificationByIdentifier(identifier)
-        }
         // Written first: if the server stops halfway, the first account's owner still gets in and is told. Until the
-        // address really moves, neither has any effect.
-        await forgetNotes()
+        // address really moves they have no effect, so nothing below removes them: another browser's "no" may have
+        // won in the meantime, and they are its notes too.
+        for (const { identifier } of notes) await internalAdapter.deleteVerificationByIdentifier(identifier)
         for (const note of notes) await internalAdapter.createVerificationValue(note)
-        // Refused here, the notes stay: another browser's "no" may have just won, and they are its notes too.
         await change(context, holder.user, { email: placeholder })
         try {
           await finish(ctx, question)
@@ -322,7 +319,6 @@ export function addressInUse(options: AddressInUseOptions) {
                 ],
                 update: { email: holder.user.email },
               })
-              await forgetNotes()
             }
           } catch {
             // Its owner keeps the note and the 30 days; what went wrong first is what gets answered.

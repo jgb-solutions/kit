@@ -5,12 +5,14 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 ## 0.9.0-beta.20
 
 - **`kit/update/react`:** on a page the server drew (TanStack Start), the first page change counts too. It was taken for the first load, so right after a deploy it opened with the old code, and a page that broke then showed its error instead of going back.
+- **`kit/update`:** data from an older build, which an edge can keep for hours after a deploy, no longer loads a page in full: the version file says first whether a newer one is out. A page that breaks on such data still loads in full, once.
+- **`kit/update/react`:** `UpdateError` shows an error the server drew at once, also without JavaScript.
 
 ## 0.9.0-beta.19
 
 - **`kit/update`, `kit/update/svelte` and `kit/update/react`: a tab left open gets the site's new version.** It looks for one when the tab comes back to the front, on page changes and every five minutes, at most once a minute. A new version loads when the person comes back to the tab, or with the next page change. If something would be interrupted (text in a form, a player, a game), a small note waits instead. English, French and Spanish.
   - A page that breaks because its data or its code is from another version loads in full, once. While something plays, the page before it comes back and the sound goes on.
-  - For SvelteKit and TanStack Router. 2.5 kB compressed with React, 2.9 kB with Svelte, the note included.
+  - For SvelteKit and TanStack Router. 2.6 kB compressed with React, 3 kB with Svelte, the note included.
 - **`kit/search.css`:** an empty search field keeps no room for its X.
 
 ## 0.9.0-beta.18

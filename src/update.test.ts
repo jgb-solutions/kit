@@ -76,9 +76,35 @@ test('a page that broke is nobody’s concern once another is being opened', asy
   expect(back).toBe(0)
 })
 
-test('an address on another site is never opened', () => {
+test('an address on another site is never opened', async () => {
   const site = updates({ version: 'a' })
   site.opening('https://elsewhere.test/one')
-  expect(site.answered('b')).toBeNull()
+  await site.answered('b')
   expect(loads).toEqual([])
+})
+
+test('data an edge kept from an older build loads nothing in full, and is asked about once', async () => {
+  const site = updates({ version: 'b' })
+  let looks = 0
+  spyOn(globalThis, 'fetch').mockImplementation((async (input: string) => {
+    if (input === '/version.json') looks++
+    return input === '/version.json' ? Response.json({ version: 'b' }) : new Response('data', { headers: { [VERSION_HEADER]: 'a' } })
+  }) as unknown as typeof fetch)
+  for (const page of ['one', 'two', 'three']) {
+    site.asked()
+    await site.opening(`https://radio.test/${page}`)
+    await site.fetch(`/api/${page}`)
+    site.opened()
+  }
+  expect(loads).toEqual([])
+  expect(looks).toBe(1)
+})
+
+test('data fetched ahead from a newer build: the next page loads in full', async () => {
+  const site = updates({ version: 'a' })
+  await site.fetch('/api/one')
+  site.asked()
+  void site.opening('https://radio.test/one')
+  await settled(Promise.resolve())
+  expect(loads).toEqual(['https://radio.test/one'])
 })

@@ -50,6 +50,8 @@ export function connectRouter(router: Router, updates: Updates): void {
   }
 }
 
+const never = () => () => {}
+
 export interface UpdateNoteProps {
   updates: Updates
   text: UpdateText
@@ -107,7 +109,14 @@ export function UpdateNote({ updates, text, warning, className }: UpdateNoteProp
 
 /** Around the site's error page: shows it only when a new version isn't the answer. */
 export function UpdateError({ updates, children }: { updates: Updates; children: ReactNode }) {
-  const [asking, setAsking] = useState(true)
+  // A page the server drew with its error shows it, there and here: only one that breaks in the browser waits.
+  const [asking, setAsking] = useState(
+    useSyncExternalStore(
+      never,
+      () => true,
+      () => false,
+    ),
+  )
   useEffect(() => {
     let here = true
     void updates.broke(location.href, replaces.get(updates)).then(async (answer) => {

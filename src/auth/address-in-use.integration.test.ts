@@ -420,6 +420,103 @@ describe('misuse', () => {
   })
 })
 
+describe('when something goes wrong halfway (security review, 2026-12-22)', () => {
+  type Adapter = { createSession: (...input: never[]) => Promise<unknown>; createAccount: (...input: never[]) => Promise<unknown> }
+
+  test('no new account could be made: the address goes back, and nobody is told anything', async () => {
+    const { auth, ana, other, first, row, browser, users } = await asked()
+    const adapter = (await auth.$context).internalAdapter as unknown as { createUser: (...input: never[]) => Promise<unknown> }
+    adapter.createUser = async () => null
+    expect((await ana.post('/google-address/new')).status).toBe(401)
+    expect(row(first)?.email).toBe('ana@example.com')
+    expect(users()).toBe(1)
+    expect(await other.accounts.addressNotice()).toBe(false)
+    expect((await browser().signIn('ana@example.com')).status).toBe(200)
+  })
+
+  test('the new account was made but not signed in: the first is told, and its old address still opens it', async () => {
+    const { auth, ana, other, first, browser } = await asked()
+    const adapter = (await auth.$context).internalAdapter as unknown as Adapter
+    const { createSession } = adapter
+    adapter.createSession = async () => null
+    expect((await ana.post('/google-address/new')).status).toBe(401)
+    adapter.createSession = createSession
+    expect(await other.accounts.addressNotice()).toBe(true)
+    const later = browser()
+    expect((await later.signIn('ana@example.com')).status).toBe(200)
+    expect(await later.me()).toBe(first)
+    // Google then signs in to the new account.
+    const again = browser()
+    expect((await again.google(ANA)).code).toBe('')
+    expect(await again.me()).not.toBe(first)
+  })
+
+  test('that Google account was connected elsewhere meanwhile: the question is over, nothing moves', async () => {
+    const { auth, ana, first, row, waysIn, browser } = await asked()
+    const x = await browser().signUp('elsewhere', 'x@example.com')
+    await (await auth.$context).internalAdapter.createAccount({ providerId: 'google', accountId: ANA.sub, userId: x })
+    for (const [path, body] of [
+      ['/google-address/new', {}],
+      ['/google-address/connect', { password: PASSWORD }],
+    ] as const)
+      expect(await code(await ana.post(path, body))).toBe(ADDRESS_CODES.expired)
+    expect(row(first)).toMatchObject({ email: 'ana@example.com', emailVerified: 0 })
+    expect(waysIn(first)).toEqual(['credential'])
+    expect(await ana.me()).toBeNull()
+  })
+
+  test('"yes" and "no" at once from two browsers: only one happens, whole', async () => {
+    const { ana, first, row, waysIn, users, browser } = await asked()
+    const twin = browser()
+    await twin.google(ANA)
+    const [yes, no] = await Promise.all([ana.post('/google-address/connect', { password: PASSWORD }), twin.post('/google-address/new')])
+    expect([yes.status, no.status].filter((status) => status === 200)).toHaveLength(1)
+    if (yes.status === 200) {
+      expect(row(first)).toMatchObject({ email: 'ana@example.com', emailVerified: 1 })
+      expect(waysIn(first)).toEqual(['credential', 'google'])
+      expect(users()).toBe(1)
+    } else {
+      expect(row(first)?.emailVerified).toBe(0)
+      expect(waysIn(first)).toEqual(['credential'])
+      expect(users()).toBe(2)
+    }
+  })
+
+  test('"no" lands while "yes" is being checked: "yes" is refused and changes nothing', async () => {
+    const { auth, ana, first, row, waysIn, browser } = await asked()
+    const twin = browser()
+    await twin.google(ANA)
+    const context = (await auth.$context) as unknown as { internalAdapter: { consumeVerificationValue: (id: string) => Promise<unknown> } }
+    const consume = context.internalAdapter.consumeVerificationValue
+    // Right after "yes" passed its checks and spent its question.
+    context.internalAdapter.consumeVerificationValue = async (id) => {
+      context.internalAdapter.consumeVerificationValue = consume
+      const spent = await consume(id)
+      expect((await twin.post('/google-address/new')).status).toBe(200)
+      return spent
+    }
+    expect(await code(await ana.post('/google-address/connect', { password: PASSWORD }))).toBe(ADDRESS_CODES.expired)
+    expect(row(first)?.emailVerified).toBe(0)
+    expect(waysIn(first)).toEqual(['credential'])
+    expect(await ana.me()).toBeNull()
+  })
+
+  test('a suspension that is over does not hold anyone back', async () => {
+    const { ana, first, db } = await asked()
+    db.run('update user set banned = 1, banExpires = ? where id = ?', [new Date(Date.now() - 1000).toISOString(), first])
+    expect((await ana.post('/google-address/connect', { password: PASSWORD })).status).toBe(200)
+    expect(await ana.me()).toBe(first)
+  })
+
+  test('the question never sends anyone to another site', async () => {
+    const app = await setup()
+    await app.browser().signUp('first', 'ana@example.com')
+    const ana = app.browser()
+    await ana.google(ANA, { callbackURL: '/', errorCallbackURL: '/.//evil.example' })
+    expect(await ana.question()).toBeNull()
+  })
+})
+
 describe('sign-up without an address', () => {
   test('one sent anyway is dropped, and says nothing about who has it', async () => {
     const { browser, row } = await setup({ signUpEmail: 'none' })

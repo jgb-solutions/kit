@@ -82,7 +82,14 @@ const questionKey = async (token: string) => `google-address:${await hash(token)
 const movedKey = async (email: string) => `moved-address:${await hash(email.toLowerCase())}`
 const noticeKey = (userId: string) => `address-notice:${userId}`
 
-type User = { id: string; email: string; emailVerified: boolean; image?: string | null | undefined; banned?: boolean | null | undefined }
+type User = {
+  id: string
+  email: string
+  emailVerified: boolean
+  image?: string | null | undefined
+  banned?: boolean | null | undefined
+  banExpires?: Date | string | null | undefined
+}
 type Account = { providerId: string; password?: string | null | undefined }
 type Verification = { value: string; expiresAt: Date | string }
 /** The parts of Better Auth's context this plugin uses. */
@@ -91,7 +98,7 @@ type Context = {
   internalAdapter: {
     findUserByEmail(email: string, options: { includeAccounts: boolean }): Promise<{ user: User; accounts: Account[] } | null>
     findUserById(id: string): Promise<User | null>
-    findAccounts(userId: string): Promise<Account[]>
+    findAccountByKey(key: { providerId: string; accountId: string }): Promise<unknown>
     updateUser(id: string, data: Record<string, unknown>): Promise<unknown>
     deleteUserSessions(userId: string): Promise<unknown>
     deleteSession(token: string): Promise<unknown>
@@ -116,6 +123,9 @@ const contextOf = (ctx: { context: unknown }) => ctx.context as Context
 
 const refuse = (code: string, status: 'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'TOO_MANY_REQUESTS' = 'BAD_REQUEST') =>
   APIError.from(status, { code, message: code })
+
+/** Suspended now, as the admin plugin counts it: an expired suspension is over. */
+const suspended = (user: User) => Boolean(user.banned) && !(user.banExpires && new Date(user.banExpires).getTime() < Date.now())
 
 const passwordOf = (accounts: readonly Account[]) => accounts.find((account) => account.providerId === 'credential')?.password ?? null
 
@@ -150,10 +160,28 @@ export function addressInUse(options: AddressInUseOptions) {
     return question ? { token, question } : null
   }
 
-  /** The account that has the address, only while it is still the one the question was about and still unconfirmed. */
+  /**
+   * The account that has the address, only while it is still the one the question was about and still unconfirmed,
+   * and while that Google account is still connected to none (another tab may have connected it since).
+   */
   async function holderOf(context: Context, question: Question) {
+    if (await context.internalAdapter.findAccountByKey({ providerId: 'google', accountId: question.sub })) return null
     const found = await context.internalAdapter.findUserByEmail(question.email, { includeAccounts: true })
     return found && found.user.id === question.userId && !found.user.emailVerified ? found : null
+  }
+
+  /** Changes that account in one statement, only if it is still as the question found it. */
+  async function change(context: Context, holder: User, update: Record<string, unknown>) {
+    const changed = await context.adapter.update({
+      model: 'user',
+      where: [
+        { field: 'id', value: holder.id },
+        { field: 'email', value: holder.email },
+        { field: 'emailVerified', value: false },
+      ],
+      update,
+    })
+    if (!changed) throw refuse(ADDRESS_CODES.expired)
   }
 
   function forget(ctx: Ctx) {
@@ -198,6 +226,7 @@ export function addressInUse(options: AddressInUseOptions) {
               async after(user: { id: string; email: string }, ctx: { context: unknown } | null) {
                 if (!ctx) return
                 const { adapter, internalAdapter } = contextOf(ctx)
+                await internalAdapter.deleteVerificationByIdentifier(noticeKey(user.id))
                 await adapter.deleteMany({ model: 'verification', where: [{ field: 'value', value: `moved:${user.id}` }] })
                 if (!isPlaceholderEmail(user.email)) await internalAdapter.deleteVerificationByIdentifier(await movedKey(user.email))
               },
@@ -241,9 +270,9 @@ export function addressInUse(options: AddressInUseOptions) {
             throw refuse(ADDRESS_CODES.otherAccount, 'UNAUTHORIZED')
           }
         }
-        if (holder.user.banned) throw refuse('BANNED_USER', 'FORBIDDEN')
+        if (suspended(holder.user)) throw refuse('BANNED_USER', 'FORBIDDEN')
         await spend(ctx, token)
-        await context.internalAdapter.updateUser(holder.user.id, {
+        await change(context, holder.user, {
           emailVerified: true,
           ...(!holder.user.image && question.picture ? { image: question.picture } : {}),
         })
@@ -262,46 +291,48 @@ export function addressInUse(options: AddressInUseOptions) {
         const { question, token } = found
         await spend(ctx, token)
         const { id } = holder.user
+        const { internalAdapter } = context
         const placeholder = placeholderEmail()
-        // Said again in the update itself: an address confirmed a moment ago is never taken.
-        const moved = await context.adapter.update({
-          model: 'user',
-          where: [
-            { field: 'id', value: id },
-            { field: 'email', value: holder.user.email },
-            { field: 'emailVerified', value: false },
-          ],
-          update: { email: placeholder },
-        })
-        if (!moved) throw refuse(ADDRESS_CODES.expired)
+        const now = Date.now()
+        const key = await movedKey(question.email)
+        const notes = [
+          { identifier: key, value: `moved:${id}`, expiresAt: new Date(now + MOVED_ADDRESS_DAYS * DAY) },
+          { identifier: noticeKey(id), value: `moved:${id}`, expiresAt: new Date(now + NOTICE_DAYS * DAY) },
+        ]
+        const forgetNotes = async () => {
+          for (const { identifier } of notes) await internalAdapter.deleteVerificationByIdentifier(identifier)
+        }
+        // Written first: if the server stops halfway, the first account's owner still gets in and is told. Until the
+        // address really moves, neither has any effect.
+        await forgetNotes()
+        for (const note of notes) await internalAdapter.createVerificationValue(note)
+        try {
+          await change(context, holder.user, { email: placeholder })
+        } catch (error) {
+          await forgetNotes()
+          throw error
+        }
         try {
           await finish(ctx, question)
         } catch (error) {
-          // No new account: the address goes back where it was.
-          await context.adapter.update({
-            model: 'user',
-            where: [
-              { field: 'id', value: id },
-              { field: 'email', value: placeholder },
-            ],
-            update: { email: holder.user.email },
-          })
+          // The address goes back where it was, unless the new account was made after all and has it.
+          try {
+            if (!(await internalAdapter.findUserByEmail(question.email, { includeAccounts: false }))) {
+              await context.adapter.update({
+                model: 'user',
+                where: [
+                  { field: 'id', value: id },
+                  { field: 'email', value: placeholder },
+                ],
+                update: { email: holder.user.email },
+              })
+              await forgetNotes()
+            }
+          } catch {
+            // Its owner keeps the note and the 30 days; what went wrong first is what gets answered.
+          }
           throw error
         }
-        const now = Date.now()
-        const key = await movedKey(question.email)
-        await context.internalAdapter.deleteVerificationByIdentifier(key)
-        await context.internalAdapter.createVerificationValue({
-          identifier: key,
-          value: `moved:${id}`,
-          expiresAt: new Date(now + MOVED_ADDRESS_DAYS * DAY),
-        })
-        await context.internalAdapter.deleteVerificationByIdentifier(noticeKey(id))
-        await context.internalAdapter.createVerificationValue({
-          identifier: noticeKey(id),
-          value: `moved:${id}`,
-          expiresAt: new Date(now + NOTICE_DAYS * DAY),
-        })
         return ctx.json({ redirect: question.callbackURL })
       }),
 
@@ -310,8 +341,11 @@ export function addressInUse(options: AddressInUseOptions) {
         ctx.setHeader('cache-control', 'no-store')
         const session = await getSessionFromCtx(ctx)
         if (!session) return ctx.json({ removed: false })
-        const row = await contextOf(ctx).internalAdapter.findVerificationValue(noticeKey(session.user.id))
-        return ctx.json({ removed: row !== null && row !== undefined && new Date(row.expiresAt).getTime() > Date.now() })
+        const { internalAdapter } = contextOf(ctx)
+        const row = await internalAdapter.findVerificationValue(noticeKey(session.user.id))
+        if (!row || new Date(row.expiresAt).getTime() <= Date.now()) return ctx.json({ removed: false })
+        const user = await internalAdapter.findUserById(session.user.id)
+        return ctx.json({ removed: user !== null && isPlaceholderEmail(user.email) })
       }),
 
       /** They read it: never shown again. */
@@ -349,7 +383,8 @@ export function addressInUse(options: AddressInUseOptions) {
           handler: createAuthMiddleware(async (ctx) => {
             const returned: unknown = (ctx.context as { returned?: unknown }).returned
             const location = isAPIError(returned) ? new Headers(returned.headers as HeadersInit).get('location') : null
-            if (!location) return
+            // Better Auth lets "/.//evil.example" through as "//evil.example", which leaves the site: no question there.
+            if (!location || (!/^https?:\/\//.test(location) && !safeRedirect(location))) return
             const base = 'https://this-site.invalid'
             const target = new URL(location, base)
             if (target.searchParams.get('error') !== 'account_not_linked') return

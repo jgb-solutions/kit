@@ -119,6 +119,10 @@
       "types": "./dist/shell/native.d.ts",
       "import": "./dist/shell/native.js"
     },
+    "./search": {
+      "types": "./dist/search.d.ts",
+      "import": "./dist/search.js"
+    },
     "./products": {
       "types": "./dist/products.d.ts",
       "import": "./dist/products.js"

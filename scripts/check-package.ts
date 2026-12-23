@@ -44,6 +44,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   './account/native': ['react', 'react-native', 'react-native-svg'],
   './shell/native': ['react', 'react-native'],
   './products': [],
+  // The search box without its drawing.
+  './search': [],
   './products/native': ['react', 'react-native', 'react-native-svg'],
   './tokens': [],
   './ui': ['react'],

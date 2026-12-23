@@ -50,7 +50,10 @@ export function PageHeader({
           ),
         })}
       <div data-slot="admin-page-title-row">
-        <h1 data-slot="admin-page-title">{title}</h1>
+        {/* An app can move the focus here after a page change or an action. */}
+        <h1 data-slot="admin-page-title" tabIndex={-1}>
+          {title}
+        </h1>
         {badge}
       </div>
       {(secondaryActions || primaryAction || pagination) && (

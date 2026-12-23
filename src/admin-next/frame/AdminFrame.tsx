@@ -50,6 +50,11 @@ export type AdminFrameProps = {
    * (`<span data-slot="admin-topbar-name">`, cut when it's too long). kit/ui's components take the bar's colours there.
    */
   account?: ReactNode
+  /**
+   * False when `data-kit-theme="admin"` (and a saved `data-theme`) is already on the page's root: the frame then follows it,
+   * instead of the device.
+   */
+  themed?: boolean | undefined
   /** Force a scheme; by default the frame follows the device. */
   scheme?: 'light' | 'dark' | undefined
   text?: AdminFrameText
@@ -69,6 +74,7 @@ export function AdminFrame({
   search,
   account,
   scheme,
+  themed = true,
   text = adminFrameTextEn,
   renderLink: anyLink = plainAdminLink,
   children,
@@ -96,7 +102,7 @@ export function AdminFrame({
   }, [])
 
   return (
-    <div data-slot="admin-frame" data-kit-theme="admin" data-density="compact" data-theme={scheme}>
+    <div data-slot="admin-frame" data-kit-theme={themed ? 'admin' : undefined} data-density="compact" data-theme={scheme}>
       <a data-slot="admin-skip" href={`#${mainId}`}>
         {text.skip}
       </a>

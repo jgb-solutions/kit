@@ -353,6 +353,7 @@ export function AdminLayout({ pathname, username, children }: { pathname: string
 }
 ```
 
+- **Light and dark** follow the device, or `scheme`. When your page's root already carries `data-kit-theme="admin"` and a saved `data-theme`, pass `themed={false}` and the frame follows it.
 - **`account`** is the right side of the dark top bar, for your own buttons. kit/ui's components take the bar's colours there, in light and dark.
 - **Links** stay on this site: a path that starts with one `/`. Give `renderLink` for the app's router. Anything else is drawn as text.
 - **Lists:** `ResourceIndex` and `FilterBar` draw it, and `parseListQuery(search, spec)` keeps its state in the address. `useAdminToast()` shows a toast from any page inside the frame.

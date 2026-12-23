@@ -84,6 +84,17 @@ describe('AdminFrame', () => {
     expect(html.indexOf('/account')).toBeLessThan(html.indexOf('View the site'))
   })
 
+  test('themed={false}: the theme already on the page is followed', () => {
+    const html = (themed?: boolean) =>
+      renderToStaticMarkup(
+        <AdminFrame nav={{ main: [] }} pathname="/admin" brand={{ name: 'Example', href: '/admin' }} themed={themed}>
+          page
+        </AdminFrame>,
+      )
+    expect(html()).toContain('data-kit-theme="admin"')
+    expect(html(false)).not.toContain('data-kit-theme')
+  })
+
   test('settings sits apart, pinned at the end of the nav', () => {
     const html = frame('/admin')
     expect(html).toMatch(/data-pinned=""><li[^>]*><a href="\/admin\/settings"/)

@@ -395,7 +395,7 @@
   margin-inline: auto;
   padding: var(--space-4) var(--space-3) var(--space-16);
 }
-:where([data-slot='admin-main']):focus {
+:where([data-slot='admin-main'], [data-slot='admin-page-title']):focus {
   outline: none;
 }
 @media (min-width: 640px) {

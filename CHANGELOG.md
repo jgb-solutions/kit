@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.20
+
+- **`kit/update/react`:** on a page the server drew (TanStack Start), the first page change counts too. It was taken for the first load, so right after a deploy it opened with the old code, and a page that broke then showed its error instead of going back.
+
 ## 0.9.0-beta.19
 
 - **`kit/update`, `kit/update/svelte` and `kit/update/react`: a tab left open gets the site's new version.** It looks for one when the tab comes back to the front, on page changes and every five minutes, at most once a minute. A new version loads when the person comes back to the tab, or with the next page change. If something would be interrupted (text in a form, a player, a game), a small note waits instead. English, French and Spanish.

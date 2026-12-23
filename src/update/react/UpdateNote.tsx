@@ -16,10 +16,11 @@ export function connectRouter(router: Router, updates: Updates): void {
   if (typeof window === 'undefined') return
   const { history } = router
   const load = router.load.bind(router)
-  /** The last page that was opened. */
-  let shown: string | null = null
+  /** The last page that was opened: at first the one the server drew, which the router doesn't load again. */
+  let shown = history.location.href
   let last = 0
   let opening = false
+  updates.opened()
   // Vite's code for a page is gone after a deploy. The router would load the page in full, over a player too: without the
   // file's own error it draws its error component, and UpdateError decides.
   window.addEventListener('vite:preloadError', (event) => {
@@ -29,7 +30,7 @@ export function connectRouter(router: Router, updates: Updates): void {
     const { href } = history.location
     const mine = ++last
     // Not the first page, a refresh of the page on screen, or a move inside it.
-    if (shown !== null && withoutPart(shown) !== withoutPart(href)) {
+    if (withoutPart(shown) !== withoutPart(href)) {
       opening = true
       const from = shown
       replaces.set(updates, () => history.replace(from))

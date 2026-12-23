@@ -43,6 +43,7 @@
   const headed = $derived(kinds.length > 1)
   const knownKind = (kind: string | undefined) => (kinds.some((option) => option.kind === kind) ? (kind ?? null) : null)
   const labelOf = (kind: string) => kinds.find((option) => option.kind === kind)?.label ?? kind
+  const headingOf = (kind: string) => kinds.find((option) => option.kind === kind)?.heading ?? labelOf(kind)
 
   function leave() {
     remember?.add(now.query, now.kind)
@@ -131,7 +132,6 @@
           aria-keyshortcuts="Alt+{index + 1}"
           tabindex={option.kind === now.kind ? 0 : -1}
           data-slot="search-kind"
-          onmousedown={(event) => event.preventDefault()}
           onclick={() => box.choose(option.kind)}
           onkeydown={(event) => onChipKey(event, index)}>{@render icon?.(option.kind ?? 'all')}{option.label}</button
         >
@@ -164,8 +164,8 @@
     {#each now.groups as group, index (index)}
       {#if headed}
         <li role="presentation">
-          <ul role="group" aria-label={labelOf(group.kind)} data-slot="search-group">
-            <li role="presentation" aria-hidden="true" data-slot="search-heading">{@render icon?.(group.kind)}{labelOf(group.kind)}</li>
+          <ul role="group" aria-label={headingOf(group.kind)} data-slot="search-group">
+            <li role="presentation" aria-hidden="true" data-slot="search-heading">{@render icon?.(group.kind)}{headingOf(group.kind)}</li>
             {@render options(group.rows, starts[index] ?? 0)}
           </ul>
         </li>

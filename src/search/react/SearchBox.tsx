@@ -34,14 +34,23 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
   useLayoutEffect(() => {
     latest.current = props
   })
+  const input = useRef<HTMLInputElement>(null)
+  /** On a touch screen, the keyboard goes away with the pop-up: it would cover the results, or the page that opens. */
+  function hideKeyboard() {
+    if (globalThis.matchMedia?.('(pointer: coarse)').matches) input.current?.blur()
+  }
+  function leaveFor(href: string) {
+    hideKeyboard()
+    latest.current.go(href)
+  }
   // Settings are read once.
   const [box] = useState(() => {
     const { recent, minLetters, pause, keepPrevious, answers, startKind, onFollow } = props
     return searchBox<Row, Extra>({
       text: query,
       load: (typed, signal) => latest.current.load(typed, signal),
-      onOpen: (chosen) => latest.current.go(latest.current.rowHref(chosen)),
-      onSearch: (typed, kind) => latest.current.go(latest.current.searchHref(typed, kind)),
+      onOpen: (chosen) => leaveFor(latest.current.rowHref(chosen)),
+      onSearch: (typed, kind) => leaveFor(latest.current.searchHref(typed, kind)),
       recent,
       get kinds() {
         return (latest.current.kinds ?? []).map((option) => option.kind)
@@ -62,7 +71,6 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
   /** Open, and drawn: until the pop-up's code is here, the arrows and Enter must not act on what nobody sees. */
   const shown = now.panel !== null && Panel !== null
 
-  const input = useRef<HTMLInputElement>(null)
   const focus = () => input.current?.focus({ preventScroll: true })
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus({ preventScroll: true }) }), [])
 
@@ -101,6 +109,18 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
     if (shown && document.activeElement === document.body) box.close()
   })
 
+  // An iPhone leaves the focus in the field when the page beside it is tapped. (Scrolling isn't a tap: no pointerup.)
+  useEffect(() => {
+    if (!shown) return
+    const onTap = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' || (event.target instanceof Node && input.current?.form?.contains(event.target))) return
+      input.current?.blur()
+      box.close()
+    }
+    document.addEventListener('pointerup', onTap)
+    return () => document.removeEventListener('pointerup', onTap)
+  }, [box, shown])
+
   // The page's address can bring another query (Back, a link).
   // Not on the first run: what was typed before the page's code ran would be lost.
   const last = useRef(query)
@@ -119,15 +139,18 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
       className={className}
       onSubmit={(event) => {
         event.preventDefault()
-        if (now.query) box.submit()
+        if (!now.query) return
+        box.submit()
+        hideKeyboard()
       }}
       // Closes the pop-up when the focus leaves the form.
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) box.close()
       }}
-      // A press beside its links and buttons keeps the focus in the field.
+      // A press leaves the focus in the field, on links and buttons too: Safari gives them no focus, so the pop-up would be
+      // gone before the click.
       onMouseDown={(event) => {
-        if (event.target instanceof Element && !event.target.closest('a, button, input, select, textarea')) event.preventDefault()
+        if (event.target instanceof Element && !event.target.closest('input, select, textarea')) event.preventDefault()
       }}
     >
       {magnifier(iconClassName)}
@@ -166,7 +189,7 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
       ))}
       {children}
       <div data-slot="search-panel" hidden={!shown}>
-        {Panel && shown && <Panel {...props} box={box} state={now} listId={listId} focus={focus} />}
+        {Panel && shown && <Panel {...props} go={leaveFor} box={box} state={now} listId={listId} focus={focus} />}
       </div>
     </form>
   )

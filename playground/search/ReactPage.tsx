@@ -55,7 +55,15 @@ export function ReactPage({ language, query, plain, follow }: PageProps) {
           rowHref={(item) => `/${item.kind}/${item.id}`}
           rowKey={(item) => item.id}
           go={setWent}
-          kinds={plain ? [] : (['artist', 'song', 'album'] as const).map((kind) => ({ kind, label: NAMES[language][kind] }))}
+          kinds={
+            plain
+              ? []
+              : (['artist', 'song', 'album'] as const).map((kind) => ({
+                  kind,
+                  label: NAMES[language][kind],
+                  ...(kind === 'album' ? { heading: `${NAMES[language][kind]} & EPs` } : {}),
+                }))
+          }
           icon={(kind) => (
             <svg
               viewBox="0 0 24 24"

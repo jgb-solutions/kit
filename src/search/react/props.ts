@@ -30,8 +30,8 @@ export type SearchBoxProps<Row, Extra = undefined> = {
   go: (href: string) => void
   /** How a suggestion looks: a picture, a name, a line under it. */
   row: (row: Row) => ReactNode
-  /** The filters after "All", which are also the groups' headings. One kind or none: no filters, no headings. */
-  kinds?: readonly { kind: string; label: string }[] | undefined
+  /** The filters after "All", which are also the groups' headings (`heading` for another one). One kind or none: no filters, no headings. */
+  kinds?: readonly { kind: string; label: string; heading?: string | undefined }[] | undefined
   /** The filter an empty box starts with each time it opens: the page's own section, or null for "All". */
   startKind?: (() => string | null) | undefined
   /** An icon for each of them, and for `all`. */

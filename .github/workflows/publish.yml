@@ -22,7 +22,7 @@ jobs:
   publish:
     # GitHub's own runners: npm only generates provenance on cloud-hosted runners.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     # The "npm" environment can require the owner's approval before anything is published.
     environment: npm
     permissions:
@@ -49,8 +49,7 @@ jobs:
       # The namespaces without their optional peers, the tree-shaking check, kit/admin with React alone.
       - run: bun run check:install
       # kit/admin in a real browser (axe, light and dark, desktop and phone) before anything is published.
-      # The download sometimes hangs: given up after 4 minutes, and tried again.
-      - run: timeout 240 bunx playwright install --with-deps chromium firefox webkit || timeout 240 bunx playwright install --with-deps chromium firefox webkit
+      - run: scripts/install-browsers.sh
       - run: bun run test:e2e
       # Trusted publishing needs the npm CLI (11.5.1 or later, on Node 22.14 or later); `bun publish`
       # isn't a documented trusted-publishing client.

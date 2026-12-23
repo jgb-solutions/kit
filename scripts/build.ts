@@ -89,14 +89,17 @@ await Bun.write('dist/tokens/themes/neutral.css', themeCss(neutralTheme))
 await Bun.write('dist/tokens/themes/admin.css', themeCss(adminTheme, { scope: ADMIN_THEME_SCOPE }))
 await Bun.write('dist/tokens/tailwind.css', await Bun.file('src/tokens/tailwind.css').text())
 
-// kit/search: its stylesheet, and the Svelte components as written, which the app's own Svelte compiles. Their
-// imports name the built files: `../../search.ts` in here is `../../search.js` there, one module for app and box.
-await Bun.write('dist/search.css', Bun.file('src/search/styles.css'))
-for (const name of ['SearchBox.svelte', 'SearchPanel.svelte', 'index.js']) {
-  const source = await Bun.file(`src/search/svelte/${name}`).text()
-  await Bun.write(`dist/search/svelte/${name}`, source.replace(/(from '\.[^']*)\.ts'/g, "$1.js'"))
+// kit/search and kit/update: their stylesheets, and the Svelte components as written, which the app's own Svelte
+// compiles. Their imports name the built files: `../../search.ts` in here is `../../search.js` there, one module for app and box.
+const svelteFiles = { search: ['SearchBox.svelte', 'SearchPanel.svelte', 'index.js'], update: ['UpdateNote.svelte', 'index.js'] }
+for (const [module, names] of Object.entries(svelteFiles)) {
+  await Bun.write(`dist/${module}.css`, Bun.file(`src/${module}/styles.css`))
+  for (const name of names) {
+    const source = await Bun.file(`src/${module}/svelte/${name}`).text()
+    await Bun.write(`dist/${module}/svelte/${name}`, source.replace(/(from '\.[^']*)\.ts'/g, "$1.js'"))
+  }
+  await Bun.write(`dist/${module}/svelte/index.d.ts`, Bun.file(`src/${module}/svelte/${module === 'search' ? 'public' : 'index'}.d.ts`))
 }
-await Bun.write('dist/search/svelte/index.d.ts', Bun.file('src/search/svelte/public.d.ts'))
 
 const types = Bun.spawnSync(['bunx', 'tsc', '-p', 'tsconfig.build.json'], { stdout: 'inherit', stderr: 'inherit' })
 if (types.exitCode !== 0) process.exit(types.exitCode ?? 1)

@@ -132,6 +132,30 @@ await cost(
   rmSync(dir, { recursive: true, force: true })
 }
 
+// kit/update: what it adds to a page's first load, the note included (after a deploy its own file could be gone).
+for (const [name, parts, external] of [
+  ['react', 'connectRouter, UpdateError, UpdateNote', ['react', 'react/jsx-runtime']],
+  ['svelte', 'connectNavigation, pageBroke, UpdateNote', ['svelte', 'svelte/*']],
+] as const) {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-size-'))
+  await Bun.write(
+    join(dir, 'entry.js'),
+    `import { updates, UPDATE_TEXT_EN } from ${JSON.stringify(resolve('dist/update.js'))}
+import { ${parts} } from ${JSON.stringify(resolve(`dist/update/${name}/index.js`))}
+globalThis.__keep = [updates, UPDATE_TEXT_EN, ${parts}]`,
+  )
+  const result = await Bun.build({
+    entrypoints: [join(dir, 'entry.js')],
+    minify: true,
+    target: 'browser',
+    format: 'esm',
+    external: [...external],
+    plugins: [sveltePlugin('client')],
+  })
+  rows.push({ what: `kit/update/${name}`, size: gzipSync(await result.outputs[0]!.text()).length, budget: 3 * 1024 })
+  rmSync(dir, { recursive: true, force: true })
+}
+
 // kit/search/react: the same two numbers, React left out.
 {
   const dir = mkdtempSync(join(tmpdir(), 'kit-size-'))

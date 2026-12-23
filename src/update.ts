@@ -1,0 +1,296 @@
+/**
+ * Keeps a site that is open in a tab up to date with its latest version, without interrupting anyone.
+ * No framework in here: `kit/update/react` and `kit/update/svelte` connect it to a router and draw the note.
+ */
+
+export interface UpdateState {
+  /** The note is on screen. */
+  note: boolean
+  /** The address of a page that needs the new version: it broke with this one. */
+  needed: string | null
+}
+
+export interface UpdateOptions {
+  /** This build's id, the same one as in the version file. */
+  version: string
+  /** The file with the latest build's id: `{ "version": "…" }`. */
+  url?: string | undefined
+  /** Whether a full page load would interrupt something: a player, a game. Text typed into a form counts by itself. */
+  busy?: (() => boolean) | undefined
+  /** How often a visible tab looks, in milliseconds. Five minutes. */
+  every?: number | undefined
+}
+
+export interface Updates {
+  state: () => UpdateState
+  subscribe: (listener: () => void) => () => void
+  /** Starts looking: on the timer, and when the tab comes back to the front. Returns what stops it. */
+  start: () => () => void
+  /** Whether a full page load would interrupt something now. */
+  busy: () => boolean
+  /** A page change was asked for: what broke before it is nobody's concern any more. */
+  asked: () => void
+  /**
+   * That page change is starting, or its data is there and its page isn't drawn yet. A promise: the address is being
+   * loaded in full, so draw nothing until it settles, which it does when that load didn't happen.
+   */
+  opening: (href: string) => Promise<void> | null
+  /** The page change is over, whatever came of it. */
+  opened: () => void
+  /** A data answer for the page being opened came with this build id. A promise: as for `opening`. */
+  answered: (version: string | null | undefined) => Promise<void> | null
+  /** `fetch` for the site's data, which reads each answer's id from its `x-app-version` header. */
+  fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+  /**
+   * The page at this address, or the one on screen, broke. `loading`: it is being loaded in full. `back`: that would
+   * interrupt something, so the page before it is coming back, with the note. False: show the error. `replace` opens the
+   * page before it in place of the broken one, for when there is no step in the tab's history to take back, or when the
+   * broken one was never `drawn`.
+   */
+  broke: (href?: string, replace?: () => void, drawn?: boolean) => Promise<'loading' | 'back' | false>
+  /** The note's button. */
+  update: () => void
+  /** The note's close button: hidden until the next version, or until a page breaks. */
+  close: () => void
+}
+
+export * from './update/text'
+
+/** The header in which a site's data answers carry the id of the build that made them. */
+export const VERSION_HEADER = 'x-app-version'
+
+const MINUTE = 60_000
+/** A page still here this long after asking for a full load isn't being replaced: the load was cancelled. */
+const CANCELLED = 20_000
+/** Where the tab is in its history, where the browser says. */
+const step = () => (globalThis as { navigation?: { currentEntry?: { index: number } | null } }).navigation?.currentEntry?.index
+const HIDDEN: UpdateState = { note: false, needed: null }
+
+export function updates({ version, url = '/version.json', busy = () => false, every = 5 * MINUTE }: UpdateOptions): Updates {
+  let state = HIDDEN
+  const listeners = new Set<() => void>()
+  /** The latest version, once it isn't this one. */
+  let newer: string | null = null
+  /** Data fetched ahead came from another build, older or newer. */
+  let mixed: string | null = null
+  let closed: string | null = null
+  let lookedAt = -Infinity
+  let looking: Promise<void> | null = null
+  /** Settles if the full load under way was cancelled. */
+  let leaving: Promise<void> | null = null
+  /** The page being opened, how many were, and the steps of the last one drawn and of the one before the current one. */
+  let target: string | null = null
+  let run = 0
+  let drawn: number | undefined
+  let before: number | undefined
+  /** A broken page sent the person back, and they haven't touched anything since: if that page breaks too, it stays. */
+  let sentBack = false
+  /** The same page asked twice at once gets one answer. */
+  let breaking: { run: number; href: string; answer: ReturnType<Updates['broke']> } | null = null
+  const typed = new Set<Element>()
+
+  function set(next: UpdateState) {
+    if (next.note === state.note && next.needed === state.needed) return
+    state = next
+    for (const listener of listeners) listener()
+  }
+
+  const occupied = () => busy() || [...typed].some(holdsText)
+
+  function look(always = false): Promise<void> {
+    if (looking) return looking
+    if (!always && Date.now() - lookedAt < MINUTE) return Promise.resolve()
+    lookedAt = Date.now()
+    looking = fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+      .then(async (answer) => {
+        const latest = answer.ok ? ((await answer.json()) as { version?: unknown } | null)?.version : null
+        if (typeof latest === 'string' && latest) newer = latest === version ? null : latest
+      })
+      // Offline, or not a version file: the next look may do better.
+      .catch(() => {})
+      .finally(() => (looking = null))
+    return looking
+  }
+
+  /**
+   * Loads an address in full, once for each version in a tab, or once for each of its addresses when the page can't be
+   * drawn otherwise: an edge that still answers with the old page must not make every page change a full load. Without
+   * storage: never, so there is no loop.
+   */
+  function load(href: string, wanted: string, must = false): Promise<void> | null {
+    if (leaving) return leaving
+    const address = new URL(href, location.href)
+    if (address.origin !== location.origin || !navigator.onLine) return null
+    const key = `kit-update:${version}:${wanted}:${must ? address.pathname + address.search : ''}`
+    try {
+      if (sessionStorage.getItem(key)) return null
+      sessionStorage.setItem(key, '1')
+    } catch {
+      return null
+    }
+    return go(address)
+  }
+
+  function go(address: URL): Promise<void> {
+    // Assigning an address that differs by its #part only, or not at all, wouldn't load anything.
+    if (address.href.split('#')[0] === location.href.split('#')[0]) location.reload()
+    else location.assign(address.href)
+    return (leaving = new Promise((cancelled) =>
+      setTimeout(() => {
+        leaving = null
+        cancelled()
+      }, CANCELLED),
+    ))
+  }
+
+  function tell() {
+    if (newer && closed !== newer) set({ note: true, needed: state.needed })
+  }
+
+  /** After a look that nobody is waiting for. */
+  function settle(back: boolean) {
+    // Rolled back: nothing to load any more.
+    if (!newer) return state.needed ? undefined : set(HIDDEN)
+    if (occupied()) tell()
+    else if (back) void load(location.href, newer)
+  }
+
+  function answered(from: string | null | undefined): Promise<void> | null {
+    if (!from || from === version) return null
+    if (leaving) return leaving
+    // Fetched ahead, or by the page on screen: the next page change loads in full.
+    if (target === null) mixed = from
+    else if (!occupied()) return load(target, from, true)
+    // Older or newer: only the file says.
+    void look().then(() => settle(false))
+    return null
+  }
+
+  async function broke(href: string, replace: (() => void) | undefined, onScreen: boolean): ReturnType<Updates['broke']> {
+    if (leaving) return 'loading'
+    const at = run
+    await look(true)
+    const wanted = newer ?? mixed
+    // Another page is being opened already: this one is no longer anybody's concern.
+    if (!wanted || at !== run) return false
+    if (!occupied()) return load(href, wanted, true) ? 'loading' : false
+    if (!newer) return false
+    set({ note: true, needed: href })
+    const now = step()
+    const steps = !onScreen || now === undefined || before === undefined ? 0 : before - now
+    if (sentBack || !(steps || replace)) return false
+    sentBack = true
+    if (steps) history.go(steps)
+    else replace?.()
+    return 'back'
+  }
+
+  return {
+    state: () => state,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+
+    start() {
+      let away = false
+      const stop = new AbortController()
+      const on = { capture: true, signal: stop.signal }
+      const returned = () => {
+        if (!away || document.hidden) return
+        away = false
+        void look().then(() => settle(true))
+      }
+      document.addEventListener('visibilitychange', () => (document.hidden ? (away = true) : returned()), on)
+      // Another window in front of this one. A click into a frame of the page blurs too, but the page keeps the focus.
+      window.addEventListener('blur', ({ target }) => void (target === window && (away ||= !document.hasFocus())), on)
+      window.addEventListener('focus', returned, on)
+      window.addEventListener(
+        'pageshow',
+        ({ persisted }) => {
+          // Kept in memory while another page was open, and back now.
+          if (!persisted) return
+          away = true
+          leaving = null
+          returned()
+        },
+        on,
+      )
+      document.addEventListener('input', ({ target }) => void (target instanceof Element && isWritten(target) && typed.add(target)), on)
+      // Typed before this ran.
+      for (const field of document.querySelectorAll<HTMLInputElement>(WRITTEN))
+        if ('value' in field && field.value !== field.defaultValue) typed.add(field)
+      for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => (sentBack = false), on)
+      const timer = setInterval(() => {
+        if (!document.hidden) void look().then(() => settle(false))
+      }, every)
+      return () => {
+        clearInterval(timer)
+        stop.abort()
+      }
+    },
+
+    busy: occupied,
+
+    asked() {
+      run++
+      before = drawn
+    },
+
+    opening(href) {
+      if (leaving) return leaving
+      target = href
+      const wanted = newer ?? mixed
+      if (wanted) {
+        if (!occupied()) return load(href, wanted)
+        tell()
+      } else void look().then(() => settle(false))
+      return null
+    },
+
+    opened() {
+      target = null
+      drawn = step()
+    },
+
+    answered,
+
+    async fetch(input, init) {
+      const answer = await fetch(input, init)
+      const from = answer.headers.get(VERSION_HEADER)
+      // What a POST did is done: its answer is never held back.
+      if ((init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase() !== 'GET') {
+        if (from && from !== version) mixed = from
+      } else await answered(from)
+      return answer
+    },
+
+    broke(href = location.href, replace, onScreen = true) {
+      if (breaking?.run === run && breaking.href === href) return breaking.answer
+      const answer = broke(href, replace, onScreen).finally(() => {
+        if (breaking?.answer === answer) breaking = null
+      })
+      breaking = { run, href, answer }
+      return answer
+    },
+
+    update() {
+      void go(new URL(state.needed ?? location.href, location.href))
+    },
+
+    close() {
+      closed = newer
+      set(HIDDEN)
+    },
+  }
+}
+
+const WRITTEN =
+  'textarea, [contenteditable], input:not([type=search], [role=combobox], [type=checkbox], [type=radio], [type=range], [type=hidden])'
+/** A field whose text would be lost. A search box isn't one: it is what opens the page. */
+const isWritten = (field: Element) => field.matches(WRITTEN)
+
+function holdsText(field: Element): boolean {
+  if (!field.isConnected) return false
+  return Boolean('value' in field ? field.value : field.textContent)
+}

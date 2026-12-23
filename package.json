@@ -1,6 +1,6 @@
 {
   "name": "@jgb-solutions/kit",
-  "version": "0.9.0-beta.18",
+  "version": "0.9.0-beta.19",
   "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth…) the admin panel kit (kit/admin, React 19), the shared sign-in and account pages (kit/account, web and Expo), and the design system (kit/tokens, kit/ui). An app bundles only the subpaths it imports.",
   "license": "MIT",
   "author": "JGB Solutions",
@@ -139,6 +139,20 @@
       "types": "./dist/search/react/index.d.ts",
       "import": "./dist/search/react/index.js"
     },
+    "./update": {
+      "types": "./dist/update.d.ts",
+      "import": "./dist/update.js"
+    },
+    "./update.css": "./dist/update.css",
+    "./update/svelte": {
+      "types": "./dist/update/svelte/index.d.ts",
+      "svelte": "./dist/update/svelte/index.js",
+      "default": "./dist/update/svelte/index.js"
+    },
+    "./update/react": {
+      "types": "./dist/update/react/index.d.ts",
+      "import": "./dist/update/react/index.js"
+    },
     "./products": {
       "types": "./dist/products.d.ts",
       "import": "./dist/products.js"
@@ -217,6 +231,7 @@
     "screenshots:account": "bun --bun playwright test e2e/account-screenshots.spec.ts",
     "screenshots:ui": "bun --bun playwright test e2e/ui-screenshots.spec.ts",
     "screenshots:overlays": "bun --bun playwright test e2e/overlays-screenshots.spec.ts",
+    "screenshots:update": "bun --bun playwright test e2e/update-screenshots.spec.ts",
     "screenshots:showcase": "bun --bun playwright test e2e/showcase-screenshots.spec.ts",
     "generate": "buf generate && bun --bun openapi-typescript openapi/speed.json -o src/speed/gen/openapi.ts && bun fmt src/speed/gen",
     "generate:names": "bun scripts/generate-names.ts"
@@ -299,6 +314,10 @@
     "@orpc/server": "2.0.0-beta.53",
     "@playwright/test": "1.66.0",
     "@simplewebauthn/browser": "13.3.0",
+    "@sveltejs/adapter-bun": "^1.0.4",
+    "@sveltejs/kit": "3.7.0",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@tanstack/react-router": "1.172.1",
     "@types/bun": "1.4.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
@@ -316,6 +335,7 @@
     "svelte-check": "4.8.2",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
+    "vite": "8.4.5",
     "workerd": "1.20261217.1"
   },
   "overrides": {

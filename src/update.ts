@@ -71,8 +71,12 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
   const listeners = new Set<() => void>()
   /** The latest version, once it isn't this one. */
   let newer: string | null = null
-  /** Data fetched ahead came from another build, older or newer. */
+  /** What the file last said. */
+  let latest: string | null = null
+  /** The last data from another build, older or newer. */
   let mixed: string | null = null
+  /** Builds before this one: an edge can keep their data for hours, and a full load would only get it again. */
+  const older = new Set<string>()
   let closed: string | null = null
   let lookedAt = -Infinity
   let looking: Promise<void> | null = null
@@ -103,8 +107,10 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     lookedAt = Date.now()
     looking = fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
       .then(async (answer) => {
-        const latest = answer.ok ? ((await answer.json()) as { version?: unknown } | null)?.version : null
-        if (typeof latest === 'string' && latest) newer = latest === version ? null : latest
+        const found = answer.ok ? ((await answer.json()) as { version?: unknown } | null)?.version : null
+        if (typeof found !== 'string' || !found) return
+        latest = found
+        newer = found === version ? null : found
       })
       // Offline, or not a version file: the next look may do better.
       .catch(() => {})
@@ -155,14 +161,25 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     else if (back) void load(location.href, newer)
   }
 
+  /** Data came from another build: when a newer one is out, the page being opened loads in full. */
+  async function open(href: string, from: string): Promise<void> {
+    const at = run
+    await look(true)
+    // SvelteKit only says "another", whichever it was.
+    if (latest === version && from !== 'another') older.add(from)
+    if (!newer || at !== run) return
+    if (occupied()) tell()
+    else await load(href, newer, true)
+  }
+
   function answered(from: string | null | undefined): Promise<void> | null {
     if (!from || from === version) return null
     if (leaving) return leaving
-    // Fetched ahead, or by the page on screen: the next page change loads in full.
-    if (target === null) mixed = from
-    else if (!occupied()) return load(target, from, true)
-    // Older or newer: only the file says.
-    void look().then(() => settle(false))
+    mixed = from
+    if (older.has(from)) return null
+    // Nothing waits for data fetched ahead, or for a page that opens with the old code anyway.
+    if (target !== null && !occupied()) return open(target, from)
+    void look(true).then(() => settle(false))
     return null
   }
 
@@ -240,11 +257,11 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     opening(href) {
       if (leaving) return leaving
       target = href
-      const wanted = newer ?? mixed
-      if (wanted) {
-        if (!occupied()) return load(href, wanted)
+      if (newer) {
+        if (!occupied()) return load(href, newer)
         tell()
-      } else void look().then(() => settle(false))
+      } else if (mixed && !older.has(mixed) && !occupied()) return open(href, mixed)
+      else void look().then(() => settle(false))
       return null
     },
 

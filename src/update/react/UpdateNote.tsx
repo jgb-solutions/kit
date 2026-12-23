@@ -16,10 +16,11 @@ export function connectRouter(router: Router, updates: Updates): void {
   if (typeof window === 'undefined') return
   const { history } = router
   const load = router.load.bind(router)
-  /** The last page that was opened. */
-  let shown: string | null = null
+  /** The last page that was opened: at first the one the server drew, which the router doesn't load again. */
+  let shown = history.location.href
   let last = 0
   let opening = false
+  updates.opened()
   // Vite's code for a page is gone after a deploy. The router would load the page in full, over a player too: without the
   // file's own error it draws its error component, and UpdateError decides.
   window.addEventListener('vite:preloadError', (event) => {
@@ -29,7 +30,7 @@ export function connectRouter(router: Router, updates: Updates): void {
     const { href } = history.location
     const mine = ++last
     // Not the first page, a refresh of the page on screen, or a move inside it.
-    if (shown !== null && withoutPart(shown) !== withoutPart(href)) {
+    if (withoutPart(shown) !== withoutPart(href)) {
       opening = true
       const from = shown
       replaces.set(updates, () => history.replace(from))
@@ -48,6 +49,8 @@ export function connectRouter(router: Router, updates: Updates): void {
     }
   }
 }
+
+const never = () => () => {}
 
 export interface UpdateNoteProps {
   updates: Updates
@@ -106,7 +109,14 @@ export function UpdateNote({ updates, text, warning, className }: UpdateNoteProp
 
 /** Around the site's error page: shows it only when a new version isn't the answer. */
 export function UpdateError({ updates, children }: { updates: Updates; children: ReactNode }) {
-  const [asking, setAsking] = useState(true)
+  // A page the server drew with its error shows it, there and here: only one that breaks in the browser waits.
+  const [asking, setAsking] = useState(
+    useSyncExternalStore(
+      never,
+      () => true,
+      () => false,
+    ),
+  )
   useEffect(() => {
     let here = true
     void updates.broke(location.href, replaces.get(updates)).then(async (answer) => {

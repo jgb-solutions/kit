@@ -809,7 +809,7 @@ A tab opened before a deploy runs the old code with the new server's data, and c
 | ---------------------------------------- | ----------------------------------------------------- | -------------------------------------------- |
 | Back to the tab, with a new version out  | it loads at once                                      | the note                                     |
 | A page change                            | that page loads in full                               | it opens as usual, with the note             |
-| A page's data comes from another version | that page loads in full, before the old code draws it | it opens                                     |
+| A page's data comes from a newer version | that page loads in full, before the old code draws it | it opens                                     |
 | A page breaks                            | that page loads in full, once                         | the page before it comes back, with the note |
 
 ```ts
@@ -873,6 +873,7 @@ createStart(() => ({ serverFns: { fetch: site.fetch } }))
 - **A page that refreshes its own data** (`router.invalidate()`, `invalidateAll()`) isn't a page change: the old code draws what comes. The next page change loads in full.
 - **Code that is gone after a deploy:** both routers would load the page in full whatever plays. This holds them back while something would be interrupted: SvelteKit's `updated.check()` says false then.
 - **Answers to a POST** are never held back.
+- **Data from an older version,** which an edge can keep for hours after a deploy, is drawn as it is: a full load would only get it again. If the page breaks on it, it loads in full once.
 - **Typed text** counts by itself, except in search boxes. Everything else that a full load would interrupt goes in `busy`, unsaved choices included. It is asked each time, so it can read a variable.
 - **Never a loop:** one full load for each version in a tab, and one for each address whose page can't be drawn otherwise. This is kept in `sessionStorage`; where that is blocked, nothing loads by itself. No cookie.
 - **The page that comes back** is drawn again: what was open or typed on it is gone, what the root layout holds (a player) goes on.

@@ -144,6 +144,12 @@ for (const { framework, path, files, entry } of [
       await expect(options(page)).toHaveCount(2)
       const button = page.getByRole('button', { name: 'Remove “marina”' })
       await expect(button).toHaveCount(1)
+      // Nobody else sees it
+      const hides = await button.evaluate((element) => {
+        const { width, height } = element.parentElement!.getBoundingClientRect()
+        return { size: [width, height], clip: getComputedStyle(element.parentElement!).clipPath }
+      })
+      expect(hides).toEqual({ size: [1, 1], clip: 'inset(50%)' })
       // As a screen reader presses it
       await button.dispatchEvent('click')
       await expect(options(page)).toHaveCount(1)

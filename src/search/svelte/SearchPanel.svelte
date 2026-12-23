@@ -106,8 +106,16 @@
       </li>
     {/each}
   </ul>
-  <!-- For a screen reader on a phone, which has no Delete key. Not in the Tab order. -->
-  <div class="read-out">
+  <!-- For a screen reader on a phone, which has no Delete key. Not in the Tab order. Hidden by the script
+    that draws them, whatever styles the app has; a strict Content-Security-Policy allows that. -->
+  <div
+    style:position="absolute"
+    style:overflow="hidden"
+    style:width="1px"
+    style:height="1px"
+    style:clip-path="inset(50%)"
+    style:white-space="nowrap"
+  >
     {#each now.recent as item (item.query)}
       <button type="button" tabindex="-1" onclick={() => (box.removeRecent(item.query), focus())}>{text.remove(item.query)}</button>
     {/each}
@@ -181,14 +189,3 @@
     {/if}
   </div>
 {/if}
-
-<style>
-  .read-out {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-</style>

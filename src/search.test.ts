@@ -13,7 +13,7 @@ const alt = (digit: number) => key('¡', { code: `Digit${digit}`, altKey: true }
 function setup(options: Partial<SearchBoxOptions<Row>> = {}) {
   const asked: string[] = []
   const went: string[] = []
-  const box = searchBox<Row>({
+  const defaults: SearchBoxOptions<Row> = {
     load: async (query) => {
       asked.push(query)
       return answer(['song', 'halo', 'hello'], ['artist', 'adele'])
@@ -22,8 +22,9 @@ function setup(options: Partial<SearchBoxOptions<Row>> = {}) {
     onSearch: (query, kind) => went.push(`search ${query}${kind ? ` in ${kind}` : ''}`),
     kinds: ['artist', 'song', 'album'],
     pause: PAUSE,
-    ...options,
-  })
+  }
+  // Not a spread: getters stay getters.
+  const box = searchBox<Row>(Object.defineProperties(defaults, Object.getOwnPropertyDescriptors(options)))
   return { box, asked, went, ids: () => box.state().groups.flatMap((group) => group.rows.map((row) => row.id)) }
 }
 
@@ -407,6 +408,127 @@ describe('what an attacker or bad data could do', () => {
       await rest()
       expect(ids()).toEqual(['halo'])
     }
+  })
+
+  test('rows that are nothing, a getter that throws, or a bad answer given in advance never break the box', async () => {
+    const throws = {
+      groups: [],
+      get extra(): never {
+        throw new Error('no')
+      },
+    }
+    for (const wrong of [{ groups: [{ kind: 'song', rows: [null] }] }, { groups: [null] }, throws]) {
+      const answers = new Map([[' halo', wrong as unknown as SearchAnswer<Row>]])
+      const { box, ids, asked } = setup({ answers })
+      box.type('halo')
+      await rest()
+      expect(ids()).toEqual(['halo', 'hello', 'adele'])
+      expect(asked).toEqual(['halo'])
+      const loaded = setup({ load: async () => wrong as unknown as SearchAnswer<Row> })
+      loaded.box.type('halo')
+      await rest()
+      expect(loaded.box.state()).toMatchObject({ status: 'error', found: false })
+      loaded.box.type('hal')
+      await rest()
+      expect(loaded.box.state().status).toBe('error')
+    }
+  })
+
+  test('an answer made of a class works as a plain one', async () => {
+    class Group {
+      kind = 'song'
+      get rows() {
+        return [{ id: 'halo' }]
+      }
+    }
+    class Answer {
+      groups = [new Group()]
+      get keep() {
+        return false
+      }
+    }
+    const answers = new Map<string, SearchAnswer<Row>>()
+    const { box, ids } = setup({ answers, load: async () => new Answer() })
+    box.type('halo')
+    await rest()
+    expect(ids()).toEqual(['halo'])
+    expect(answers.size).toBe(0)
+  })
+
+  test('stopped, then used again: it asks again, with no older rows', async () => {
+    const { box, asked } = setup()
+    box.type('mar')
+    await rest()
+    box.type('mars')
+    box.stop()
+    expect(box.state().panel).toBeNull()
+    box.open()
+    expect(box.state().groups).toEqual([])
+    await rest()
+    expect(asked).toEqual(['mar', 'mars'])
+  })
+
+  test('another language: asked again, and kept under the language it was asked in', async () => {
+    let language = 'en'
+    const answers = new Map<string, SearchAnswer<Row>>()
+    const { box, asked } = setup({
+      answers,
+      get language() {
+        return language
+      },
+    })
+    box.type('halo')
+    language = 'fr'
+    await rest()
+    expect([...answers.keys()]).toEqual(['fr halo'])
+    box.close()
+    language = 'es'
+    box.open()
+    expect(box.state().groups).toEqual([])
+    await rest()
+    expect(asked).toEqual(['halo', 'halo'])
+  })
+
+  test('the recent list changed in another tab drops the highlight', () => {
+    const storage = browser(JSON.stringify(['alpha', 'beta']))
+    const { box, went } = setup({ recent: recentSearches({ key: 'app:recent' }) })
+    box.subscribe(() => {})
+    box.open()
+    box.key(key('ArrowDown'))
+    storage.elsewhere(JSON.stringify(['gamma', 'alpha', 'beta']))
+    expect(box.state()).toMatchObject({ active: -1 })
+    expect(box.key(key('Enter'))).toBe(false)
+    expect(went).toEqual([])
+  })
+
+  test('a filter the page no longer has is not used; on a results page, Enter searches one letter too', () => {
+    let kinds = ['artist', 'song']
+    const { box, went } = setup({
+      text: 'halo',
+      get kinds() {
+        return kinds
+      },
+    })
+    box.choose('song')
+    kinds = ['artist']
+    box.submit()
+    expect(went).toEqual(['search halo'])
+    const told: string[] = []
+    const results = setup({ onFollow: (query) => told.push(query) })
+    results.box.type('愛')
+    results.box.submit()
+    expect(told).toEqual(['愛'])
+  })
+
+  test('the cut never leaves half a character or a space at the end', () => {
+    const { box, went } = setup({ text: `${'x'.repeat(99)}😀` })
+    box.submit()
+    expect(went).toEqual([`search ${'x'.repeat(99)}`])
+    expect(setup({ text: `${'y'.repeat(99)} tail` }).box.state().query).toBe('y'.repeat(99))
+    browser(JSON.stringify(['ab\ud83d']))
+    const recent = recentSearches({ key: 'app:recent' })
+    recent.start()
+    expect(recent.list()).toEqual([{ query: 'ab' }])
   })
 
   test('Enter before the answer: the older rows never stay under the new text', async () => {

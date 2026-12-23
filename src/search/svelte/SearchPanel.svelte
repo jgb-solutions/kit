@@ -78,6 +78,8 @@
     <p data-slot="search-heading">{text.recent}</p>
     <button type="button" data-slot="search-clear" onclick={() => (box.clearRecent(), focus())}>{text.clear}</button>
   </div>
+  <!-- On each search, not on the list: screen readers read it where the arrows are. -->
+  <span id="{listId}-remove" hidden>{text.removeHint}</span>
   <ul id={listId} role="listbox" aria-label={text.recent} data-slot="search-list">
     {#each now.recent as item, index (item.query)}
       <li role="presentation" data-slot="search-item" data-active={index === now.active || undefined} onmousemove={() => box.highlight(index)}>
@@ -85,6 +87,7 @@
           id={optionId(index)}
           role="option"
           aria-selected={index === now.active}
+          aria-describedby="{listId}-remove"
           href={searchHref(item.query, knownKind(item.kind))}
           tabindex="-1"
           data-slot="search-recent"

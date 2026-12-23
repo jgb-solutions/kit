@@ -106,6 +106,30 @@ test('bulk actions are instant, with Undo in a toast that stays', async ({ page 
   await expect(page.locator(`[data-row-id="${names[0]}"]`).filter({ visible: true })).toContainText('Suspended')
   const toast = page.locator('[data-slot="admin-toast"]')
   await expect(toast).toContainText('2 users suspended')
+  // It stands out from the page in both schemes: its edge is 3:1 against it, its text 4.5:1 on it.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    const [edge, text] = await toast.evaluate((element) => {
+      const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      const light = (colour: string) => {
+        pixel.fillStyle = colour
+        pixel.fillRect(0, 0, 1, 1)
+        const [r = 0, g = 0, b = 0] = [...pixel.getImageData(0, 0, 1, 1).data].map((value) =>
+          value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4,
+        )
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const contrast = (a: string, b: string) => {
+        const [low = 0, high = 0] = [light(a), light(b)].sort((x, y) => x - y)
+        return (high + 0.05) / (low + 0.05)
+      }
+      const own = getComputedStyle(element)
+      const behind = getComputedStyle(document.querySelector('[data-slot="admin-frame"]')!)
+      return [contrast(own.borderTopColor, behind.backgroundColor), contrast(own.color, own.backgroundColor)]
+    })
+    expect(edge).toBeGreaterThanOrEqual(3)
+    expect(text).toBeGreaterThanOrEqual(4.5)
+  }
   await expect(bar).toHaveCount(0)
   await page.waitForTimeout(5500)
   await expect(toast).toBeVisible()

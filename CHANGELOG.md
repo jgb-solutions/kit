@@ -2,7 +2,9 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## Unreleased
+## 0.9.0-beta.15
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 
 - **A forgotten password, when a passkey still opens the account** (tracker #289). For 5 minutes after signing in with a passkey, that session can set a new password or delete the account without the old password. On by default in `standardAuthOptions`; no new table.
   - It counts only when the device checked the person (fingerprint, face or PIN) and the passkey is at least 7 days old, or was added with the account.
@@ -25,6 +27,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - **To adopt:** an app that copied these styles deletes its copy and imports the two files.
   - **Its look:** a dark top bar in both schemes, 13 px text, flat white cards, the list's views inside its card, the back link on a line of its own. kit/ui's buttons, fields and menus take the bar's colours when they are on it.
   - `account` is the place for an app's own buttons (a theme switch, the person's name). `nav.links` holds ways out of the admin, and a badge can have a `badgeTone`.
+  - Short messages at the bottom stand out in dark mode too: a lighter background and a visible border.
 - **`kit/tokens/themes/admin.css`:** lighter `muted` and `accent` greys and a lighter dark sidebar, for that look.
 - **Fixed, `kit/ui`:** radio buttons looked chosen while none of their group was.
 - **`fetchProducts` and `fetchProductsFeed` work on Cloudflare Workers whatever the compatibility date.** They asked fetch for `redirect: 'error'`, which Workers refuse before 2026-12-22, so every call failed there. They now ask for `manual` and refuse a redirect themselves, as `kit/speed` does. Nothing changes on Bun, in browsers or in the mobile apps.

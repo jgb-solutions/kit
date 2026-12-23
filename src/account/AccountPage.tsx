@@ -262,6 +262,7 @@ export type PasskeysSectionProps = {
   googleOnly: boolean
   /** Adds one, named `name` ("Passkey 2"); the app reloads the list before answering. */
   onAdd: (name: string) => Promise<AccountResult>
+  /** `removePasskey` (kit/auth/server): REAUTH_REQUIRED when the last sign-in is more than 5 minutes ago. */
   onRemove: (id: string) => Promise<AccountResult>
 }
 
@@ -276,7 +277,9 @@ export function PasskeysSection({ text, passkeys, googleOnly, onAdd, onRemove }:
     setBusy(true)
     setMessage(null)
     const result = await attempt(action)
-    setMessage(result.ok ? (done ? { kind: 'success', text: done } : null) : { kind: 'error', text: errorText(text, result.code) })
+    const refusal = (code: string) =>
+      code === 'REAUTH_REQUIRED' ? (text.passkeyPassword ?? PASSKEY_PASSWORD_TEXT.en).removeAgain : errorText(text, code)
+    setMessage(result.ok ? (done ? { kind: 'success', text: done } : null) : { kind: 'error', text: refusal(result.code) })
     setBusy(false)
   }
 

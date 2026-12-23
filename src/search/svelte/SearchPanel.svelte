@@ -41,6 +41,7 @@
   /** Where each group's first row is among all rows. */
   const starts = $derived(now.groups.map((_, index) => now.groups.slice(0, index).reduce((sum, group) => sum + group.rows.length, 0)))
   const headed = $derived(kinds.length > 1)
+  const knownKind = (kind: string | undefined) => (kinds.some((option) => option.kind === kind) ? (kind ?? null) : null)
   const labelOf = (kind: string) => kinds.find((option) => option.kind === kind)?.label ?? kind
 
   function leave() {
@@ -84,7 +85,7 @@
           id={optionId(index)}
           role="option"
           aria-selected={index === now.active}
-          href={searchHref(item.query, item.kind ?? null)}
+          href={searchHref(item.query, knownKind(item.kind))}
           tabindex="-1"
           data-slot="search-recent"
           onclick={(event) => press(event, () => box.pick(index))}
@@ -93,7 +94,7 @@
             ><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></svg
           >
           <span data-slot="search-term">{item.query}</span>
-          {#if item.kind && headed}<small data-slot="search-term-kind">{labelOf(item.kind)}</small>{/if}
+          {#if item.kind && headed && knownKind(item.kind)}<small data-slot="search-term-kind">{labelOf(item.kind)}</small>{/if}
         </a>
         <!-- For a pointer. The keyboard has Delete on the highlighted one: a list of options can't hold buttons. -->
         <button type="button" tabindex="-1" aria-hidden="true" title={text.remove(item.query)} data-slot="search-remove" onclick={() => (box.removeRecent(item.query), focus())}>
@@ -123,7 +124,7 @@
   {#if now.found}{@render before?.(moment)}{/if}
   <ul id={listId} role="listbox" aria-label={text.suggestions} data-slot="search-list">
     {#snippet options(rows: readonly Row[], start: number)}
-      {#each rows as item, place (rowKey(item))}
+      {#each rows as item, place (`${rowKey(item)} ${place}`)}
         <li
           role="presentation"
           data-slot="search-item"
@@ -143,7 +144,7 @@
         </li>
       {/each}
     {/snippet}
-    {#each now.groups as group, index (group.kind)}
+    {#each now.groups as group, index (index)}
       {#if headed}
         <li role="presentation">
           <ul role="group" aria-label={labelOf(group.kind)} data-slot="search-group">

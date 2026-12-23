@@ -100,6 +100,8 @@ export type SearchBox<Row, Extra = undefined> = {
 }
 
 const REMEMBERED = 100
+/** The field's own limit, also for a text that came in the page's address. */
+const LONGEST = 100
 
 export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row, Extra>): SearchBox<Row, Extra> {
   const { load, recent, minLetters = 2, pause = 150, keepPrevious = true, followPause = 300 } = options
@@ -120,10 +122,12 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
   let request: AbortController | undefined
   let shown = compute()
 
-  const queryOf = () => text.trim()
+  function queryOf() {
+    return text.trim().slice(0, LONGEST)
+  }
 
   function compute(): SearchState<Row, Extra> {
-    const query = text.trim()
+    const query = queryOf()
     const list = recent?.list() ?? []
     const asked = !options.onFollow && query.length >= minLetters && status !== 'idle'
     const all = asked && answer ? answer.groups : []
@@ -190,22 +194,26 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       changed()
       try {
         const given = await load(query, controller.signal)
+        // The app checks its answers; one of the wrong shape is a failure, never kept.
+        if (!given.groups.every((group) => Array.isArray(group.rows))) throw new TypeError('an answer without rows')
         remember(key, given)
         // Only the newest question's answer is shown.
         if (controller.signal.aborted) return
+        request = undefined
         answer = given
         status = 'done'
       } catch {
         // Cancelled by the next letter: not a failure.
         if (controller.signal.aborted) return
+        request = undefined
         answer = null
         status = 'error'
       }
-      if (active >= rowsAfter()) active = -1
+      // Other rows now: Enter must not open one that wasn't highlighted.
+      active = -1
       changed()
     }, pause)
   }
-  const rowsAfter = () => compute().groups.reduce((sum, group) => sum + group.rows.length, 0)
 
   function follow(query: string) {
     // One letter is on its way to being a word; an empty box shows everything again.
@@ -221,10 +229,13 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
   }
 
   function search(query: string, chosen: string | null) {
+    // A question on its way is dropped, and asked again when the box is used again.
+    if (request) {
+      status = 'idle'
+      answer = null
+    }
     stop()
     text = query
-    // Asked again when the box is used again.
-    if (status === 'loading') status = 'idle'
     if (query) recent?.add(query, chosen)
     close()
     if (options.onFollow) follow(query)

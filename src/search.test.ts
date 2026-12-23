@@ -386,6 +386,65 @@ describe('the page around it', () => {
   })
 })
 
+describe('what an attacker or bad data could do', () => {
+  test('a search stored twice is listed once', () => {
+    browser(JSON.stringify(['ab', ' ab ', 'AB', { q: 'ab', type: 'song' }, 'cd']))
+    const recent = recentSearches({ key: 'app:recent' })
+    recent.start()
+    expect(recent.list()).toEqual([{ query: 'ab' }, { query: 'cd' }])
+  })
+
+  test('an answer of the wrong shape is a failure, and is asked for again', async () => {
+    for (const wrong of [{}, { groups: null }, { groups: [{ kind: 'song' }] }, null]) {
+      let given: unknown = wrong
+      const { box, ids } = setup({ load: async () => given as SearchAnswer<Row> })
+      box.type('halo')
+      await rest()
+      expect(box.state()).toMatchObject({ panel: 'suggestions', status: 'error', found: false })
+      given = answer(['song', 'halo'])
+      box.type('hal')
+      box.type('halo')
+      await rest()
+      expect(ids()).toEqual(['halo'])
+    }
+  })
+
+  test('Enter before the answer: the older rows never stay under the new text', async () => {
+    const { box, went } = setup()
+    box.type('mar')
+    await rest()
+    box.type('mars')
+    box.submit()
+    expect(went).toEqual(['search mars'])
+    box.open()
+    expect(box.state().groups).toEqual([])
+    await rest()
+    expect(box.state()).toMatchObject({ status: 'done', query: 'mars', found: true })
+  })
+
+  test('new rows drop the highlight, so Enter never opens a row that wasn’t highlighted', async () => {
+    const { box, went } = setup({ load: async (query) => answer(query === 'ma' ? ['song', 'a', 'b'] : ['song', 'c', 'd']) })
+    box.type('ma')
+    await rest()
+    box.type('mar')
+    box.key(key('ArrowDown'))
+    expect(box.state().active).toBe(0)
+    await rest()
+    expect(box.state().active).toBe(-1)
+    expect(box.key(key('Enter'))).toBe(false)
+    expect(went).toEqual([])
+  })
+
+  test('a very long text from the address is cut to the field’s limit', async () => {
+    const { box, asked, went } = setup({ text: 'x'.repeat(100_000) })
+    box.open()
+    await rest()
+    box.submit()
+    expect(asked[0]).toHaveLength(100)
+    expect(went[0]).toBe(`search ${'x'.repeat(100)}`)
+  })
+})
+
 test('every language says everything', () => {
   for (const text of Object.values(SEARCH_TEXT)) {
     expect(Object.keys(text)).toEqual(Object.keys(SEARCH_TEXT.en))

@@ -48,7 +48,14 @@ export function recentSearches({ key, max = 8, kinds }: RecentSearchesOptions): 
   function stored(): readonly RecentSearch[] {
     try {
       const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-      return Array.isArray(value) ? value.flatMap((item) => read(item, kinds) ?? []).slice(0, max) : []
+      if (!Array.isArray(value)) return []
+      const found: RecentSearch[] = []
+      for (const item of value) {
+        const search = read(item, kinds)
+        if (search && !found.some((other) => same(other.query, search.query))) found.push(search)
+        if (found.length === max) break
+      }
+      return found
     } catch {
       return []
     }

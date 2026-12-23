@@ -1,0 +1,203 @@
+/*
+ * @jgb-solutions/kit/search.css: the search box and its pop-up. Every selector targets a `data-slot` inside
+ * `:where()` (no weight: any rule of the app wins) and reads kit/tokens. An app with its own look can leave
+ * this file out and style the same parts itself.
+ */
+:where([data-slot='search']) {
+  position: relative;
+  min-width: 0;
+  font-family: var(--font-body);
+}
+:where([data-slot='search-icon']) {
+  position: absolute;
+  inset-block-start: calc(var(--control-lg) / 2);
+  inset-inline-start: var(--space-4);
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--primary-text);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+:where([data-slot='search-input']) {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-lg);
+  margin: 0;
+  padding: 0 var(--space-4) 0 2.75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--card-foreground);
+  font: inherit;
+  font-size: var(--font-size-base);
+  appearance: none;
+}
+:where([data-slot='search-input'])::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+:where([data-slot='search-input']):where(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+:where([data-slot='search-panel']) {
+  position: absolute;
+  z-index: 50;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--elevation-3);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+}
+:where([data-slot='search-panel'][hidden]) {
+  display: none;
+}
+:where([data-slot='search-list'], [data-slot='search-group']) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where([data-slot='search-list']) {
+  max-height: min(60vh, 32rem);
+  overflow-y: auto;
+  padding-block: var(--space-1);
+}
+:where([data-slot='search-head']) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) 0 0;
+}
+:where([data-slot='search-heading']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+:where([data-slot='search-heading'], [data-slot='search-kind']) > :where(svg) {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+:where([data-slot='search-clear'], [data-slot='search-remove'], [data-slot='search-kind']) {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:where([data-slot='search-clear']) {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--primary-text);
+  font-weight: 600;
+}
+:where([data-slot='search-item']) {
+  display: flex;
+  align-items: center;
+}
+:where([data-slot='search-item'][data-active]) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+:where([data-slot='search-row'], [data-slot='search-recent']) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--hit-min);
+  padding: var(--space-2) var(--space-4);
+  color: inherit;
+  text-decoration: none;
+}
+:where([data-slot='search-mark']) {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--muted-foreground);
+}
+:where([data-slot='search-term']) {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where([data-slot='search-term-kind']) {
+  flex: none;
+  color: var(--muted-foreground);
+}
+:where([data-slot='search-remove']) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  color: var(--muted-foreground);
+}
+:where([data-slot='search-remove']) > :where(svg) {
+  width: 1rem;
+  height: 1rem;
+}
+:where([data-slot='search-kinds']) {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  scrollbar-width: none;
+}
+:where([data-slot='search-kind']) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+:where([data-slot='search-kind'][aria-checked='true']) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+:where([data-slot='search-kind'], [data-slot='search-clear'], [data-slot='search-all'], [data-slot='search-remove']):where(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:where([data-slot='search-foot']) {
+  border-block-start: 1px solid var(--border);
+}
+:where([data-slot='search-message']) {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--muted-foreground);
+}
+:where([data-slot='search-all']) {
+  display: block;
+  padding: var(--space-3) var(--space-4);
+  color: var(--primary-text);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+:where([data-slot='search-announce']) {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

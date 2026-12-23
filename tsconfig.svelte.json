@@ -1,0 +1,6 @@
+{
+  // The Svelte components (`bun run check:svelte`): svelte-check reads what `bun check` can't.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": ["src/search/**/*.ts", "src/search/**/*.svelte", "src/search.ts", "playground/search/**/*"]
+}

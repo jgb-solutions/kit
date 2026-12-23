@@ -727,6 +727,50 @@ Parts a media or reference site is built from, in `kit/ui` like the rest (no beh
 
   Where slots go is the page's job: never before the first block of real content, and never before the third result of a search.
 
+### `@jgb-solutions/kit/search`: the search box (Svelte 5; React next)
+
+```svelte
+<script lang="ts">
+  import { goto } from '$app/navigation'
+  import { recentSearches, SEARCH_TEXT_EN } from '@jgb-solutions/kit/search'
+  import { SearchBox } from '@jgb-solutions/kit/search/svelte'
+  import '@jgb-solutions/kit/search.css' // on kit/tokens; or style the data-slot parts yourself
+
+  const recent = recentSearches({ key: 'example:recent-searches', kinds: ['song', 'artist'] })
+  async function load(query: string, signal: AbortSignal) {
+    const response = await fetch(`/api/suggest?${new URLSearchParams({ q: query })}`, { signal })
+    if (!response.ok) throw new Error(`suggest answered ${response.status}`)
+    return readAnswer(await response.json()) // your check: { groups: [{ kind, rows }], extra? }
+  }
+</script>
+
+<SearchBox
+  {load}
+  {recent}
+  action="/search"
+  searchHref={(query, kind) => `/search?${new URLSearchParams({ q: query, ...(kind ? { type: kind } : {}) })}`}
+  rowHref={(item) => item.path}
+  rowKey={(item) => item.id}
+  go={goto}
+  kinds={[{ kind: 'song', label: 'Songs' }, { kind: 'artist', label: 'Artists' }]}
+  text={SEARCH_TEXT_EN}
+  language="en"
+>
+  {#snippet row(item)}<b>{item.name}</b>{/snippet}
+  {#snippet icon(kind)}<Icon name={kind} />{/snippet}
+</SearchBox>
+```
+
+- **The answers stay yours.** `load` asks your own address, and must check what comes back. Let that address answer JSON only, cached at the edge by the query in lower case, with a limit per client address. Return the groups best first; the box shows them in that order and leaves empty ones out. Throw when it fails: the box says so, and Enter still searches. `keep: false` is for an answer not worth remembering.
+- **Addresses:** `rowHref`, `searchHref` and `allHref` are followed as they are. Build them from an id or a slug, or check that a path from your data starts with one `/`.
+- **Filters:** "All" and one per kind, by click, Alt+1 to 9, or the arrows once one has the focus. The choice goes to `searchHref`. With one kind or none, there are no filters and no headings.
+- **Recent searches** never leave the browser. Each has a remove button, and Delete removes the highlighted one. `key` is where the list is kept: use the name your site already has, and people keep theirs. It reads plain texts and `{ q, type }`.
+- **On a results page**, pass `query` and `onFollow`: no suggestions, and your function is told what is typed.
+- **Its words** come from `text`: `SEARCH_TEXT_EN`, `SEARCH_TEXT_FR` or `SEARCH_TEXT_ES` (`SEARCH_TEXT[language]` for a site in several), or your own.
+- **A heavy row** (icons, badges) can load with the pop-up instead of the page: `prepare={async () => (Row = (await import('./Row.svelte')).default)}`.
+- **Its look:** `search`, `search-icon`, `search-input`, `search-panel`, `search-kinds`, `search-kind`, `search-list`, `search-heading`, `search-item`, `search-row`, `search-recent`, `search-foot`, `search-all`… are `data-slot` parts. `before` and `after` add your own lines around the suggestions.
+- **Another framework:** `searchBox()` in `kit/search` holds the state and the keys; draw `state()` and call `type`, `key`, `pick`, `submit`.
+
 ### `@jgb-solutions/kit/testing`: checks for an app's browser tests
 
 Self-contained functions a test runner sends into the page, so every app holds the same line. No dependency.

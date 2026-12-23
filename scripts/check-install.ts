@@ -144,3 +144,63 @@ try {
 } finally {
   rmSync(adminDir, { recursive: true, force: true })
 }
+
+// 4. kit/search/svelte with Svelte alone: it compiles, renders on a server, and its types say what a snippet gets.
+const svelteDir = mkdtempSync(join(tmpdir(), 'kit-svelte-install-'))
+try {
+  const packed = run(['bun', 'pm', 'pack', '--ignore-scripts', '--destination', svelteDir], process.cwd())
+  const tarball = packed.match(/\S+\.tgz/)?.[0]
+  if (!tarball) throw new Error(`bun pm pack gave no tarball:\n${packed}`)
+  writeFileSync(join(svelteDir, 'package.json'), JSON.stringify({ name: 'kit-svelte-install-check', private: true, type: 'module' }))
+  // The oldest Svelte the peer range allows, so the range stays true.
+  run(['bun', 'add', join(svelteDir, tarball.split('/').pop()!), 'svelte@5.40.0'], svelteDir)
+  run(['bun', 'add', '-d', 'typescript@6.0.3', 'svelte-check@4.8.2'], svelteDir)
+  writeFileSync(
+    join(svelteDir, 'App.svelte'),
+    `<script lang="ts">
+  import { recentSearches, SEARCH_TEXT_EN } from '@jgb-solutions/kit/search'
+  import { SearchBox } from '@jgb-solutions/kit/search/svelte'
+  type Item = { id: string; name: string }
+  const load = async (query: string) => ({ groups: [{ kind: 'song', rows: [{ id: '1', name: query }] satisfies Item[] }] })
+</script>
+<SearchBox {load} text={SEARCH_TEXT_EN} action="/search" searchHref={(q) => '/search?q=' + q} rowHref={(item) => item.id} rowKey={(item) => item.id} go={() => {}} query="halo" recent={recentSearches({ key: 'x' })}>
+  {#snippet row(item)}{item.name.toUpperCase()}{/snippet}
+</SearchBox>
+`,
+  )
+  writeFileSync(
+    join(svelteDir, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        target: 'es2022',
+        lib: ['es2022', 'dom'],
+        noEmit: true,
+        types: [],
+      },
+      include: ['App.svelte'],
+    }),
+  )
+  console.log(
+    run(['bunx', '--bun', 'svelte-check', '--tsconfig', './tsconfig.json', '--fail-on-warnings'], svelteDir).trim().split('\n').pop(),
+  )
+  // Compiled by that Svelte, not the kit's own.
+  writeFileSync(
+    join(svelteDir, 'render.ts'),
+    `import { compile } from 'svelte/compiler'
+import { plugin } from 'bun'
+plugin({ name: 'svelte', setup(build) {
+  build.onLoad({ filter: /\\.svelte$/ }, async ({ path }) => ({ contents: compile(await Bun.file(path).text(), { filename: path, generate: 'server' }).js.code, loader: 'js' }))
+} })
+const { render } = await import('svelte/server')
+const { body } = render((await import('./App.svelte')).default)
+if (!body.includes('role="combobox"') || !body.includes('value="halo"')) throw new Error('the render is missing parts: ' + body)
+`,
+  )
+  run(['bun', 'render.ts'], svelteDir)
+  console.log('✓ kit/search/svelte compiles, renders and type-checks with Svelte 5.40 alone')
+} finally {
+  rmSync(svelteDir, { recursive: true, force: true })
+}

@@ -10,6 +10,8 @@
     text,
     kinds,
     icon,
+    recentIcon,
+    allIcon,
     row,
     rowHref,
     rowKey,
@@ -33,7 +35,7 @@
     focus: () => void
   } & Pick<
     SearchBoxProps<Row, Extra>,
-    'icon' | 'row' | 'rowHref' | 'rowKey' | 'rowLabel' | 'before' | 'after' | 'announce' | 'allText' | 'searchHref' | 'allHref' | 'go'
+    'icon' | 'recentIcon' | 'allIcon' | 'row' | 'rowHref' | 'rowKey' | 'rowLabel' | 'before' | 'after' | 'announce' | 'allText' | 'searchHref' | 'allHref' | 'go'
   > = $props()
 
   const optionId = (index: number) => `${listId}-${index}`
@@ -76,7 +78,7 @@
 
 {#if now.panel === 'recent'}
   <div data-slot="search-head">
-    <p data-slot="search-heading">{text.recent}</p>
+    <p data-slot="search-heading">{@render recentIcon?.()}{text.recent}</p>
     <button type="button" data-slot="search-clear" onclick={() => (box.clearRecent(), focus())}>{text.clear}</button>
   </div>
   <!-- On each search, not on the list: screen readers read it where the arrows are. -->
@@ -98,7 +100,7 @@
             ><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></svg
           >
           <span data-slot="search-term">{item.query}</span>
-          {#if item.kind && headed && knownKind(item.kind)}<small data-slot="search-term-kind">{labelOf(item.kind)}</small>{/if}
+          {#if item.kind && headed && knownKind(item.kind)}<small data-slot="search-term-kind">{@render icon?.(item.kind)}{labelOf(item.kind)}</small>{/if}
         </a>
         <!-- For a pointer: a list of options can't hold buttons. The keyboard has Delete, a screen reader the ones below. -->
         <button type="button" tabindex="-1" aria-hidden="true" title={text.remove(item.query)} data-slot="search-remove" onclick={() => (box.removeRecent(item.query), focus())}>
@@ -180,7 +182,7 @@
       {#if announce && now.extra !== undefined}<span data-slot="search-announce">{announce(now.extra)}</span>{/if}
       {#if now.groups.length === 0}<p data-slot="search-message">{text.noneOfKind}</p>{/if}
       <a href={allHref(now.query, now.kind)} data-slot="search-all" onclick={(event) => press(event, () => (leave(), go(allHref(now.query, now.kind))))}
-        >{allText ? allText(now.query, now.extra) : text.seeAll(now.query)}</a
+        >{allText ? allText(now.query, now.extra) : text.seeAll(now.query)}{@render allIcon?.()}</a
       >
     {:else}
       <p data-slot="search-message">

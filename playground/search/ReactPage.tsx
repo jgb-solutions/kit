@@ -77,6 +77,20 @@ export function ReactPage({ language, query, plain, follow }: PageProps) {
               {DRAWINGS[kind] ?? <path d="M4 6h16M4 12h16M4 18h10" />}
             </svg>
           )}
+          recentIcon={
+            plain ? undefined : (
+              <svg data-testid="recent-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" />
+              </svg>
+            )
+          }
+          allIcon={
+            plain ? undefined : (
+              <svg data-testid="all-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            )
+          }
           text={SEARCH_TEXT[language]}
           query={query}
           recent={recent}

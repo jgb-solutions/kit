@@ -23,6 +23,8 @@
     kinds = [],
     startKind,
     icon,
+    recentIcon,
+    allIcon,
     before,
     after,
     announce,
@@ -204,7 +206,7 @@
   {@render children?.()}
   <div data-slot="search-panel" hidden={!shown}>
     {#if Panel && shown}
-      <Panel {box} state={now} {listId} {text} {kinds} {icon} {row} {rowHref} {rowKey} {rowLabel} {before} {after} {announce} {allText} {searchHref} {allHref} go={leaveFor} remember={recent} {focus} />
+      <Panel {box} state={now} {listId} {text} {kinds} {icon} {recentIcon} {allIcon} {row} {rowHref} {rowKey} {rowLabel} {before} {after} {announce} {allText} {searchHref} {allHref} go={leaveFor} remember={recent} {focus} />
     {/if}
   </div>
 </form>

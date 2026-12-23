@@ -32,8 +32,11 @@ export type SearchBoxProps<Row, Extra = undefined> = {
   kinds?: readonly { kind: string; label: string; heading?: string | undefined }[] | undefined
   /** The filter an empty box starts with each time it opens: the page's own section, or null for "All". */
   startKind?: (() => string | null) | undefined
-  /** An icon for each of them, and for `all`. */
+  /** An icon for each of them, and for `all`. A recent search shows its kind's too. */
   icon?: Snippet<[kind: string]> | undefined
+  /** Before "Recent searches", and after "See all". None by default. */
+  recentIcon?: Snippet | undefined
+  allIcon?: Snippet | undefined
   /**
    * Runs with the pop-up's code, on first use (again if one of them couldn't be fetched); the pop-up waits for it. For the parts of a row that needn't be in
    * the page's first load (the README has an example).

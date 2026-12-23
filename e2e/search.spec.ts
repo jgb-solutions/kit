@@ -99,6 +99,36 @@ for (const { framework, path, files, entry } of [
       await expect(page.getByRole('listbox')).toHaveCount(0)
     })
 
+    test('icons: on a recent search’s kind, before the title and after "See all"; none unless the app gives them', async ({ page }) => {
+      let box = await open(page)
+      await box.fill('mar')
+      const all = page.getByRole('link', { name: 'See all results for “mar”', exact: true })
+      await expect(all.getByTestId('all-icon')).toBeVisible()
+      await page.getByRole('radio', { name: 'Artists' }).click()
+      await box.press('Enter')
+      await box.fill('')
+      await expect(page.getByTestId('recent-icon')).toBeVisible()
+      const recent = page.getByRole('option', { name: 'mar Artists', exact: true })
+      await expect(recent.locator('[data-slot="search-term-kind"] > svg')).toBeVisible()
+      box = await open(page, '?plain')
+      await box.click()
+      await expect(page.getByRole('option')).toHaveCount(1)
+      await expect(page.locator('[data-slot="search-term-kind"]')).toHaveCount(0)
+      await expect(page.locator('[data-slot="search-heading"] svg')).toHaveCount(0)
+      await box.fill('solo mar')
+      await expect(page.locator('[data-slot="search-all"]')).toBeVisible()
+      await expect(page.locator('[data-slot="search-all"] svg')).toHaveCount(0)
+    })
+
+    test('the field’s X clears it, pressed anywhere in its square', async ({ page }) => {
+      const box = await open(page)
+      await box.fill('mar')
+      const { width, height } = (await box.boundingBox())!
+      // The X is 24 px wide, 16 px and the border from the end. This is its left edge, beside the lines.
+      await box.click({ position: { x: width - 38, y: height / 2 } })
+      await expect(box).toHaveValue('')
+    })
+
     test('Escape keeps the text, a press elsewhere closes, and "See all" searches', async ({ page }) => {
       const box = await open(page)
       await box.fill('mar')

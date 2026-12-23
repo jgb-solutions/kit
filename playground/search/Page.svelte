@@ -35,6 +35,12 @@
     {:else}<path d="M4 6h16M4 12h16M4 18h10" />{/if}
   </svg>
 {/snippet}
+{#snippet clock()}
+  <svg data-testid="recent-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" /></svg>
+{/snippet}
+{#snippet arrow()}
+  <svg data-testid="all-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+{/snippet}
 
 <main class="demo-page">
   <header class="demo-search-top">
@@ -48,6 +54,8 @@
       go={(href) => (went = href)}
       {kinds}
       {icon}
+      recentIcon={plain ? undefined : clock}
+      allIcon={plain ? undefined : arrow}
       {text}
       {query}
       {recent}

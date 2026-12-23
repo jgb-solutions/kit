@@ -32,7 +32,17 @@ export function SearchPanel<Row, Extra>(props: SearchPanelProps<Row, Extra>) {
   return now.panel === 'recent' ? <Recent {...props} /> : now.panel === 'suggestions' ? <Suggestions {...props} /> : null
 }
 
-function Recent<Row, Extra>({ box, state: now, listId, text, kinds = [], searchHref, focus }: SearchPanelProps<Row, Extra>) {
+function Recent<Row, Extra>({
+  box,
+  state: now,
+  listId,
+  text,
+  kinds = [],
+  icon,
+  recentIcon,
+  searchHref,
+  focus,
+}: SearchPanelProps<Row, Extra>) {
   const known = (kind: string | undefined) => kinds.find((option) => option.kind === kind)
   const remove = (query: string) => {
     box.removeRecent(query)
@@ -41,7 +51,10 @@ function Recent<Row, Extra>({ box, state: now, listId, text, kinds = [], searchH
   return (
     <>
       <div data-slot="search-head">
-        <p data-slot="search-heading">{text.recent}</p>
+        <p data-slot="search-heading">
+          {recentIcon}
+          {text.recent}
+        </p>
         <button
           type="button"
           data-slot="search-clear"
@@ -91,7 +104,12 @@ function Recent<Row, Extra>({ box, state: now, listId, text, kinds = [], searchH
                 <path d="M12 7v5l3 2" />
               </svg>
               <span data-slot="search-term">{item.query}</span>
-              {kinds.length > 1 && known(item.kind) && <small data-slot="search-term-kind">{known(item.kind)?.label}</small>}
+              {kinds.length > 1 && item.kind && known(item.kind) && (
+                <small data-slot="search-term-kind">
+                  {icon?.(item.kind)}
+                  {known(item.kind)?.label}
+                </small>
+              )}
             </a>
             {/* For a pointer: a list of options can't hold buttons. The keyboard has Delete, a screen reader the ones below. */}
             <button
@@ -128,6 +146,7 @@ function Suggestions<Row, Extra>({
   text,
   kinds = [],
   icon,
+  allIcon,
   row,
   rowHref,
   rowKey,
@@ -255,6 +274,7 @@ function Suggestions<Row, Extra>({
               }
             >
               {allText ? allText(now.query, now.extra) : text.seeAll(now.query)}
+              {allIcon}
             </a>
           </>
         ) : (

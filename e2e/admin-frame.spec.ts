@@ -19,6 +19,21 @@ test('long names wrap or cut, never widen the page', async ({ page }) => {
   await expectFitsScreen(page)
 })
 
+test('buttons on the dark bar read well and show their focus, in both schemes', async ({ page }) => {
+  for (const scheme of ['light', 'dark']) {
+    await page.goto(`/admin-next?scheme=${scheme}`)
+    const button = page.getByRole('banner').getByRole('button', { name: /^Theme/ })
+    await button.focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    await expect(button).toHaveCSS('outline-color', 'rgb(255, 255, 255)')
+    await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await button.hover()
+    await expectAccessible(page)
+  }
+})
+
 test('the skip link is first and moves focus to the page', async ({ page }) => {
   await openFrame(page)
   await page.keyboard.press('Tab')
@@ -98,6 +113,11 @@ test.describe('phones and tablets', () => {
     await page.getByRole('button', { name: 'Menu', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Admin' })).toBeVisible()
     await page.mouse.click(380, 400) // right of the panel: the scrim
+    await expect(page.getByRole('dialog', { name: 'Admin' })).toBeHidden()
+    const menu = (await page.getByRole('button', { name: 'Menu', exact: true }).boundingBox())!
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Admin' })).toBeVisible()
+    await page.mouse.click(menu.x + 10, menu.y + 10) // the same button again
     await expect(page.getByRole('dialog', { name: 'Admin' })).toBeHidden()
   })
 

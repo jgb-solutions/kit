@@ -50,11 +50,11 @@ export function AdminToaster({
     <ToastContext value={show}>
       {children}
       <section data-slot="admin-toaster" aria-label={label}>
-        <ol data-slot="admin-toast-list" role="status" aria-live="polite">
+        <div data-slot="admin-toast-list" role="status" aria-live="polite">
           {toasts.map((toast) => (
             <ToastItem key={toast.id} toast={toast} dismiss={dismiss} onClose={() => close(toast.id)} />
           ))}
-        </ol>
+        </div>
       </section>
     </ToastContext>
   )
@@ -70,7 +70,7 @@ function ToastItem({ toast, dismiss, onClose }: { toast: Shown; dismiss: string;
     return () => clearTimeout(timer)
   }, [toast.action, paused])
   return (
-    <li
+    <div
       data-slot="admin-toast"
       data-tone={toast.tone ?? 'default'}
       role={toast.tone === 'error' ? 'alert' : undefined}
@@ -95,6 +95,6 @@ function ToastItem({ toast, dismiss, onClose }: { toast: Shown; dismiss: string;
       <button type="button" data-slot="admin-toast-close" aria-label={dismiss} onClick={onClose}>
         <CloseIcon />
       </button>
-    </li>
+    </div>
   )
 }

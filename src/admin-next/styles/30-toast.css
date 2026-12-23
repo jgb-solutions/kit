@@ -23,8 +23,8 @@
   min-height: var(--control-lg);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--foreground);
-  color: var(--background);
+  background: #1a1a1a;
+  color: #fff;
   font-weight: 500;
   box-shadow: var(--elevation-3);
   pointer-events: auto;

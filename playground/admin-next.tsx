@@ -71,7 +71,7 @@ const nav: AdminNav<ReactNode> = {
         { key: 'suspended', label: 'Suspended', to: '/admin/users/suspended' },
       ],
     },
-    { key: 'reports', label: 'Reports', to: '/admin/reports', icon: icons.flag, badge: 12 },
+    { key: 'reports', label: 'Reports', to: '/admin/reports', icon: icons.flag, badge: 12, badgeTone: 'warning' },
     { key: 'stats', label: 'Analytics', to: '/admin/stats', icon: icons.chart },
   ],
   groups: [
@@ -84,6 +84,7 @@ const nav: AdminNav<ReactNode> = {
       ],
     },
   ],
+  links: [{ key: 'site', label: 'View the site', to: '/', icon: icons.home }],
   settings: { key: 'settings', label: 'Settings', to: '/admin/settings', icon: icons.settings },
 }
 
@@ -94,6 +95,7 @@ document.head.append(style)
 function App() {
   const [{ path, search }, setLocation] = useState(fromLocation)
   const [searched, setSearched] = useState(0)
+  const [theme, setTheme] = useState('Light')
   useEffect(() => {
     const onPop = () => setLocation(fromLocation())
     addEventListener('popstate', onPop)
@@ -134,10 +136,12 @@ function App() {
       }}
       search={<AdminSearch onOpen={() => setSearched((n) => n + 1)} />}
       account={
-        <Button variant="ghost" size="icon-sm">
-          <span aria-hidden="true">AL</span>
-          <VisuallyHidden>Account</VisuallyHidden>
-        </Button>
+        <>
+          <Button variant="ghost" size="sm" onClick={() => setTheme((now) => (now === 'Light' ? 'Dark' : 'Light'))}>
+            Theme: {theme}
+          </Button>
+          <span data-slot="admin-topbar-name">{long ? 'a-very-long-username-that-is-cut' : 'ada'}</span>
+        </>
       }
       renderLink={link}
     >

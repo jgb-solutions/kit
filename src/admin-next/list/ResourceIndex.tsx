@@ -297,23 +297,23 @@ export function ResourceIndex<Row>({
       <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </VisuallyHidden>
-      {views && views.length > 1 && (
-        <nav data-slot="admin-views" aria-label={text.views}>
-          <ul>
-            {views.map((view) => (
-              <li key={view.key}>
-                {renderLink({
-                  href: href(changeList(query, { type: 'view', view: view.key }, spec)),
-                  'data-slot': 'admin-view',
-                  'aria-current': view.key === query.view ? 'page' : undefined,
-                  children: view.label,
-                })}
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
       <div data-slot="admin-index-card">
+        {views && views.length > 1 && (
+          <nav data-slot="admin-views" aria-label={text.views}>
+            <ul>
+              {views.map((view) => (
+                <li key={view.key}>
+                  {renderLink({
+                    href: href(changeList(query, { type: 'view', view: view.key }, spec)),
+                    'data-slot': 'admin-view',
+                    'aria-current': view.key === query.view ? 'page' : undefined,
+                    children: view.label,
+                  })}
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
         <div data-slot="admin-index-toolbar">
           <FilterBar
             spec={spec}

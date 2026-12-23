@@ -45,9 +45,17 @@ export type AdminFrameProps = {
   brand: AdminBrand
   /** The top bar's search (usually `<AdminSearch>`). */
   search?: ReactNode
-  /** The right side of the top bar: the account menu, a theme switch. */
+  /**
+   * The right side of the top bar, for the app's own: a theme switch, the account menu, the person's name
+   * (`<span data-slot="admin-topbar-name">`, cut when it's too long). kit/ui's components take the bar's colours there.
+   */
   account?: ReactNode
-  /** Force a scheme; by default the frame follows the device. */
+  /**
+   * False when `data-kit-theme="admin"` (and a saved `data-theme`) is already on the page's root: the frame then follows it,
+   * instead of the device.
+   */
+  themed?: boolean | undefined
+  /** Force a scheme; by default the frame follows the device. Without `themed`, the page's root says it. */
   scheme?: 'light' | 'dark' | undefined
   text?: AdminFrameText
   renderLink?: AdminLink
@@ -66,6 +74,7 @@ export function AdminFrame({
   search,
   account,
   scheme,
+  themed = true,
   text = adminFrameTextEn,
   renderLink: anyLink = plainAdminLink,
   children,
@@ -93,7 +102,7 @@ export function AdminFrame({
   }, [])
 
   return (
-    <div data-slot="admin-frame" data-kit-theme="admin" data-density="compact" data-theme={scheme}>
+    <div data-slot="admin-frame" data-kit-theme={themed ? 'admin' : undefined} data-density="compact" data-theme={scheme}>
       <a data-slot="admin-skip" href={`#${mainId}`}>
         {text.skip}
       </a>
@@ -215,6 +224,13 @@ function NavContent({ nav, text, renderLink, onNavigate }: NavContentProps) {
           </ul>
         </div>
       ))}
+      {nav.links.length > 0 && (
+        <ul data-slot="admin-nav-list" data-links="">
+          {nav.links.map((item) => (
+            <NavItem key={item.key} item={item} text={text} renderLink={renderLink} onNavigate={onNavigate} />
+          ))}
+        </ul>
+      )}
       {nav.settings && (
         <ul data-slot="admin-nav-list" data-pinned="">
           <NavItem item={nav.settings} text={text} renderLink={renderLink} onNavigate={onNavigate} />
@@ -282,7 +298,7 @@ function NavLink({
         <span data-slot="admin-nav-label">{link.label}</span>
         {badge !== undefined && (
           <span data-slot="admin-nav-badge">
-            <Badge variant="secondary">
+            <Badge variant={link.badgeTone ?? 'secondary'}>
               {typeof link.badge === 'number' ? (
                 <>
                   <span aria-hidden="true">{badge}</span>

@@ -23,6 +23,8 @@ export type AdminNavLink = {
   to: string
   /** Something needs attention there: a count ("12") or a short word. */
   badge?: number | string | undefined
+  /** How much it asks for attention. Quiet unless said otherwise. */
+  badgeTone?: 'secondary' | 'warning' | 'destructive' | undefined
   /** Current only on this exact path, never on the pages below it (the admin's home). */
   exact?: boolean | undefined
 }
@@ -44,6 +46,8 @@ export type AdminNav<Icon = unknown> = {
   /** The core sections, first in the nav. */
   main: readonly AdminNavItem<Icon>[]
   groups?: readonly AdminNavGroup<Icon>[] | undefined
+  /** Ways out of the admin, after a line: the person's account, the site. Never marked as current. */
+  links?: readonly Omit<AdminNavItem<Icon>, 'children'>[] | undefined
   /** Pinned to the bottom of the nav. */
   settings?: AdminNavItem<Icon> | undefined
 }
@@ -58,6 +62,7 @@ export type ResolvedItem<Icon = unknown> = ResolvedLink & {
 export type ResolvedNav<Icon = unknown> = {
   main: ResolvedItem<Icon>[]
   groups: { key: string; label: string; items: ResolvedItem<Icon>[] }[]
+  links: ResolvedItem<Icon>[]
   settings: ResolvedItem<Icon> | undefined
   /** The link of the page being shown, if the nav has one. */
   current: ResolvedLink | undefined
@@ -87,7 +92,7 @@ function allLinks(nav: AdminNav): AdminNavLink[] {
 /** Throws on a key used twice: React keys and the current mark would both go wrong. */
 export function assertUniqueKeys(nav: AdminNav): void {
   const seen = new Set<string>()
-  for (const link of allLinks(nav)) {
+  for (const link of [...allLinks(nav), ...(nav.links ?? [])]) {
     if (seen.has(link.key)) throw new Error(`admin nav: the key "${link.key}" is used twice`)
     seen.add(link.key)
   }
@@ -117,7 +122,8 @@ export function resolveNav<Icon>(nav: AdminNav<Icon>, pathname: string): Resolve
   const main = nav.main.map(resolve)
   const groups = (nav.groups ?? []).map((group) => ({ key: group.key, label: group.label, items: group.items.map(resolve) }))
   const settings = nav.settings ? resolve(nav.settings) : undefined
-  return { main, groups, settings, current: best ? mark(best) : undefined }
+  const links = (nav.links ?? []).map((item) => ({ ...item, current: false, open: false, children: [] }))
+  return { main, groups, links, settings, current: best ? mark(best) : undefined }
 }
 
 /** A badge as the nav shows it: "2,481", "99+" past 99 when `compact`; words as given. */

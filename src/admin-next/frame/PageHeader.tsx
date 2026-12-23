@@ -8,7 +8,7 @@ export type PageHeaderProps = {
   title: string
   /** A status next to the title (a kit/ui <Badge>). */
   badge?: ReactNode
-  /** The list this page belongs to. Give the list's URL with its filters, so Back keeps them. */
+  /** The list this page belongs to, on a line of its own above the title. Give the list's URL with its filters, so Back keeps them. */
   backTo?: { href: string; label?: string | undefined } | undefined
   /** The page's main action (a primary <Button>). */
   primaryAction?: ReactNode
@@ -42,12 +42,18 @@ export function PageHeader({
         renderLink({
           href: backTo.href,
           'data-slot': 'admin-back',
-          'aria-label': backLabel,
-          title: backLabel,
-          children: <ChevronLeftIcon />,
+          children: (
+            <>
+              <ChevronLeftIcon />
+              {backLabel}
+            </>
+          ),
         })}
       <div data-slot="admin-page-title-row">
-        <h1 data-slot="admin-page-title">{title}</h1>
+        {/* An app can move the focus here after a page change or an action. */}
+        <h1 data-slot="admin-page-title" tabIndex={-1}>
+          {title}
+        </h1>
         {badge}
       </div>
       {(secondaryActions || primaryAction || pagination) && (

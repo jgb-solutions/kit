@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AdminFrame, AdminSearch } from './AdminFrame'
 import type { AdminNav } from './nav'
+import { adminTheme } from '../../tokens/themes'
 import { PageHeader } from './PageHeader'
 import { adminFrameTextEn, adminFrameTextEs, adminFrameTextFr, adminFrameTextHt } from './text'
 
@@ -62,6 +63,39 @@ describe('AdminFrame', () => {
     expect(html).toContain('>New</span>')
   })
 
+  test('ways out come after a line, are never current, and keep their order', () => {
+    const html = renderToStaticMarkup(
+      <AdminFrame
+        nav={{
+          main: [{ key: 'home', label: 'Overview', to: '/admin', exact: true, badge: 2, badgeTone: 'destructive' }],
+          links: [
+            { key: 'me', label: 'Your account', to: '/account' },
+            { key: 'site', label: 'View the site', to: '/' },
+          ],
+        }}
+        pathname="/admin/unknown"
+        brand={{ name: 'Example', href: '/admin' }}
+      >
+        page
+      </AdminFrame>,
+    )
+    expect(html).toContain('data-links=""')
+    expect(html).not.toContain('aria-current')
+    expect(html).toContain('data-variant="destructive"')
+    expect(html.indexOf('/account')).toBeLessThan(html.indexOf('View the site'))
+  })
+
+  test('themed={false}: the theme already on the page is followed', () => {
+    const html = (themed?: boolean) =>
+      renderToStaticMarkup(
+        <AdminFrame nav={{ main: [] }} pathname="/admin" brand={{ name: 'Example', href: '/admin' }} themed={themed}>
+          page
+        </AdminFrame>,
+      )
+    expect(html()).toContain('data-kit-theme="admin"')
+    expect(html(false)).not.toContain('data-kit-theme')
+  })
+
   test('settings sits apart, pinned at the end of the nav', () => {
     const html = frame('/admin')
     expect(html).toMatch(/data-pinned=""><li[^>]*><a href="\/admin\/settings"/)
@@ -85,7 +119,7 @@ describe('PageHeader', () => {
       />,
     )
     expect(html.match(/<h1/g)).toHaveLength(1)
-    expect(html).toContain('href="/admin/users?status=active" data-slot="admin-back" aria-label="Back"')
+    expect(html).toContain('href="/admin/users?status=active" data-slot="admin-back"><svg')
     expect(html.indexOf('Suspend')).toBeLessThan(html.indexOf('Save'))
     expect(html).toContain('aria-disabled="true" aria-label="Previous"')
     expect(html).toContain('href="/admin/users/2"')
@@ -117,5 +151,16 @@ describe('links to another site', () => {
     expect(html).not.toContain('javascript:')
     expect(html).toContain('Outside')
     expect(html).toContain('Example')
+  })
+})
+
+describe('the dark top bar', () => {
+  test('has the dark scheme’s status colours in both schemes, and cards are flat inside the themed frame', async () => {
+    const css = await Bun.file(new URL('../styles/10-frame.css', import.meta.url)).text()
+    const bar = css.slice(css.indexOf(":where([data-slot='admin-topbar']) {")).split('}')[0] ?? ''
+    for (const [name, value] of Object.entries(adminTheme.dark ?? {}))
+      if (/^(destructive|success|warning|info)/.test(name))
+        expect(bar).toContain(`--${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}: ${value};`)
+    expect(css).toMatch(/:where\(\[data-slot='admin-frame'\] > \*\) \{\s+--radius-card/)
   })
 })

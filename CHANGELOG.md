@@ -8,7 +8,10 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - `kit/search` is the logic, with no framework and no dependency. `kit/search/svelte` draws it (Svelte 5.40 or newer, a new optional peer). React comes next.
   - 4.1 kB compressed in a page's first load, and 2.5 kB more for the pop-up, on first use.
   - `kit/search.css` is optional: the box is `data-slot` parts, which an app can style itself to keep its look.
-
+- **`kit/admin/frame`: the admin look every app shares** (tracker #301), until now only inside this repository. The frame (top bar, sections in a column or a drawer, page header, toasts) and the list page (views, search, filters, sorting, bulk actions, pages, cards on a phone). It replaces the older components later; `kit/admin` is unchanged, so nothing breaks.
+  - Styles: `kit/admin/frame.css` (the frame and its toasts) and `kit/admin/list.css`, on top of `kit/tokens.css`, `kit/tokens/themes/admin.css` and `kit/ui/core.css`.
+  - They hang on `data-slot` attributes only, so an admin that isn't React can use the stylesheets with the same markup.
+  - **To adopt:** an app that copied these styles deletes its copy and imports the two files.
 - **`fetchProducts` and `fetchProductsFeed` work on Cloudflare Workers whatever the compatibility date.** They asked fetch for `redirect: 'error'`, which Workers refuse before 2026-12-22, so every call failed there. They now ask for `manual` and refuse a redirect themselves, as `kit/speed` does. Nothing changes on Bun, in browsers or in the mobile apps.
 
 ## 0.9.0-beta.14

@@ -41,6 +41,7 @@ const IMPORTS: Record<string, readonly string[]> = {
   './i18n': [],
   './i18n/names': [],
   './admin': ['react'],
+  './admin/frame': ['react', 'react-dom'],
   './account': ['react'],
   './account/native': ['react', 'react-native', 'react-native-svg'],
   './shell/native': ['react', 'react-native'],
@@ -137,6 +138,15 @@ if (existsSync('dist/admin.js')) {
   for (const name of ['AdminShell', 'Sidebar', 'Dock', 'PageHeader', 'Button', 'DataTable', 'PageSize', 'ThemeToggle', 'icons'])
     if (!(name in admin)) problems.push(`./admin doesn't export ${name}`)
 }
+// kit/admin/frame: the same, with its list page and toasts beside it.
+if (existsSync('dist/admin/frame.js')) {
+  if (readFileSync('dist/admin/frame.js', 'utf8').includes('react/jsx-dev-runtime'))
+    problems.push('./admin/frame uses the development JSX runtime')
+  const frameJs = '../dist/admin/frame.js'
+  const frame = (await import(frameJs)) as Record<string, unknown>
+  for (const name of ['AdminFrame', 'AdminSearch', 'PageHeader', 'ResourceIndex', 'FilterBar', 'parseListQuery', 'useAdminToast'])
+    if (!(name in frame)) problems.push(`./admin/frame doesn't export ${name}`)
+}
 // kit/account: the production JSX runtime, and the components every app's pages are built from.
 if (existsSync('dist/account.js')) {
   for (const file of ['dist/account.js', 'dist/account/native.js'])
@@ -208,7 +218,14 @@ for (const path of ['dist/tokens.css', 'dist/tokens/themes/neutral.css', 'dist/t
   for (const [, property] of css.matchAll(/[{;]\s*([\w-]+)\s*:/g))
     if (!property!.startsWith('--') && property !== 'color-scheme') problems.push(`${path}: sets ${property}, which is not a token`)
 }
-for (const sheet of ['dist/ui/core.css', 'dist/ui/overlays.css', 'dist/ui/patterns.css', 'dist/search.css']) {
+for (const sheet of [
+  'dist/ui/core.css',
+  'dist/ui/overlays.css',
+  'dist/ui/patterns.css',
+  'dist/admin/frame.css',
+  'dist/admin/list.css',
+  'dist/search.css',
+]) {
   if (!existsSync(sheet)) {
     problems.push(`${sheet} is missing (bun run build)`)
     continue
@@ -217,6 +234,8 @@ for (const sheet of ['dist/ui/core.css', 'dist/ui/overlays.css', 'dist/ui/patter
   for (const [, selector] of css.matchAll(/(?:^|[{};])\s*([^\s{};@][^{};]*)\{/g)) {
     const part = selector!.trim()
     if (/^(from|to|\d+%)$/.test(part)) continue
+    // The list's own named transition: a pseudo-element of the page, which :where() can't hold.
+    if (/^::view-transition-(old|new)\(admin-rows\)$/.test(part)) continue
     if (!part.startsWith(':where(') || !part.includes('data-slot'))
       problems.push(`${sheet}: "${part}" doesn't target a data-slot inside :where()`)
   }
@@ -301,7 +320,7 @@ if (pack.exitCode !== 0) problems.push(`bun pm pack failed: ${pack.stderr.toStri
 const files = [...pack.stdout.toString().matchAll(/^packed\s+\S+\s+(\S+)$/gm)].map((match) => match[1]!)
 if (files.length === 0) problems.push('bun pm pack listed no files')
 const publishable =
-  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|dist\/search\.css|dist\/search\/svelte\/Search(Box|Panel)\.svelte|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/admin\/(frame|list)\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|dist\/search\.css|dist\/search\/svelte\/Search(Box|Panel)\.svelte|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
 for (const file of files) if (!publishable.test(file)) problems.push(`the tarball would include ${file}`)
 
 const forbidden: [RegExp, string][] = [

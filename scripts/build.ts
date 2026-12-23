@@ -39,6 +39,11 @@ for (const module of ['admin', 'account']) {
   await Bun.write(`dist/${module}/styles.css`, (await Promise.all(sheets.map((name) => Bun.file(`${dir}/${name}`).text()))).join('\n'))
 }
 
+// kit/admin/frame: the frame with its toasts, and the list page apart, for an admin without lists of its own.
+const next = (name: string) => Bun.file(`src/admin-next/styles/${name}.css`).text()
+await Bun.write('dist/admin/frame.css', `${await next('10-frame')}\n${await next('30-toast')}`)
+await Bun.write('dist/admin/list.css', await next('20-list'))
+
 // kit/ui: one stylesheet for the core components, its sheets in name order.
 const uiSheets = readdirSync('src/ui/styles')
   .filter((name) => name.endsWith('.css'))

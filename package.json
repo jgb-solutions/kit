@@ -106,6 +106,12 @@
       "import": "./dist/admin.js"
     },
     "./admin/styles.css": "./dist/admin/styles.css",
+    "./admin/frame": {
+      "types": "./dist/admin/frame.d.ts",
+      "import": "./dist/admin/frame.js"
+    },
+    "./admin/frame.css": "./dist/admin/frame.css",
+    "./admin/list.css": "./dist/admin/list.css",
     "./account": {
       "types": "./dist/account.d.ts",
       "import": "./dist/account.js"

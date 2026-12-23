@@ -22,6 +22,8 @@ const FILES: [path: string, budget: number][] = [
   ['dist/ui/core.css', 8 * 1024],
   ['dist/ui/overlays.css', 4 * 1024],
   ['dist/ui/patterns.css', 4 * 1024],
+  ['dist/admin/frame.css', 4 * 1024],
+  ['dist/admin/list.css', 5 * 1024],
 ]
 for (const [path, budget] of FILES) {
   if (!existsSync(path)) {
@@ -72,6 +74,15 @@ await cost(
 )
 await cost('kit/ui: ShareButtons alone', keep('ShareButtons'), 2 * 1024)
 await cost('kit/ui: AdSlot alone', keep('AdSlot, pickHouseAd'), 1.5 * 1024)
+// kit/admin/frame: the frame alone, then with the list page.
+const frame = JSON.stringify(resolve('dist/admin/frame.js'))
+const fromFrame = (names: string) => `import { ${names} } from ${frame}; globalThis.__keep = [${names}]`
+await cost('kit/admin/frame: the frame and header', fromFrame('AdminFrame, AdminSearch, PageHeader'), 6 * 1024)
+await cost(
+  'kit/admin/frame: with the list page',
+  fromFrame('AdminFrame, PageHeader, ResourceIndex, parseListQuery, useAdminToast'),
+  16 * 1024,
+)
 // kit/shell/native: what an Expo app's JS bundle gains (React and React Native left out, as the app has them).
 const shell = JSON.stringify(resolve('dist/shell/native.js'))
 await cost('kit/shell/native: header, menu and search', `import * as all from ${shell}; globalThis.__keep = Object.values(all)`, 9 * 1024)

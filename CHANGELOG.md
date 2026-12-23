@@ -2,7 +2,9 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## Unreleased
+## 0.9.0-beta.14
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 
 - **"An account already uses this address. Is it yours?"** (owner, 2026-12-22: "Yes, recommended"; tracker #290). When Google confirms an address that someone typed on an account without ever confirming it, the website can now ask, instead of refusing:
   - **Yes**, with that account's password or passkey: Google is connected, the address is confirmed, and its other devices are signed out.

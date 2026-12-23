@@ -109,6 +109,8 @@ export type AuthUser<Role extends string = string> = {
   username: string
   name: string
   email: string | null
+  /** Whether the address was confirmed (by Google or a link); absent without an address or when the session doesn't say. */
+  emailConfirmed?: boolean
   image: string | null
   role: Role
   /** When the account was created (ISO 8601), for "Member since"; absent when the session doesn't say. */
@@ -156,6 +158,21 @@ export const GOOGLE_ALREADY_LINKED = 'GOOGLE_ALREADY_LINKED'
 /** Google didn't confirm the address, so the account can't be joined or connected. */
 export const GOOGLE_EMAIL_NOT_CONFIRMED = 'GOOGLE_EMAIL_NOT_CONFIRMED'
 
+/** Google's `?error=` when the sign-in page should ask "An account already uses this address. Is it yours?". */
+export const ADDRESS_IN_USE_ERROR = 'address_in_use'
+
+/** What answering that question can say, besides a wrong password. */
+export const ADDRESS_CODES = {
+  /** Show the question (kit/auth/server's `googleAddress`), not an error. */
+  inUse: 'ADDRESS_IN_USE',
+  /** Nothing waits in this browser any more (10 minutes, or already answered): start again with Google. */
+  expired: 'ADDRESS_QUESTION_EXPIRED',
+  /** No password given, and no sign-in to that account since the question. */
+  proof: 'ADDRESS_PROOF_REQUIRED',
+  /** The passkey opens another account than the one that has this address. */
+  otherAccount: 'ADDRESS_OTHER_ACCOUNT',
+} as const
+
 /**
  * One code for the app to word, from whatever Better Auth answered: an error body
  * (`{ code, message }` from an API call or a server function's APIError), the `?error=` value of an
@@ -167,6 +184,7 @@ export function authErrorCode(answer: unknown): string {
   const code = typeof answer === 'string' ? answer : answer && typeof answer === 'object' && 'code' in answer ? String(answer.code) : ''
   const message = answer && typeof answer === 'object' && 'message' in answer ? String(answer.message) : ''
   if (code === 'account_not_linked' || (code === 'OAUTH_LINK_ERROR' && message === 'account not linked')) return ACCOUNT_NOT_LINKED
+  if (code === ADDRESS_IN_USE_ERROR) return ADDRESS_CODES.inUse
   if (code === 'SOCIAL_ACCOUNT_ALREADY_LINKED' || code === 'account_already_linked_to_different_user') return GOOGLE_ALREADY_LINKED
   if (code === 'LINKING_NOT_ALLOWED' || code === 'email_not_verified' || code === 'EMAIL_NOT_VERIFIED') return GOOGLE_EMAIL_NOT_CONFIRMED
   return code

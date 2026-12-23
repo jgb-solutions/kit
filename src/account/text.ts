@@ -1,3 +1,5 @@
+import type { AddressText } from '../auth/address-text'
+
 /**
  * Every word the account screens show, in one typed object. The kit ships English (`accountTextEn`);
  * an app passes its own translation, or English with a few lines changed:
@@ -100,6 +102,8 @@ export type AccountText = {
   }
   /** Words for the error codes the actions answer (`{ ok: false, code }`); `fallback` for any other. */
   errors: Readonly<Record<string, string>> & { fallback: string }
+  /** The words around an address someone else confirmed (`ADDRESS_TEXT[language]`); English when left out. */
+  address?: AddressText | undefined
   /** A date from the server (ISO), as the page shows it ("Dec 5, 2026"). */
   date: (iso: string) => string
 }

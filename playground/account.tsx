@@ -1,22 +1,36 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AccountPage, AccountRoot, accountTextEn, SignInPanel, SignUpPanel, type AccountResult, type Passkey } from '../src/account'
+import {
+  AccountPage,
+  AccountRoot,
+  accountTextEn,
+  ADDRESS_TEXT,
+  AddressInUsePanel,
+  RecoveryPanel,
+  SignInPanel,
+  SignUpPanel,
+  type AccountResult,
+  type Passkey,
+} from '../src/account'
 import { THEMES, themeOf } from './account-themes'
 
 /**
  * kit/account's pages on made-up data, for development, the E2E tests and the review screenshots.
- * `?theme=nightcast|tidepool`, `?view=sign-in|sign-up|account|account-google`.
+ * `?theme=nightcast|tidepool`, `?view=sign-in|sign-up|sign-up-no-email|address|recovery|account|account-google|account-removed`, `?lang=en|fr|es`
+ * for the address words.
  */
 const params = new URLSearchParams(location.search)
 const look = THEMES[themeOf(params.get('theme'))]
 const view = params.get('view') ?? 'sign-in'
-const text = accountTextEn
+const lang = params.get('lang')
+const text = { ...accountTextEn, address: ADDRESS_TEXT[lang === 'fr' || lang === 'es' ? lang : 'en'] }
 
 const wait = (ms = 400) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 /** The demo answers like authServer: a wrong password is refused, anything else goes through. */
 const answer = async (code?: string): Promise<AccountResult> => (await wait(), code ? { ok: false, code } : { ok: true })
 
-function Account({ google }: { google: boolean }) {
+function Account({ google, removed = false }: { google: boolean; removed?: boolean }) {
+  const [told, setTold] = useState(false)
   const [passkeys, setPasskeys] = useState<Passkey[]>(
     google
       ? []
@@ -29,9 +43,10 @@ function Account({ google }: { google: boolean }) {
     <AccountPage
       text={text}
       welcome={google}
+      addressRemoved={removed && !told ? () => setTold(true) : undefined}
       user={
         google
-          ? { name: 'Maya Chen', username: 'maya.chen', email: 'maya@example.com' }
+          ? { name: 'Maya Chen', username: 'maya.chen', email: 'maya@example.com', emailConfirmed: false }
           : { name: 'Ada Lovelace', username: 'ada', email: null }
       }
       onSignOut={() => wait()}
@@ -80,9 +95,27 @@ function Playground() {
         {look.name}
       </header>
       <main className="demo-main">
-        {view === 'sign-up' ? (
+        {view === 'address' ? (
+          <AddressInUsePanel
+            text={text}
+            email={params.get('email') ?? 'ana@example.com'}
+            onConnect={({ password }) => answer(password === 'right password' ? undefined : 'INVALID_PASSWORD')}
+            passkey={() => answer('ADDRESS_OTHER_ACCOUNT')}
+            onNew={() => answer('ADDRESS_QUESTION_EXPIRED')}
+          />
+        ) : view === 'recovery' ? (
+          <RecoveryPanel
+            text={text}
+            google={() => answer('google')}
+            passkey={() => answer('passkeyCancelled')}
+            onSkip={() => location.assign(signInHref)}
+          />
+        ) : view === 'account-removed' ? (
+          <Account google={false} removed />
+        ) : view === 'sign-up' || view === 'sign-up-no-email' ? (
           <SignUpPanel
             text={text}
+            email={view === 'sign-up' ? 'optional' : 'none'}
             google={() => answer('signup_disabled')}
             onSignUp={() => answer('USERNAME_IS_ALREADY_TAKEN')}
             signInHref={signInHref}

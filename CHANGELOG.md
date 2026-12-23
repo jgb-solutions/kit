@@ -4,6 +4,15 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## Unreleased
 
+- **"An account already uses this address. Is it yours?"** (owner, 2026-12-22: "Yes, recommended"; tracker #290). When Google confirms an address that someone typed on an account without ever confirming it, the website can now ask, instead of refusing:
+  - **Yes**, with that account's password or passkey: Google is connected, the address is confirmed, and its other devices are signed out.
+  - **No**: a new account gets the address. The first keeps its username, password and everything in it, is told once, and its old address and password still open it for 30 days.
+  - Nothing changes until they choose. The answer works once, in the browser that started it, for 10 minutes. A confirmed address is never moved. No new table: it uses Better Auth's `verification`.
+  - **To adopt:** `standardAuthOptions({ askAddressOwner: true })`. On the sign-in page, when `authErrorCode(error)` is `ADDRESS_IN_USE`, call `authServer`'s `googleAddress()` and show `AddressInUsePanel`, with `connectGoogleAddress({ password })` and `newGoogleAddressAccount()`. On the account page, show `AddressRemovedNotice` when `addressNotice()` says so, then call `addressNoticeSeen()`. Without the option, the refusal stays as it was. Mobile apps (Google's native sheet) keep today's refusal.
+- **Sign-up without an address**, for apps that send no email: `standardAuthOptions({ signUpEmail: 'none' })` and `SignUpPanel`'s `email="none"`. An address sent anyway is dropped. Accounts that already have one keep signing in with it.
+- `RecoveryPanel`, right after sign-up: connect Google or add a passkey, or "Not now". An account with neither can't be recovered.
+- `AuthUser.emailConfirmed`, and "Not confirmed" on the account page.
+- `kit/auth/address-text` (new, no dependency): all these words in English, French and Spanish, for React and Svelte pages alike.
 - **A new Google account's username is the person's name, joined** (owner, 2026-12-22: "It should be based on their name, characters added if it's not unique yet."). "Marie-Ève Côté" gives `marieevecote` (it was `marie.eve.cote`).
   - A number is added only when the name is taken: 2 digits first, then 3 or 4 (it was always 4). A name under 3 letters always gets one.
   - **No part of the email address is ever used.** Before, a name that gave too little fell back to the address's first part. Now it's the app's `usernameFallback` and a number (`member47`), also for a name that reads like a reserved word.

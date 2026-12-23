@@ -9,7 +9,16 @@ async function openAccount(page: Page, theme: 'nightcast' | 'tidepool', view: st
 }
 
 for (const theme of ['nightcast', 'tidepool'] as const) {
-  for (const view of ['sign-in', 'sign-up', 'account', 'account-google'] as const) {
+  for (const view of [
+    'sign-in',
+    'sign-up',
+    'sign-up-no-email',
+    'address',
+    'recovery',
+    'account',
+    'account-google',
+    'account-removed',
+  ] as const) {
     test(`${view} (${theme}) is accessible and fits the screen`, async ({ page }) => {
       await openAccount(page, theme, view)
       await expectAccessible(page)
@@ -107,4 +116,44 @@ test('the Expo screen renders on react-native-web, in both modes', async ({ page
   await page.goto('/account-native?theme=tidepool&view=profile')
   await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible()
   await expectFitsScreen(page)
+})
+
+for (const lang of ['en', 'fr', 'es'] as const) {
+  test(`"Is it yours?" fits a phone with a long address, in ${lang}`, async ({ page }) => {
+    await openAccount(page, 'tidepool', `address&lang=${lang}&email=a.very.long.first.and.last.name.together@subdomain.example-company.com`)
+    await expectFitsScreen(page)
+    await openAccount(page, 'tidepool', `recovery&lang=${lang}`)
+    await expectFitsScreen(page)
+    await openAccount(page, 'tidepool', `account-removed&lang=${lang}`)
+    await expectFitsScreen(page)
+  })
+}
+
+test('"Is it yours?" words each refusal, and lets them try again', async ({ page }) => {
+  await openAccount(page, 'nightcast', 'address')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('An account already uses this address. Is it yours?')
+  await page.getByLabel('Password', { exact: true }).fill('nope')
+  await page.getByRole('button', { name: 'Connect Google' }).click()
+  await expect(page.getByRole('alert')).toHaveText('That password is wrong.')
+  await page.getByRole('button', { name: 'Use its passkey' }).click()
+  await expect(page.getByRole('alert')).toHaveText('That passkey opens another account. Use the one for this address.')
+  await page.getByRole('button', { name: 'Go on with a new account' }).click()
+  await expect(page.getByRole('alert')).toHaveText('That took too long. Continue with Google again.')
+})
+
+test('after sign-up: a way back in, or "Not now"', async ({ page }) => {
+  await openAccount(page, 'nightcast', 'recovery')
+  await page.getByRole('button', { name: 'Add a passkey' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByRole('button', { name: 'Not now' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
+})
+
+test('sign-up without an address has no field for one; a removed address is said once', async ({ page }) => {
+  await openAccount(page, 'tidepool', 'sign-up-no-email')
+  await expect(page.getByLabel('Email (optional)')).toHaveCount(0)
+  await openAccount(page, 'tidepool', 'account-removed')
+  await expect(page.getByText('From now on, sign in with your username: ada')).toBeVisible()
+  await page.getByRole('button', { name: 'Got it' }).click()
+  await expect(page.getByText('Your email address was removed')).toHaveCount(0)
 })

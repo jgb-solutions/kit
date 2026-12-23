@@ -28,6 +28,7 @@ import {
   USERNAME,
   usernameFromName,
 } from './auth/rules'
+import { addressInUse, noEmailAtSignUp } from './auth/address-in-use'
 import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
 type Env = Record<string, string | undefined>
@@ -150,6 +151,9 @@ export const RATE_LIMIT_RULES = {
   '/set-password': { window: 60, max: 5 },
   '/delete-user': { window: 60, max: 5 },
   '/google/nonce': { window: 60, max: 10 },
+  // "An account already uses this address. Is it yours?": as a sign-in (its password tries also count per account).
+  '/google-address/connect': { window: 60, max: 10 },
+  '/google-address/new': { window: 60, max: 5 },
   // The live username check: enough for typing (one check per pause), too few to list usernames.
   '/is-username-available': { window: 60, max: 30 },
   // Name and username changes (a username changes at most once a month anyway: usernameChanges).
@@ -226,10 +230,16 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+/** Counts one password try on a login, wherever it is typed. False when there were too many. The key is a hash, never the login itself. */
+async function countSignIn(login: string, storage: BetterAuthRateLimitStorage): Promise<boolean> {
+  const key = `login:${await sha256Hex(login.trim().toLowerCase())}|/sign-in`
+  return (await storage.consume(key, ACCOUNT_SIGN_IN_RULE)).allowed
+}
+
 /**
  * Counts every password sign-in per login, before the password is checked: through /api/auth and
  * through direct `auth.api` calls alike (a hook runs for both), so changing address doesn't reset it.
- * The key is a hash, never the login itself. Over the limit: 429 TOO_MANY_REQUESTS.
+ * Over the limit: 429 TOO_MANY_REQUESTS.
  */
 export function accountSignInLimit(storage: BetterAuthRateLimitStorage) {
   return {
@@ -244,9 +254,7 @@ export function accountSignInLimit(storage: BetterAuthRateLimitStorage) {
             const login =
               field && typeof body === 'object' && body !== null && field in body ? (body as Record<string, unknown>)[field] : undefined
             if (typeof login !== 'string' || !login.trim()) return
-            const key = `login:${await sha256Hex(login.trim().toLowerCase())}|/sign-in`
-            const answer = await storage.consume(key, ACCOUNT_SIGN_IN_RULE)
-            if (!answer.allowed)
+            if (!(await countSignIn(login, storage)))
               throw APIError.from('TOO_MANY_REQUESTS', { code: 'TOO_MANY_REQUESTS', message: 'Too many sign-in attempts for this account' })
           }),
         },
@@ -493,6 +501,7 @@ export type SessionUser = {
   id: string
   name: string
   email: string
+  emailVerified?: boolean | null | undefined
   image?: string | null | undefined
   username?: string | null | undefined
   displayUsername?: string | null | undefined
@@ -520,6 +529,7 @@ export function toAuthUser<Role extends string>(
     username: user.displayUsername || user.username || user.name,
     name: user.name,
     email: isPlaceholderEmail(user.email) ? null : user.email,
+    ...(typeof user.emailVerified === 'boolean' && !isPlaceholderEmail(user.email) ? { emailConfirmed: user.emailVerified } : {}),
     image: user.image ?? null,
     role: roleOf(user.role),
     ...withCreatedAt(createdIso(user.createdAt)),
@@ -578,6 +588,16 @@ export type StandardAuthInput<A extends AdminOptions> = {
   usernameChanges?: UsernameChangeOptions
   /** The app's own reserved usernames (its name, its brand), on top of RESERVED_USERNAMES. */
   reservedUsernames?: readonly string[]
+  /**
+   * When Google confirms an address already typed on an account that never confirmed it, ask "Is it yours?"
+   * instead of refusing (kit/auth/server's `googleAddress`). Turn it on with the page that asks.
+   */
+  askAddressOwner?: boolean
+  /**
+   * `'none'` in an app that sends no email: sign-up asks for no address, and one sent anyway is dropped.
+   * `'optional'` (the default) keeps the field.
+   */
+  signUpEmail?: 'none' | 'optional'
   /** The app's own plugins, after the standard ones. */
   plugins?: BetterAuthPlugin[]
   /** Must stay last: `tanstackStartCookies()` on TanStack Start, so server functions can set cookies. */
@@ -597,6 +617,11 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
   if (fromRequest && (input.androidCertSha256?.length || input.localOrigins?.length))
     throw new Error("passkeyOrigin 'request' can't take androidCertSha256 or localOrigins: use 'listed'.")
   const days = input.sessionDays ?? 30
+  const counts = input.rateLimitStorage ?? memoryRateLimit()
+  const question =
+    settings.google && input.askAddressOwner
+      ? addressInUse({ signUp: settings.signUp, storage: counts, ...(settings.rateLimit ? { countSignIn } : {}) })
+      : null
   return {
     appName: input.appName,
     baseURL: trustedBaseUrl(input.siteUrl),
@@ -610,7 +635,16 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       maxPasswordLength: PASSWORD.max,
       ...(input.password ? { password: input.password } : {}),
     },
-    ...(settings.google ? { socialProviders: { google: googleProvider(settings.google, { signUp: settings.signUp }) } } : {}),
+    ...(settings.google
+      ? {
+          socialProviders: {
+            google: {
+              ...googleProvider(settings.google, { signUp: settings.signUp }),
+              ...(question ? { mapProfileToUser: question.rememberProfile } : {}),
+            },
+          },
+        }
+      : {}),
     account: { accountLinking: CONFIRMED_ACCOUNT_LINKING },
     session: { expiresIn: days * 24 * 60 * 60, updateAge: 24 * 60 * 60, cookieCache: { enabled: true, maxAge: 5 * 60 } },
     ...(input.beforeDeleteUser ? { user: { deleteUser: { enabled: true, beforeDelete: input.beforeDeleteUser } } } : {}),
@@ -689,8 +723,11 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
         ? usernameChanges({ ...input.usernameChanges, reserved: input.reservedUsernames ?? [] })
         : usernamesFixed({ reserved: input.reservedUsernames ?? [] }),
       // Per-login sign-in counts, in the same store as the other limits (in memory with the database store).
-      ...(settings.rateLimit ? [accountSignInLimit(input.rateLimitStorage ?? memoryRateLimit())] : []),
+      ...(settings.rateLimit ? [accountSignInLimit(counts)] : []),
       ...(settings.google ? [googleIdTokenNonce({ mode: input.googleNonce ?? 'optional' })] : []),
+      ...(input.signUpEmail === 'none' ? [noEmailAtSignUp()] : []),
+      // After the per-login count: that one is on the address as typed.
+      ...(question ? [question.plugin] : []),
       ...(input.plugins ?? []),
       ...(input.lastPlugin ? [input.lastPlugin] : []),
     ],

@@ -292,7 +292,8 @@
     "react-native-svg": "15.16.2",
     "react-native-web": "0.21.4",
     "tailwindcss": "4.3.5",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "workerd": "1.20261217.1"
   },
   "overrides": {
     "css-select": "7.0.0",

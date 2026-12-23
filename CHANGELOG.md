@@ -4,6 +4,12 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## Unreleased
 
+- **A new Google account's username is the person's name, joined** (owner, 2026-12-22: "It should be based on their name, characters added if it's not unique yet."). "Marie-Ève Côté" gives `marieevecote` (it was `marie.eve.cote`).
+  - A number is added only when the name is taken: 2 digits first, then 3 or 4 (it was always 4). A name under 3 letters always gets one.
+  - **No part of the email address is ever used.** Before, a name that gave too little fell back to the address's first part. Now it's the app's `usernameFallback` and a number (`member47`), also for a name that reads like a reserved word.
+  - Letters like ø, ł and ß are spelled out ("Søren" gives `soren`, not `sren`).
+  - Existing usernames don't change. Nothing to do in an app that uses `standardAuthOptions` but take the new version.
+  - Changed for direct callers: `usernameFromName(name)` and `freeUsername(name, taken, fallback, reserved?)` no longer take the address, and `usernameCandidates` is now `numberedUsernames`.
 - **`kit/images` and `kit/testing/images`: one image helper** (Control Center, tracker #172), upstreamed from Cinetta and OnAir. `wsrvUrl`, `wsrvSrcSet` and `sizedImage` build wsrv.nl addresses at display size (WebP, never enlarged, 1x and 2x), accepting only http(s) sources and never wrapping a wsrv.nl address twice. `expectNoOversizedImages` and `findOversizedImages` are the Playwright check that no loaded image is more than 2.5x wider than shown, at 1280 and 390 px. `@playwright/test` becomes an optional peer (types only).
 
 ## 0.9.0-beta.13

@@ -285,5 +285,9 @@
     "react-native-web": "0.21.4",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "css-what": "8.1.0",
+    "domutils": "4.1.2"
   }
 }

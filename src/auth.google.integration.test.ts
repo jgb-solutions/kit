@@ -36,8 +36,8 @@ afterAll(() => {
 })
 
 /** A Google ID token for this address, signed with the test key. */
-function googleToken(email: string, sub: string, emailVerified = true) {
-  return new SignJWT({ email, email_verified: emailVerified, name: 'Google Person', picture: PICTURE })
+function googleToken(email: string, sub: string, emailVerified = true, name = 'Google Person') {
+  return new SignJWT({ email, email_verified: emailVerified, name, picture: PICTURE })
     .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
     .setIssuer('https://accounts.google.com')
     .setAudience('web-client')
@@ -47,7 +47,7 @@ function googleToken(email: string, sub: string, emailVerified = true) {
     .sign(keys.privateKey)
 }
 
-async function makeAuth() {
+async function makeAuth(names: readonly string[] = []) {
   const db = new Database(':memory:')
   const options = standardAuthOptions({
     appName: 'Example',
@@ -55,7 +55,7 @@ async function makeAuth() {
     settings: authSettings({ E2E: '1', GOOGLE_CLIENT_ID: 'web-client', GOOGLE_CLIENT_SECRET: 'secret' }),
     database: db,
     admin: { ac, roles, defaultRole: 'user', adminRoles: ['admin'] },
-    takenUsernames: async () => new Set(),
+    takenUsernames: async () => new Set(names),
     usernameFallback: 'member',
   })
   const { runMigrations } = await getMigrations(options)
@@ -91,6 +91,24 @@ describe('Google, merge only confirmed', () => {
     const body = (await response.json()) as { user: { id: string; emailVerified: boolean; image: string } }
     expect(body.user).toMatchObject({ emailVerified: true, image: PICTURE })
     expect(providersOf(body.user.id)).toEqual(['google'])
+  })
+
+  test("a new Google account's username comes from the name, never from the address", async () => {
+    const cases: [string, string[], RegExp][] = [
+      ['Marie-Ève Côté', [], /^marieevecote$/],
+      ['Marie-Ève Côté', ['marieevecote'], /^marieevecote\d{2}$/],
+      ['李小龙', [], /^member\d{2}$/],
+      ['Support', [], /^member\d{2}$/],
+    ]
+    for (const [name, taken, expected] of cases) {
+      const { auth, db } = await makeAuth(taken)
+      const token = await googleToken('private.address@example.com', 'g-name', true, name)
+      const response = await auth.handler(post('/sign-in/social', { provider: 'google', disableRedirect: true, idToken: { token } }))
+      expect(response.status).toBe(200)
+      const row = db.query<{ username: string; displayUsername: string }, []>('select username, displayUsername from user').get()
+      expect(row?.username).toMatch(expected)
+      expect(row?.displayUsername).toBe(row?.username ?? '')
+    }
   })
 
   test('Google refuses to join an unconfirmed email and password account, and adds no account row', async () => {

@@ -156,16 +156,25 @@ test('googleProvider: closing sign-up closes it for Google', () => {
 })
 
 describe('freeUsername', () => {
+  const nobody = async () => new Set<string>()
   test('takes the name when nobody has it', async () => {
-    expect(await freeUsername('Marie Dupont', null, async () => new Set(), 'member')).toBe('marie.dupont')
+    expect(await freeUsername('Marie-Ève Côté', nobody, 'member')).toBe('marieevecote')
   })
-  test('adds a number when the name is taken', async () => {
-    expect(await freeUsername('Marie Dupont', null, async () => new Set(['marie.dupont']), 'member')).toMatch(/^marie\.dupont\d{4}$/)
+  test('adds a short number only when the name is taken', async () => {
+    expect(await freeUsername('Marie Dupont', async () => new Set(['mariedupont']), 'member')).toMatch(/^mariedupont\d{2}$/)
   })
-  test('still gives a name when every candidate is taken', async () => {
+  test('a name under 3 letters gets a number', async () => {
+    expect(await freeUsername('Bo', nobody, 'member')).toMatch(/^bo\d{2}$/)
+  })
+  test('nothing to use, or a reserved word: the neutral word and a number', async () => {
+    for (const name of [null, '李小龙', 'jo.smith@example.com', 'Admin', 'Sup port', 'Cinetta'])
+      expect(await freeUsername(name, nobody, 'member', ['cinetta'])).toMatch(/^member\d{2}$/)
+  })
+  test('still gives a valid name when every candidate is taken', async () => {
     const taken = mock(async (candidates: string[]) => new Set(candidates))
-    expect(await freeUsername('Marie', null, taken, 'member')).toMatch(/^marie[0-9a-f]{12}$/)
+    expect(await freeUsername('Marie', taken, 'member')).toMatch(/^marie[0-9a-f]{12}$/)
     expect(taken).toHaveBeenCalledTimes(3)
+    expect(await freeUsername('A'.repeat(60), taken, 'member')).toHaveLength(30)
   })
 })
 

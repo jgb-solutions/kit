@@ -23,9 +23,9 @@ import {
   type AuthUser,
   isPlaceholderEmail,
   isReservedUsername,
+  numberedUsernames,
   PASSWORD,
   USERNAME,
-  usernameCandidates,
   usernameFromName,
 } from './auth/rules'
 import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
@@ -355,23 +355,28 @@ export function googleProvider(google: GoogleSettings, options: { signUp: boolea
 }
 
 /**
- * The first free username for a new account made without one (Google), from its name. `taken` answers
- * which of the candidates are used (one query per round). After three rounds, a random one.
+ * The first free username for a new account made without one (Google): the person's name, and a short
+ * number only when it's taken. A name with nothing to use, or one that reads like a reserved word,
+ * gives `fallback` and a number ("member47"), and a name under 3 letters always gets a number.
+ * `taken` answers which of the candidates are used (one query per round). After three rounds, a random one.
  */
 export async function freeUsername(
   name: string | null | undefined,
-  email: string | null | undefined,
   taken: (candidates: string[]) => Promise<ReadonlySet<string>>,
   fallback: string,
+  reserved: readonly string[] = [],
 ): Promise<string> {
-  const base = usernameFromName(name, email, fallback)
+  const own = usernameFromName(name)
+  const usable = own !== '' && !isReservedUsername(own, reserved)
+  const base = usable ? own : usernameFromName(fallback) || 'member'
   for (let round = 0; round < 3; round++) {
-    const candidates = usernameCandidates(base).slice(round === 0 ? 0 : 1)
+    const alone = usable && round === 0 && own.length >= USERNAME.min ? [own] : []
+    const candidates = [...alone, ...numberedUsernames(base)]
     const used = await taken(candidates)
     const free = candidates.find((candidate) => !used.has(candidate))
     if (free) return free
   }
-  return `${base.slice(0, USERNAME.max - 13)}${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
+  return `${base.slice(0, USERNAME.max - 12)}${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
 }
 
 /** The picture in a Google ID token (already verified by Better Auth), when it is an https address of at most 2,000 characters. */
@@ -535,7 +540,7 @@ export type StandardAuthInput<A extends AdminOptions> = {
   admin: A & { defaultRole: string; adminRoles: string[] }
   /** Which of these usernames are used: one query, for a new Google account's username. */
   takenUsernames: (candidates: string[]) => Promise<ReadonlySet<string>>
-  /** The username base when a name gives too little ("listener", "member"…). */
+  /** The word before a number when a name gives nothing to use ("listener", "member"…). */
   usernameFallback: string
   /**
    * Which origins may use passkeys. `'listed'` (the default): the site, `localOrigins` and the Android
@@ -637,7 +642,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
                     : new Set<string>()
                 return new Set([...used, ...held, ...candidates.filter((name) => isReservedUsername(name, input.reservedUsernames ?? []))])
               }
-              const name = await freeUsername(user.name, user.email, taken, input.usernameFallback)
+              const name = await freeUsername(user.name, taken, input.usernameFallback, input.reservedUsernames)
               data.username = name
               data.displayUsername = name
             }

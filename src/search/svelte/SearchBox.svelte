@@ -74,7 +74,14 @@
   const shown = $derived(now.panel !== null)
 
   // The page's address can bring another query (Back, a link).
-  $effect(() => box.setText(query))
+  // Not on the first run: what was typed before the page's code ran would be lost.
+  // svelte-ignore state_referenced_locally
+  let last = query
+  $effect(() => {
+    if (query === last) return
+    last = query
+    box.setText(query)
+  })
   $effect(() => box.stop)
 
   let input = $state<HTMLInputElement>()

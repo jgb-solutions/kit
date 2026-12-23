@@ -111,9 +111,12 @@
     box.type(typed)
   }
 
-  /** On a touch screen, the keyboard goes away with the pop-up: it would cover the page that opens. */
+  /** On a touch screen, the keyboard goes away with the pop-up: it would cover the results, or the page that opens. */
+  function hideKeyboard() {
+    if (globalThis.matchMedia?.('(pointer: coarse)').matches) input?.blur()
+  }
   function leaveFor(href: string) {
-    if (matchMedia('(pointer: coarse)').matches) input?.blur()
+    hideKeyboard()
     go(href)
   }
 
@@ -160,7 +163,9 @@
   class={className}
   onsubmit={(event) => {
     event.preventDefault()
-    if (now.query) box.submit()
+    if (!now.query) return
+    box.submit()
+    hideKeyboard()
   }}
   {@attach closeOnLeave}
 >

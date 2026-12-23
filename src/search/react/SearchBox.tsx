@@ -35,9 +35,12 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
     latest.current = props
   })
   const input = useRef<HTMLInputElement>(null)
-  /** On a touch screen, the keyboard goes away with the pop-up: it would cover the page that opens. */
+  /** On a touch screen, the keyboard goes away with the pop-up: it would cover the results, or the page that opens. */
+  function hideKeyboard() {
+    if (globalThis.matchMedia?.('(pointer: coarse)').matches) input.current?.blur()
+  }
   function leaveFor(href: string) {
-    if (matchMedia('(pointer: coarse)').matches) input.current?.blur()
+    hideKeyboard()
     latest.current.go(href)
   }
   // Settings are read once.
@@ -136,7 +139,9 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
       className={className}
       onSubmit={(event) => {
         event.preventDefault()
-        if (now.query) box.submit()
+        if (!now.query) return
+        box.submit()
+        hideKeyboard()
       }}
       // Closes the pop-up when the focus leaves the form.
       onBlur={(event) => {

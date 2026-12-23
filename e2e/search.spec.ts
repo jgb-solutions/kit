@@ -140,6 +140,7 @@ for (const { framework, path, files, entry } of [
         () => options(page).first().click(),
         () => page.getByRole('link', { name: 'See all results for “mar”' }).click(),
       ]) {
+        await box.fill('')
         await box.fill('mar')
         await expect(options(page).first()).toBeVisible()
         await expect(box).toBeFocused()
@@ -148,6 +149,12 @@ for (const { framework, path, files, entry } of [
         if (isMobile) await expect(box).not.toBeFocused()
         else await expect(box).toBeFocused()
       }
+      const results = await open(page, '?follow&q=mars')
+      await results.fill('marina')
+      await results.press('Enter')
+      await expect(page.getByTestId('followed')).toHaveText('["marina"]')
+      if (isMobile) await expect(results).not.toBeFocused()
+      else await expect(results).toBeFocused()
     })
 
     // An iPhone leaves the focus in the field then, so only the tap itself says it.

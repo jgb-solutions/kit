@@ -7,7 +7,7 @@ printf 'Acquire::http::Timeout "20";\nAcquire::https::Timeout "20";\nAcquire::Re
 
 install() { timeout "$1" bunx playwright install --with-deps chromium firefox webkit; }
 
-install "${FIRST_TRY:-120}" && exit 0
+install 120 && exit 0
 echo '::warning::Installing the browsers took too long or failed: trying again from the main server.'
 # `timeout` stops Playwright, not the apt-get it started as root, which keeps the package system locked.
 sudo pkill -x apt-get

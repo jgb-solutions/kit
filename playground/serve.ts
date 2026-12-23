@@ -61,6 +61,8 @@ Bun.serve({
     '/admin-next': adminNext,
     '/search': search,
     '/search-js/*': search,
+    '/search-react': search,
+    '/search-react-js/*': search,
     '/api/suggest': search,
     '/account-native': () => new Response(nativeHtml, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
     '/account-native.js': () => new Response(nativeJs, { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
@@ -68,5 +70,5 @@ Bun.serve({
   development: process.env.NODE_ENV !== 'production',
 })
 console.log(
-  `Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui, /overlays; new admin: /admin-next; kit/search: /search)`,
+  `Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui, /overlays; new admin: /admin-next; kit/search: /search, /search-react)`,
 )

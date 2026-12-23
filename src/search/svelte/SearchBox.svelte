@@ -21,6 +21,7 @@
     go,
     row,
     kinds = [],
+    startKind,
     icon,
     before,
     after,
@@ -58,6 +59,7 @@
     get kinds() {
       return kinds.map((option) => option.kind)
     },
+    ...(startKind ? { startKind: () => startKind?.() ?? null } : {}),
     get language() {
       return language
     },

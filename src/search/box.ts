@@ -27,6 +27,8 @@ export type SearchBoxOptions<Row, Extra = undefined> = {
   recent?: RecentSearches | undefined
   /** The filters after "All", in order. None: no filters. */
   kinds?: readonly string[]
+  /** The filter an empty box starts with each time it opens: the page's own section, or null for "All". */
+  startKind?: (() => string | null) | undefined
   /** The page's language: answers of one are never shown in another. */
   language?: string
   /** Letters before it asks (2: many Chinese, Japanese and Korean names are that short). */
@@ -325,6 +327,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       recent?.start()
       if (opened) return
       opened = true
+      if (options.startKind && queryOf() === '') choose(options.startKind())
       // The page speaks another language now: so should the suggestions.
       if (answer && asked !== (options.language ?? '')) {
         status = 'idle'

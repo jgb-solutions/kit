@@ -56,6 +56,30 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, 'localStorage')
 })
 
+describe('the filter it starts with', () => {
+  test('the page’s section, each time an empty box opens; a choice stays while there is text', () => {
+    let section: string | null = 'song'
+    const { box } = setup({ startKind: () => section })
+    expect(box.state().kind).toBeNull()
+    box.open()
+    expect(box.state().kind).toBe('song')
+    box.choose('album')
+    box.type('hal')
+    box.close()
+    box.open()
+    expect(box.state().kind).toBe('album')
+    box.type('')
+    box.close()
+    section = null
+    box.open()
+    expect(box.state().kind).toBeNull()
+    box.close()
+    section = 'nothing we have'
+    box.open()
+    expect(box.state().kind).toBeNull()
+  })
+})
+
 describe('typing', () => {
   test('asks once typing rests, from two letters on', async () => {
     const { box, asked, ids } = setup()

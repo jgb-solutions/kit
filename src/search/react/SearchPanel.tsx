@@ -143,7 +143,10 @@ function Suggestions<Row, Extra>({
 }: SearchPanelProps<Row, Extra>) {
   const headed = kinds.length > 1
   const filters = headed ? [{ kind: null, label: text.all }, ...kinds] : []
-  const labelOf = (kind: string) => kinds.find((option) => option.kind === kind)?.label ?? kind
+  const headingOf = (kind: string) => {
+    const option = kinds.find((one) => one.kind === kind)
+    return option?.heading ?? option?.label ?? kind
+  }
   const leave = () => {
     recent?.add(now.query, now.kind)
     box.close()
@@ -208,7 +211,6 @@ function Suggestions<Row, Extra>({
               aria-keyshortcuts={`Alt+${index + 1}`}
               tabIndex={option.kind === now.kind ? 0 : -1}
               data-slot="search-kind"
-              onMouseDown={(event) => event.preventDefault()}
               onClick={() => box.choose(option.kind)}
               onKeyDown={(event) => onChipKey(event, index)}
             >
@@ -223,10 +225,10 @@ function Suggestions<Row, Extra>({
         {now.groups.map((group, index) =>
           headed ? (
             <li key={index} role="presentation">
-              <ul role="group" aria-label={labelOf(group.kind)} data-slot="search-group">
+              <ul role="group" aria-label={headingOf(group.kind)} data-slot="search-group">
                 <li role="presentation" aria-hidden="true" data-slot="search-heading">
                   {icon?.(group.kind)}
-                  {labelOf(group.kind)}
+                  {headingOf(group.kind)}
                 </li>
                 {options(group.rows, startOf(index))}
               </ul>

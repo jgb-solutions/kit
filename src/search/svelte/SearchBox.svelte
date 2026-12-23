@@ -116,7 +116,10 @@
     input?.focus({ preventScroll: true })
   }
 
-  /** Closes the pop-up when the focus leaves the form; a press beside its links and buttons keeps the focus in the field. */
+  /**
+   * Closes the pop-up when the focus leaves the form. A press inside it leaves the focus in the field, on links and buttons
+   * too: Safari gives them no focus, so the pop-up would be gone before the click.
+   */
   function closeOnLeave(form: HTMLFormElement) {
     const onFocusOut = (event: FocusEvent) => {
       if (event.relatedTarget instanceof Node && form.contains(event.relatedTarget)) return
@@ -124,7 +127,7 @@
       queueMicrotask(() => box.close())
     }
     const onMouseDown = (event: MouseEvent) => {
-      if (event.target instanceof Element && !event.target.closest('a, button, input, select, textarea')) event.preventDefault()
+      if (event.target instanceof Element && !event.target.closest('input, select, textarea')) event.preventDefault()
     }
     form.addEventListener('focusout', onFocusOut)
     form.addEventListener('mousedown', onMouseDown)

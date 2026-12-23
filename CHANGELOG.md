@@ -2,6 +2,11 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- **Fixed, `kit/search/svelte` and `kit/search/react`:** in Safari, a click on "Clear all" or "See all results" could close the pop-up before it counted. Safari gives a clicked button or link no focus, and the box took that for leaving it.
+- **`kit/search`, `heading`:** a kind's group can have another heading than its filter's label.
+
 ## 0.9.0-beta.16
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

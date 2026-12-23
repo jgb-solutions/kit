@@ -16,7 +16,7 @@
     fr: { artist: 'Artistes', song: 'Titres', album: 'Albums' },
     es: { artist: 'Artistas', song: 'Canciones', album: 'Álbumes' },
   }
-  const kinds = $derived(plain ? [] : (['artist', 'song', 'album'] as const).map((kind) => ({ kind, label: names[language][kind] })))
+  const kinds = $derived(plain ? [] : (['artist', 'song', 'album'] as const).map((kind) => ({ kind, label: names[language][kind], ...(kind === 'album' ? { heading: `${names[language][kind]} & EPs` } : {}) })))
   let went = $state('')
   let followed = $state<string[]>([])
 

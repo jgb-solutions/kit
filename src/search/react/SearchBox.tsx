@@ -125,9 +125,10 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) box.close()
       }}
-      // A press beside its links and buttons keeps the focus in the field.
+      // A press leaves the focus in the field, on links and buttons too: Safari gives them no focus, so the pop-up would be
+      // gone before the click.
       onMouseDown={(event) => {
-        if (event.target instanceof Element && !event.target.closest('a, button, input, select, textarea')) event.preventDefault()
+        if (event.target instanceof Element && !event.target.closest('input, select, textarea')) event.preventDefault()
       }}
     >
       {magnifier(iconClassName)}

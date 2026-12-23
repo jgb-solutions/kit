@@ -29,6 +29,7 @@ for (const { framework, path, files, entry } of [
       await box.fill('mar')
       await expect(page.getByRole('group', { name: 'Songs' }).getByRole('option')).toHaveCount(5)
       await expect(options(page)).toHaveCount(10)
+      await expect(page.getByRole('group', { name: 'Albums & EPs' })).toBeVisible()
       await box.press('ArrowUp')
       await expect(page.getByRole('option', { name: /Market Day/ })).toHaveAttribute('aria-selected', 'true')
       await box.press('ArrowDown')
@@ -112,6 +113,24 @@ for (const { framework, path, files, entry } of [
       await box.click()
       await page.getByRole('link', { name: 'See all results for “mar”' }).click()
       await expect(went(page)).toHaveText('/search?q=mar')
+    })
+
+    // Safari gives a clicked button or link no focus: if the field lost it, the pop-up would close before the click.
+    test('a press on a button or a link of the pop-up leaves the focus in the field', async ({ page }) => {
+      const box = await open(page)
+      const press = async (target: ReturnType<Page['getByRole']>) => {
+        await target.hover()
+        await page.mouse.down()
+        await expect(box).toBeFocused()
+        await page.mouse.up()
+      }
+      await box.fill('mar')
+      await press(page.getByRole('radio', { name: 'Artists' }))
+      await press(page.getByRole('link', { name: 'See all results for “mar”' }))
+      await expect(went(page)).toHaveText('/search?q=mar&type=artist')
+      await box.fill('')
+      await press(page.getByRole('button', { name: 'Clear all' }))
+      await expect(options(page)).toHaveCount(0)
     })
 
     test('a screen reader hears how to remove a recent search, in each language', async ({ page }) => {

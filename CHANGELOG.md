@@ -2,12 +2,21 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## Unreleased
+## 0.9.0-beta.16
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
+**What an app gets depends on what it imports.** With `kit/search` alone, only the search part below changes: no check to make first. With `kit/auth` or `kit/account`, the sign-in part applies as soon as the version is taken: read its "Before upgrading an app" first.
+
+### Search
 
 - **`kit/search/react`: the search box for React 19** (tracker #198), the same as Svelte's: markup, `data-slot` parts, keys and words. 3.5 kB compressed in a page's first load without React, and 1.9 kB more for the pop-up, on first use.
 - **`kit/search`, `startKind`:** the filter an empty box starts with, for a page inside one section.
 - **`kit/search/svelte`:** with a screen reader on a phone, each recent search can be removed again, with a button of its own.
 - **`kit/search`:** a Mac's delete key removes the recent search that the arrows highlighted, in an empty box.
+
+### Sign-in and account
+
 - **A forgotten password, when a passkey still opens the account** (tracker #289). For 5 minutes after signing in with a passkey, that session can set a new password or delete the account without the old password. On by default in `standardAuthOptions`; no new table.
   - It counts only when the device checked the person (fingerprint, face or PIN) and the passkey is at least 7 days old, or was added with the account.
   - It works for one new password; the account's other devices are signed out.

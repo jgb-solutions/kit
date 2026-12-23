@@ -271,6 +271,8 @@ export function addressInUse(options: AddressInUseOptions) {
           }
         }
         if (suspended(holder.user)) throw refuse('BANNED_USER', 'FORBIDDEN')
+        // One Google account each. Said only after the proof, and the question still waits: "no" is left.
+        if (holder.accounts.some((account) => account.providerId === 'google')) throw refuse('GOOGLE_ALREADY_CONNECTED')
         await spend(ctx, token)
         await change(context, holder.user, {
           emailVerified: true,

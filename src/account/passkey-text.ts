@@ -1,0 +1,56 @@
+/**
+ * The words around a forgotten password on the account page, when a passkey can stand in for it, in our three
+ * languages: `AccountText`'s `passkeyPassword`.
+ */
+export type PasskeyPasswordText = {
+  /** Under "Change password", for someone who has a passkey. */
+  forgot: string
+  use: string
+  /** Signed in with the passkey moments ago: no current password asked. */
+  ready: (minutes: number) => string
+  /** Done. Passkeys and Google stay as they were, so the person checks theirs. */
+  done: string
+  errors: Readonly<Record<'PASSKEY_SIGN_IN_REQUIRED' | 'PASSKEY_TOO_NEW' | 'PASSKEY_NOT_CHECKED', string>>
+}
+
+export const PASSKEY_PASSWORD_TEXT: Readonly<Record<'en' | 'fr' | 'es', PasskeyPasswordText>> = {
+  en: {
+    forgot: 'Forgot your password? Use your passkey to set a new one.',
+    use: 'Use my passkey',
+    ready: (minutes) =>
+      `You used your passkey less than ${minutes} minutes ago, so you can set a new password without the old one. Your other devices will be signed out.`,
+    done: 'Password changed. Your other devices are signed out. Check above that you know every passkey, and remove any you don’t.',
+    errors: {
+      PASSKEY_SIGN_IN_REQUIRED: 'That was more than 5 minutes ago. Use your passkey again.',
+      PASSKEY_TOO_NEW: 'You added this passkey less than 7 days ago, so it can’t replace your password yet. Use an older one.',
+      PASSKEY_NOT_CHECKED: 'Your device didn’t check that it’s you. Use a passkey with your fingerprint, face or PIN.',
+    },
+  },
+  fr: {
+    forgot: 'Mot de passe oublié ? Utilisez votre clé d’accès pour en choisir un nouveau.',
+    use: 'Utiliser ma clé d’accès',
+    ready: (minutes) =>
+      `Vous avez utilisé votre clé d’accès il y a moins de ${minutes} minutes : vous pouvez choisir un nouveau mot de passe sans l’ancien. Vos autres appareils seront déconnectés.`,
+    done: 'Mot de passe changé. Vos autres appareils sont déconnectés. Vérifiez plus haut que vous connaissez chaque clé d’accès, et retirez les autres.',
+    errors: {
+      PASSKEY_SIGN_IN_REQUIRED: 'C’était il y a plus de 5 minutes. Utilisez de nouveau votre clé d’accès.',
+      PASSKEY_TOO_NEW:
+        'Vous avez ajouté cette clé d’accès il y a moins de 7 jours : elle ne peut pas encore remplacer votre mot de passe. Utilisez-en une plus ancienne.',
+      PASSKEY_NOT_CHECKED:
+        'Votre appareil n’a pas vérifié que c’est bien vous. Utilisez une clé d’accès avec votre empreinte, votre visage ou votre code.',
+    },
+  },
+  es: {
+    forgot: '¿Olvidó su contraseña? Use su llave de acceso para elegir una nueva.',
+    use: 'Usar mi llave de acceso',
+    ready: (minutes) =>
+      `Usó su llave de acceso hace menos de ${minutes} minutos, así que puede elegir una contraseña nueva sin la anterior. Se cerrará la sesión en sus otros dispositivos.`,
+    done: 'Contraseña cambiada. Se cerró la sesión en sus otros dispositivos. Compruebe arriba que conoce cada llave de acceso y quite las que no.',
+    errors: {
+      PASSKEY_SIGN_IN_REQUIRED: 'Eso fue hace más de 5 minutos. Use su llave de acceso otra vez.',
+      PASSKEY_TOO_NEW:
+        'Añadió esta llave de acceso hace menos de 7 días, así que todavía no puede reemplazar su contraseña. Use una más antigua.',
+      PASSKEY_NOT_CHECKED: 'Su dispositivo no comprobó que es usted. Use una llave de acceso con su huella, su cara o su PIN.',
+    },
+  },
+}

@@ -323,8 +323,10 @@ import '@jgb-solutions/kit/ui/core.css'
 import '@jgb-solutions/kit/admin/frame.css'
 import '@jgb-solutions/kit/admin/list.css' // only with a list page
 import { AdminFrame } from '@jgb-solutions/kit/admin/frame'
+import { Button } from '@jgb-solutions/kit/ui'
 
-export function AdminLayout({ pathname, children }: { pathname: string; children: React.ReactNode }) {
+export function AdminLayout({ pathname, username, children }: { pathname: string; username: string; children: React.ReactNode }) {
+  const { theme, switchTheme } = useTheme() // your app's own
   return (
     <AdminFrame
       brand={{ name: 'Example admin', href: '/admin' }}
@@ -332,9 +334,18 @@ export function AdminLayout({ pathname, children }: { pathname: string; children
       nav={{
         main: [
           { key: 'home', label: 'Overview', to: '/admin', exact: true },
-          { key: 'people', label: 'People', to: '/admin/people', badge: 3 },
+          { key: 'people', label: 'People', to: '/admin/people', badge: 3, badgeTone: 'warning' },
         ],
+        links: [{ key: 'site', label: 'View the site', to: '/' }],
       }}
+      account={
+        <>
+          <Button variant="ghost" size="sm" onClick={switchTheme}>
+            Theme: {theme}
+          </Button>
+          <span data-slot="admin-topbar-name">{username}</span>
+        </>
+      }
     >
       {children}
     </AdminFrame>
@@ -342,6 +353,8 @@ export function AdminLayout({ pathname, children }: { pathname: string; children
 }
 ```
 
+- **Light and dark** follow the device, or `scheme`. When your page's root already carries `data-kit-theme="admin"` and a saved `data-theme`, pass `themed={false}` and the frame follows it.
+- **`account`** is the right side of the dark top bar, for your own buttons. kit/ui's components take the bar's colours there, in light and dark.
 - **Links** stay on this site: a path that starts with one `/`. Give `renderLink` for the app's router. Anything else is drawn as text.
 - **Lists:** `ResourceIndex` and `FilterBar` draw it, and `parseListQuery(search, spec)` keeps its state in the address. `useAdminToast()` shows a toast from any page inside the frame.
 - **Words** in English, French, Spanish and Haitian Creole: `adminFrameText*` and `adminListText*`.

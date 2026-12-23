@@ -133,6 +133,37 @@ for (const { framework, path, files, entry } of [
       await expect(options(page)).toHaveCount(0)
     })
 
+    test('on a touch screen, the keyboard goes away when a page opens; elsewhere the cursor stays', async ({ page, isMobile }) => {
+      const box = await open(page)
+      for (const leave of [
+        () => box.press('Enter'),
+        () => options(page).first().click(),
+        () => page.getByRole('link', { name: 'See all results for “mar”' }).click(),
+      ]) {
+        await box.fill('mar')
+        await expect(options(page).first()).toBeVisible()
+        await expect(box).toBeFocused()
+        await leave()
+        await expect(options(page)).toHaveCount(0)
+        if (isMobile) await expect(box).not.toBeFocused()
+        else await expect(box).toBeFocused()
+      }
+    })
+
+    // An iPhone leaves the focus in the field then, so only the tap itself says it.
+    test('a tap beside the box closes the pop-up', async ({ page }) => {
+      const box = await open(page)
+      await box.fill('mar')
+      await expect(options(page).first()).toBeVisible()
+      const tap = (selector: string) => page.locator(selector).dispatchEvent('pointerup', { pointerType: 'touch', bubbles: true })
+      await tap('[data-slot="search-kinds"]')
+      await expect(options(page).first()).toBeVisible()
+      await tap('h1')
+      await expect(options(page)).toHaveCount(0)
+      await expect(box).not.toBeFocused()
+      await expect(box).toHaveValue('mar')
+    })
+
     test('a screen reader hears how to remove a recent search, in each language', async ({ page }) => {
       for (const [language, label, hint] of [
         ['en', 'Search', 'Press Delete to remove it.'],

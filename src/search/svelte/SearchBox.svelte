@@ -53,8 +53,8 @@
   const box = searchBox<Row, Extra>({
     text: query,
     load: (typed, signal) => load(typed, signal),
-    onOpen: (chosen) => go(rowHref(chosen)),
-    onSearch: (typed, kind) => go(searchHref(typed, kind)),
+    onOpen: (chosen) => leaveFor(rowHref(chosen)),
+    onSearch: (typed, kind) => leaveFor(searchHref(typed, kind)),
     recent,
     get kinds() {
       return kinds.map((option) => option.kind)
@@ -111,6 +111,12 @@
     box.type(typed)
   }
 
+  /** On a touch screen, the keyboard goes away with the pop-up: it would cover the page that opens. */
+  function leaveFor(href: string) {
+    if (matchMedia('(pointer: coarse)').matches) input?.blur()
+    go(href)
+  }
+
   /** Puts the cursor in the box, without scrolling the page to it. */
   export function focus() {
     input?.focus({ preventScroll: true })
@@ -129,9 +135,17 @@
     const onMouseDown = (event: MouseEvent) => {
       if (event.target instanceof Element && !event.target.closest('input, select, textarea')) event.preventDefault()
     }
+    // An iPhone leaves the focus in the field when the page beside it is tapped. (Scrolling isn't a tap: no pointerup.)
+    const onTap = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' || !shown || (event.target instanceof Node && form.contains(event.target))) return
+      input?.blur()
+      box.close()
+    }
+    document.addEventListener('pointerup', onTap)
     form.addEventListener('focusout', onFocusOut)
     form.addEventListener('mousedown', onMouseDown)
     return () => {
+      document.removeEventListener('pointerup', onTap)
       form.removeEventListener('focusout', onFocusOut)
       form.removeEventListener('mousedown', onMouseDown)
     }
@@ -185,7 +199,7 @@
   {@render children?.()}
   <div data-slot="search-panel" hidden={!shown}>
     {#if Panel && shown}
-      <Panel {box} state={now} {listId} {text} {kinds} {icon} {row} {rowHref} {rowKey} {rowLabel} {before} {after} {announce} {allText} {searchHref} {allHref} {go} remember={recent} {focus} />
+      <Panel {box} state={now} {listId} {text} {kinds} {icon} {row} {rowHref} {rowKey} {rowLabel} {before} {after} {announce} {allText} {searchHref} {allHref} go={leaveFor} remember={recent} {focus} />
     {/if}
   </div>
 </form>

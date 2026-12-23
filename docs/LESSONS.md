@@ -8,3 +8,5 @@ What building the kit taught us, so that it isn't learned twice.
   - **Do:** call `preventDefault()` on `mousedown` for everything inside that isn't a field, so the focus stays where it is.
   - **Test:** press without letting go, and expect the field to keep the focus (`e2e/search.spec.ts`). That fails in every browser when the rule is broken.
   - **Prove it** in the iPhone Simulator, which runs Apple's WebKit.
+- **On an iPhone, a tap beside a field leaves the focus in the field.** What closes on focus loss alone then stays open. Listen for the tap itself too: a `pointerup` outside, from a finger or a pen. Scrolling sends no `pointerup`, so it doesn't close it.
+- **On a touch screen, let the focus go when another page opens** (`blur()` on the field). Otherwise the keyboard stays and covers the page.

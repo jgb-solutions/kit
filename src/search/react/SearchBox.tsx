@@ -34,14 +34,20 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
   useLayoutEffect(() => {
     latest.current = props
   })
+  const input = useRef<HTMLInputElement>(null)
+  /** On a touch screen, the keyboard goes away with the pop-up: it would cover the page that opens. */
+  function leaveFor(href: string) {
+    if (matchMedia('(pointer: coarse)').matches) input.current?.blur()
+    latest.current.go(href)
+  }
   // Settings are read once.
   const [box] = useState(() => {
     const { recent, minLetters, pause, keepPrevious, answers, startKind, onFollow } = props
     return searchBox<Row, Extra>({
       text: query,
       load: (typed, signal) => latest.current.load(typed, signal),
-      onOpen: (chosen) => latest.current.go(latest.current.rowHref(chosen)),
-      onSearch: (typed, kind) => latest.current.go(latest.current.searchHref(typed, kind)),
+      onOpen: (chosen) => leaveFor(latest.current.rowHref(chosen)),
+      onSearch: (typed, kind) => leaveFor(latest.current.searchHref(typed, kind)),
       recent,
       get kinds() {
         return (latest.current.kinds ?? []).map((option) => option.kind)
@@ -62,7 +68,6 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
   /** Open, and drawn: until the pop-up's code is here, the arrows and Enter must not act on what nobody sees. */
   const shown = now.panel !== null && Panel !== null
 
-  const input = useRef<HTMLInputElement>(null)
   const focus = () => input.current?.focus({ preventScroll: true })
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus({ preventScroll: true }) }), [])
 
@@ -100,6 +105,18 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
   useEffect(() => {
     if (shown && document.activeElement === document.body) box.close()
   })
+
+  // An iPhone leaves the focus in the field when the page beside it is tapped. (Scrolling isn't a tap: no pointerup.)
+  useEffect(() => {
+    if (!shown) return
+    const onTap = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' || (event.target instanceof Node && input.current?.form?.contains(event.target))) return
+      input.current?.blur()
+      box.close()
+    }
+    document.addEventListener('pointerup', onTap)
+    return () => document.removeEventListener('pointerup', onTap)
+  }, [box, shown])
 
   // The page's address can bring another query (Back, a link).
   // Not on the first run: what was typed before the page's code ran would be lost.
@@ -167,7 +184,7 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
       ))}
       {children}
       <div data-slot="search-panel" hidden={!shown}>
-        {Panel && shown && <Panel {...props} box={box} state={now} listId={listId} focus={focus} />}
+        {Panel && shown && <Panel {...props} go={leaveFor} box={box} state={now} listId={listId} focus={focus} />}
       </div>
     </form>
   )

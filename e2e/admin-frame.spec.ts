@@ -114,6 +114,11 @@ test.describe('phones and tablets', () => {
     await expect(page.getByRole('dialog', { name: 'Admin' })).toBeVisible()
     await page.mouse.click(380, 400) // right of the panel: the scrim
     await expect(page.getByRole('dialog', { name: 'Admin' })).toBeHidden()
+    const menu = (await page.getByRole('button', { name: 'Menu', exact: true }).boundingBox())!
+    await page.getByRole('button', { name: 'Menu', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Admin' })).toBeVisible()
+    await page.mouse.click(menu.x + 10, menu.y + 10) // the same button again
+    await expect(page.getByRole('dialog', { name: 'Admin' })).toBeHidden()
   })
 
   test('touch targets are at least 44 px', async ({ page }) => {

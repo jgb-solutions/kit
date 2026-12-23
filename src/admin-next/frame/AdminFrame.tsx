@@ -55,7 +55,7 @@ export type AdminFrameProps = {
    * instead of the device.
    */
   themed?: boolean | undefined
-  /** Force a scheme; by default the frame follows the device. */
+  /** Force a scheme; by default the frame follows the device. Without `themed`, the page's root says it. */
   scheme?: 'light' | 'dark' | undefined
   text?: AdminFrameText
   renderLink?: AdminLink

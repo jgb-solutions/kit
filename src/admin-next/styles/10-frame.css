@@ -12,17 +12,20 @@
   /* The top bar is dark in both schemes. */
   --admin-topbar-background: #1a1a1a;
   --admin-topbar-foreground: #fff;
-  /* Denser than a page for reading, flat cards with rounder corners. */
+  /* Denser than a page for reading. */
   --font-size-sm: 0.8125rem;
   --line-height-sm: 1.25rem;
-  --radius-card: 0.75rem;
-  --elevation-1: none;
   min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-body);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
+}
+/* Flat cards with rounder corners: set on what's inside, since the theme sets both on the frame itself. */
+:where([data-slot='admin-frame'] > *) {
+  --radius-card: 0.75rem;
+  --elevation-1: none;
 }
 @media (pointer: coarse) {
   :where([data-slot='admin-frame']) {
@@ -100,6 +103,17 @@
   --border: oklch(42% 0 0);
   --input: oklch(60% 0 0);
   --ring: var(--admin-topbar-foreground);
+  /* The dark scheme's. */
+  --destructive: oklch(74% 0.15 25);
+  --destructive-foreground: oklch(17% 0.03 25);
+  --destructive-solid: oklch(55% 0.2 27);
+  --destructive-solid-foreground: oklch(99% 0 0);
+  --success: oklch(77% 0.13 158);
+  --success-foreground: oklch(17% 0.03 158);
+  --warning: oklch(80% 0.12 82);
+  --warning-foreground: oklch(18% 0.03 82);
+  --info: oklch(77% 0.11 240);
+  --info-foreground: oklch(17% 0.03 240);
 }
 :where([data-slot='admin-menu-button'], [data-slot='admin-drawer-close'], [data-slot='admin-pager']) {
   display: inline-grid;
@@ -354,8 +368,8 @@
   box-shadow: var(--elevation-3);
 }
 :where([data-slot='admin-drawer'])::backdrop {
-  inset-block-start: var(--admin-topbar-height, 3.5rem);
-  background: var(--overlay);
+  /* It covers the top bar too, unseen, so a tap there closes the drawer. */
+  background: linear-gradient(transparent var(--admin-topbar-height, 3.5rem), var(--overlay) 0);
 }
 :where([data-slot='admin-drawer'][open]) {
   animation: admin-drawer-in var(--duration-sheet) var(--easing-out);

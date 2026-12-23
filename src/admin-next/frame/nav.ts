@@ -47,7 +47,7 @@ export type AdminNav<Icon = unknown> = {
   main: readonly AdminNavItem<Icon>[]
   groups?: readonly AdminNavGroup<Icon>[] | undefined
   /** Ways out of the admin, after a line: the person's account, the site. Never marked as current. */
-  links?: readonly AdminNavItem<Icon>[] | undefined
+  links?: readonly Omit<AdminNavItem<Icon>, 'children'>[] | undefined
   /** Pinned to the bottom of the nav. */
   settings?: AdminNavItem<Icon> | undefined
 }

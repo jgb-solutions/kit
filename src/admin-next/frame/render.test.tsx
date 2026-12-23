@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AdminFrame, AdminSearch } from './AdminFrame'
 import type { AdminNav } from './nav'
+import { adminTheme } from '../../tokens/themes'
 import { PageHeader } from './PageHeader'
 import { adminFrameTextEn, adminFrameTextEs, adminFrameTextFr, adminFrameTextHt } from './text'
 
@@ -150,5 +151,16 @@ describe('links to another site', () => {
     expect(html).not.toContain('javascript:')
     expect(html).toContain('Outside')
     expect(html).toContain('Example')
+  })
+})
+
+describe('the dark top bar', () => {
+  test('has the dark scheme’s status colours in both schemes, and cards are flat inside the themed frame', async () => {
+    const css = await Bun.file(new URL('../styles/10-frame.css', import.meta.url)).text()
+    const bar = css.slice(css.indexOf(":where([data-slot='admin-topbar']) {")).split('}')[0] ?? ''
+    for (const [name, value] of Object.entries(adminTheme.dark ?? {}))
+      if (/^(destructive|success|warning|info)/.test(name))
+        expect(bar).toContain(`--${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}: ${value};`)
+    expect(css).toMatch(/:where\(\[data-slot='admin-frame'\] > \*\) \{\s+--radius-card/)
   })
 })

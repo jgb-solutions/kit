@@ -788,7 +788,8 @@ import { SearchBox } from '@jgb-solutions/kit/search/react'
 ```
 
 - **The answers stay yours.** `load` asks your own address, and must check what comes back. Let that address answer JSON only, cached at the edge by the query in lower case, with a limit per client address. Return the groups best first; the box shows them in that order and leaves empty ones out. Throw when it fails: the box says so, and Enter still searches. `keep: false` is for an answer not worth remembering.
-- **Addresses:** `rowHref`, `searchHref` and `allHref` are followed as they are. Build them from an id or a slug, or check that a path from your data starts with one `/`.
+- **Addresses:** `rowHref`, `searchHref` and `allHref` are followed as they are. Build them from an id or a slug. For a path from your data, check that it stays on your site: `new URL(path, location.origin).origin === location.origin`.
+- **Read once:** whether there is an `onFollow`, a `startKind` or a `recent` is decided when the box is first drawn. A box in a header that stays between pages gets a `key` that changes with the page if it needs another answer.
 - **Filters:** "All" and one per kind, by click, Alt+1 to 9, or the arrows once one has the focus. The choice goes to `searchHref`. With one kind or none, there are no filters and no headings. `startKind={() => 'song'}` is the filter an empty box starts with: the section the page is in.
 - **Recent searches** never leave the browser. Each has a remove button, for a screen reader too, and Delete (or a Mac's delete key, in an empty box) removes the highlighted one. `key` is where the list is kept: use the name your site already has, and people keep theirs. It reads plain texts and `{ q, type }`.
 - **On a results page**, pass `query` and `onFollow`: no suggestions, and your function is told what is typed.

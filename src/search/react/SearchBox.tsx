@@ -96,6 +96,11 @@ export function SearchBox<Row, Extra = undefined>(props: SearchBoxProps<Row, Ext
     return box.stop
   }, [box])
 
+  // The part of the pop-up that had the focus can go away under the visitor (Back, another tab). React says nothing then.
+  useEffect(() => {
+    if (shown && document.activeElement === document.body) box.close()
+  })
+
   // The page's address can bring another query (Back, a link).
   // Not on the first run: what was typed before the page's code ran would be lost.
   const last = useRef(query)

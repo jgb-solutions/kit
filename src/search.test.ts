@@ -74,6 +74,12 @@ describe('the filter it starts with', () => {
     box.open()
     expect(box.state().kind).toBeNull()
     box.close()
+    // Typing opens it too
+    section = 'artist'
+    box.type('hal')
+    expect(box.state().kind).toBe('artist')
+    box.type('')
+    box.close()
     section = 'nothing we have'
     box.open()
     expect(box.state().kind).toBeNull()

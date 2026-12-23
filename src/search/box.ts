@@ -273,6 +273,11 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     else options.onSearch(query, chosen)
   }
 
+  /** An empty box that opens starts in the page's section. */
+  function startIn() {
+    if (options.startKind && queryOf() === '') choose(options.startKind())
+  }
+
   function choose(next: string | null) {
     kind = next !== null && kindsNow().includes(next) ? next : null
     active = -1
@@ -307,6 +312,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     },
     type(next) {
       recent?.start()
+      if (!opened) startIn()
       text = next
       opened = true
       active = -1
@@ -327,7 +333,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       recent?.start()
       if (opened) return
       opened = true
-      if (options.startKind && queryOf() === '') choose(options.startKind())
+      startIn()
       // The page speaks another language now: so should the suggestions.
       if (answer && asked !== (options.language ?? '')) {
         status = 'idle'

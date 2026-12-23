@@ -10,6 +10,7 @@
  *   page and remove it.
  * - **5 minutes, one password.** The note is spent by the change, and every other session ends.
  * - **Deleting an account always asks again**: the password, or the note.
+ * - **Removing a passkey**, or disconnecting an account, takes a sign-in from the last 5 minutes.
  * - **One passkey, one row.**
  *
  * Passkeys and a Google account that were added before stay, so the account page asks to check them after a new password.
@@ -230,6 +231,14 @@ export function recentPasskey() {
               where: [{ field: 'id', value: id }],
             })
             if (account?.providerId === 'credential') throw refuse('PASSWORD_CANNOT_BE_REMOVED', 'BAD_REQUEST')
+            if (!signedInNow(session, await stateOf(contextOf(ctx), session))) throw refuse('REAUTH_REQUIRED')
+          }),
+        },
+        {
+          matcher: (ctx) => ctx.path === '/passkey/delete-passkey',
+          handler: createAuthMiddleware(async (ctx) => {
+            const session = await sessionOf(ctx)
+            if (!session) throw refuse('UNAUTHORIZED')
             if (!signedInNow(session, await stateOf(contextOf(ctx), session))) throw refuse('REAUTH_REQUIRED')
           }),
         },

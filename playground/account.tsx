@@ -72,7 +72,10 @@ function Account({ google, removed = false, usedPasskey = false }: { google: boo
           setPasskeys((list) => [{ id: crypto.randomUUID(), name, createdAt: new Date().toISOString() }, ...list]),
           { ok: true }
         ),
-        onRemove: async (id) => (await wait(), setPasskeys((list) => list.filter((p) => p.id !== id)), { ok: true }),
+        onRemove: async (id) =>
+          params.has('late')
+            ? answer('REAUTH_REQUIRED')
+            : (await wait(), setPasskeys((list) => list.filter((p) => p.id !== id)), { ok: true }),
       }}
       google={{ connected: google, onConnect: () => answer('GOOGLE_ALREADY_LINKED') }}
       password={{

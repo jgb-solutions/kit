@@ -15,6 +15,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - **Before upgrading an app**, look for `/api/auth/` in its deploy checks, uptime checks, browser tests and pages. `/get-session` answers 404 now: a deploy check should ask for `/api/health` or the sign-in page instead, and a test can read the session through the app's own API. Change a deploy check first, so it can't roll back a good deploy.
   - **With a phone app:** on an emulator, with the build people have today, sign in with a password (and Google where it works), restart and still be signed in, sign out, delete the account.
 - **Deleting an account always asks again**, in every app that uses `standardAuthOptions`: the password, a recent passkey, or, for an account without a password, a sign-in from the last 5 minutes. `/unlink-account`, in an app that opens it, asks for a sign-in from the last 5 minutes too.
+- **Removing a passkey asks for a recent sign-in too**: from the last 5 minutes, and not with a passkey added in the last 7 days. `removePasskey()` answers `REAUTH_REQUIRED` otherwise, and `AccountPage` says what to do (`removeAgain` in `PASSKEY_PASSWORD_TEXT`). **To adopt:** an app with its own account page shows that message; one whose browser tests remove a passkey does it right after signing in.
 - **The address question** (`askAddressOwner`): "yes" is refused with `GOOGLE_ALREADY_CONNECTED` when that account already has a Google account. "No" still works.
 
 ## 0.9.0-beta.15

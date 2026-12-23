@@ -92,6 +92,11 @@ test('passkeys: add one, remove one, each named for screen readers', async ({ pa
   await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible()
   await page.getByRole('button', { name: 'Remove Passkey 1' }).click()
   await expect(page.getByRole('button', { name: 'Remove Passkey 1' })).toHaveCount(0)
+  // Signed in too long ago
+  await openAccount(page, 'tidepool', 'account&late')
+  await page.getByRole('button', { name: 'Remove MacBook Air' }).click()
+  await expect(page.getByRole('alert')).toContainText('sign out, sign in again, then remove the passkey within 5 minutes')
+  await expect(page.getByRole('button', { name: 'Remove MacBook Air' })).toBeVisible()
 })
 
 test('deleting: a password account types it; a Google account signs in with Google again first', async ({ page }) => {

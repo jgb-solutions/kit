@@ -2,9 +2,7 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## 0.9.0-beta.15
-
-A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+## Unreleased
 
 - **A forgotten password, when a passkey still opens the account** (tracker #289). For 5 minutes after signing in with a passkey, that session can set a new password or delete the account without the old password. On by default in `standardAuthOptions`; no new table.
   - It counts only when the device checked the person (fingerprint, face or PIN) and the passkey is at least 7 days old, or was added with the account.
@@ -16,6 +14,11 @@ A beta, published under npm's `next` tag; `latest` stays 0.8.1.
   - **With a phone app:** on an emulator, with the build people have today, sign in with a password (and Google where it works), restart and still be signed in, sign out, delete the account.
 - **Deleting an account always asks again**, in every app that uses `standardAuthOptions`: the password, a recent passkey, or, for an account without a password, a sign-in from the last 5 minutes. `/unlink-account`, in an app that opens it, asks for a sign-in from the last 5 minutes too.
 - **The address question** (`askAddressOwner`): "yes" is refused with `GOOGLE_ALREADY_CONNECTED` when that account already has a Google account. "No" still works.
+
+## 0.9.0-beta.15
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
+
 - **`kit/search` and `kit/search/svelte`: one search box for every site** (tracker #198). Suggestions as you type, grouped by kind with the best group first; filters by click or Alt+1 to 9; recent searches, kept in the browser only; arrows, Enter and Escape. A plain form without JavaScript. Words in English, French and Spanish; an app can pass its own.
   - `kit/search` is the logic, with no framework and no dependency. `kit/search/svelte` draws it (Svelte 5.40 or newer, a new optional peer). React comes next.
   - 3.8 kB compressed in a page's first load, and 2.6 kB more for the pop-up, on first use.

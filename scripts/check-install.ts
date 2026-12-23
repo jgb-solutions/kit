@@ -77,6 +77,8 @@ try {
 const ADMIN_CHECK = `import { renderToString } from 'react-dom/server'
 import * as admin from '@jgb-solutions/kit/admin'
 import { AdminShell, BarChart, Button, DataTable, LineChart, PageHeader, PageSize, icons } from '@jgb-solutions/kit/admin'
+import { recentSearches, SEARCH_TEXT_EN } from '@jgb-solutions/kit/search'
+import { SearchBox } from '@jgb-solutions/kit/search/react'
 
 const css = await Bun.file(Bun.resolveSync('@jgb-solutions/kit/admin/styles.css', import.meta.dir)).text()
 if (!css.includes('.ja-root')) throw new Error('admin/styles.css has no .ja-root')
@@ -107,6 +109,21 @@ const html = renderToString(
     <BarChart labels={['a', 'b']} series={[{ label: 'x', values: [1, 2] }]} label="Bars" />
   </AdminShell>,
 )
+const search = renderToString(
+  <SearchBox
+    load={async (query) => ({ groups: [{ kind: 'song', rows: [{ id: '1', name: query }] }] })}
+    text={SEARCH_TEXT_EN}
+    action="/search"
+    searchHref={(q) => '/search?q=' + q}
+    rowHref={(item) => item.id}
+    rowKey={(item) => item.id}
+    row={(item) => item.name.toUpperCase()}
+    go={() => {}}
+    query="halo"
+    recent={recentSearches({ key: 'x' })}
+  />,
+)
+if (!search.includes('role="combobox"') || !search.includes('value="halo"')) throw new Error('the search box is missing parts: ' + search)
 if (problems.length > 0) throw new Error('React warned while rendering:\\n' + problems.join('\\n'))
 if (!html.includes('ja-root') || !html.includes('<table') || !html.includes('aria-sort="ascending"')) throw new Error('the render is missing parts')
 console.log(Object.keys(admin).length + ' exports')
@@ -140,7 +157,7 @@ try {
   )
   const loaded = run(['bun', 'check.tsx'], adminDir).trim()
   run(['bunx', 'tsc', '-p', 'tsconfig.json'], adminDir)
-  console.log(`✓ kit/admin installs with React alone, renders without warnings and type-checks (${loaded})`)
+  console.log(`✓ kit/admin and kit/search/react install with React alone, render without warnings and type-check (${loaded})`)
 } finally {
   rmSync(adminDir, { recursive: true, force: true })
 }

@@ -4,14 +4,25 @@
  * from src/<module>/styles/*.css in name order), kit/ui's (dist/ui/core.css, the same way) and kit/tokens'
  * (written from the token data in src/tokens). Dependencies stay external, so the app's bundler dedupes them.
  */
+import type { BunPlugin } from 'bun'
 import { readdirSync, rmSync } from 'node:fs'
 import { ADMIN_THEME_SCOPE, adminTheme, neutralTheme, scaleCss, themeCss } from '../src/tokens'
 import { entrypoints } from './entrypoints'
 
 rmSync('dist', { recursive: true, force: true })
 
+/** kit/search/react stays three files: the shared logic is kit/search's own (one copy for app and box), the pop-up loads on first use. */
+const searchFiles: BunPlugin = {
+  name: 'search-files',
+  setup(build) {
+    build.onResolve({ filter: /^(\.\.\/\.\.\/search|\.\/SearchPanel)$/ }, ({ path, importer }) =>
+      importer.includes('/src/search/react/') ? { path: `${path}.js`, external: true } : undefined,
+    )
+  },
+}
+
 const result = await Bun.build({
-  entrypoints: entrypoints().map((entry) => entry.source),
+  entrypoints: [...entrypoints().map((entry) => entry.source), './src/search/react/SearchPanel.tsx'],
   outdir: 'dist',
   root: 'src',
   format: 'esm',
@@ -21,6 +32,7 @@ const result = await Bun.build({
   splitting: false,
   minify: false,
   sourcemap: 'none',
+  plugins: [searchFiles],
   // kit/admin: the production JSX runtime (react/jsx-runtime), whatever NODE_ENV the build runs with.
   jsx: { development: false },
 })

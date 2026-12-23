@@ -24,6 +24,9 @@ import { entrypoints } from './entrypoints'
 
 const problems: string[] = []
 
+/** The package's own files a module may import instead of bundling them (scripts/build.ts). */
+const FILES: Record<string, readonly string[]> = { './search/react': ['../../search.js', './SearchPanel.js'] }
+
 /** What each module may import (package names, subpaths included). Anything else fails. */
 const IMPORTS: Record<string, readonly string[]> = {
   './access': ['jose'],
@@ -48,6 +51,7 @@ const IMPORTS: Record<string, readonly string[]> = {
   './products': [],
   // The search box without its drawing.
   './search': [],
+  './search/react': ['react'],
   './products/native': ['react', 'react-native', 'react-native-svg'],
   './tokens': [],
   './ui': ['react'],
@@ -116,8 +120,9 @@ for (const entry of entrypoints()) {
     ...code.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g), // require('x')
   ].map((match) => match[1]!)
   for (const specifier of specifiers) {
-    if (specifier.startsWith('.')) problems.push(`${entry.subpath}: imports the file ${specifier} (should be bundled)`)
-    else if (!allowed?.includes(packageOf(specifier))) problems.push(`${entry.subpath}: imports ${specifier}, which it may not`)
+    if (specifier.startsWith('.')) {
+      if (!FILES[entry.subpath]?.includes(specifier)) problems.push(`${entry.subpath}: imports the file ${specifier} (should be bundled)`)
+    } else if (!allowed?.includes(packageOf(specifier))) problems.push(`${entry.subpath}: imports ${specifier}, which it may not`)
   }
   const promised = NOT_LOADED_HERE[entry.subpath]
   if (promised) {
@@ -127,6 +132,16 @@ for (const entry of entrypoints()) {
   }
   const module = (await import(`../${entry.js}`)) as Record<string, unknown>
   if (Object.keys(module).length === 0) problems.push(`${entry.subpath}: ${entry.js} exports nothing`)
+}
+
+// kit/search/react: its two files, with the production JSX runtime.
+for (const file of ['dist/search/react/index.js', 'dist/search/react/SearchPanel.js']) {
+  const code = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  if (!code.includes('react/jsx-runtime') || code.includes('react/jsx-dev-runtime'))
+    problems.push(`${file} is missing or not a production build`)
+  for (const [, specifier] of code.matchAll(/(?:\bfrom|\bimport\()\s*['"]([^'"]+)['"]/g))
+    if (packageOf(specifier!) !== 'react' && !existsSync(join('dist/search/react', specifier!)))
+      problems.push(`${file}: imports ${specifier}`)
 }
 
 // kit/admin: the production JSX runtime, the components it promises, and a stylesheet scoped to the admin.

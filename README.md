@@ -734,7 +734,7 @@ Parts a media or reference site is built from, in `kit/ui` like the rest (no beh
 
   Where slots go is the page's job: never before the first block of real content, and never before the third result of a search.
 
-### `@jgb-solutions/kit/search`: the search box (Svelte 5; React next)
+### `@jgb-solutions/kit/search`: the search box (Svelte 5, React 19)
 
 ```svelte
 <script lang="ts">
@@ -768,13 +768,34 @@ Parts a media or reference site is built from, in `kit/ui` like the rest (no beh
 </SearchBox>
 ```
 
+In React the same settings are props; a snippet is a function that returns elements, and `class`, `inputClass` and `iconClass` are `className`, `inputClassName` and `iconClassName`:
+
+```tsx
+import { SearchBox } from '@jgb-solutions/kit/search/react'
+
+;<SearchBox
+  load={load}
+  recent={recent}
+  action="/search"
+  searchHref={(query, kind) => `/search?${new URLSearchParams({ q: query, ...(kind ? { type: kind } : {}) })}`}
+  rowHref={(item) => item.path}
+  rowKey={(item) => item.id}
+  go={(href) => router.navigate({ href })}
+  kinds={KINDS}
+  text={SEARCH_TEXT_EN}
+  row={(item) => <b>{item.name}</b>}
+  icon={(kind) => <Icon name={kind} />}
+/>
+```
+
 - **The answers stay yours.** `load` asks your own address, and must check what comes back. Let that address answer JSON only, cached at the edge by the query in lower case, with a limit per client address. Return the groups best first; the box shows them in that order and leaves empty ones out. Throw when it fails: the box says so, and Enter still searches. `keep: false` is for an answer not worth remembering.
-- **Addresses:** `rowHref`, `searchHref` and `allHref` are followed as they are. Build them from an id or a slug, or check that a path from your data starts with one `/`.
-- **Filters:** "All" and one per kind, by click, Alt+1 to 9, or the arrows once one has the focus. The choice goes to `searchHref`. With one kind or none, there are no filters and no headings.
+- **Addresses:** `rowHref`, `searchHref` and `allHref` are followed as they are. Build them from an id or a slug. For a path from your data, check that it stays on your site: `new URL(path, location.origin).origin === location.origin`.
+- **Read once:** whether there is an `onFollow`, a `startKind` or a `recent` is decided when the box is first drawn. A box in a header that stays between pages gets a `key` that changes with the page if it needs another answer.
+- **Filters:** "All" and one per kind, by click, Alt+1 to 9, or the arrows once one has the focus. The choice goes to `searchHref`. With one kind or none, there are no filters and no headings. `startKind={() => 'song'}` is the filter an empty box starts with: the section the page is in.
 - **Recent searches** never leave the browser. Each has a remove button, for a screen reader too, and Delete (or a Mac's delete key, in an empty box) removes the highlighted one. `key` is where the list is kept: use the name your site already has, and people keep theirs. It reads plain texts and `{ q, type }`.
 - **On a results page**, pass `query` and `onFollow`: no suggestions, and your function is told what is typed.
 - **Its words** come from `text`: `SEARCH_TEXT_EN`, `SEARCH_TEXT_FR` or `SEARCH_TEXT_ES` (`SEARCH_TEXT[language]` for a site in several), or your own.
-- **A heavy row** (icons, badges) can load with the pop-up instead of the page: `prepare={async () => (Row = (await import('./Row.svelte')).default)}`.
+- **A heavy row** (icons, badges) can load with the pop-up instead of the page: `prepare={async () => (Row = (await import('./Row.svelte')).default)}`, or in React `prepare={async () => { const { Row } = await import('./Row'); setRow(() => Row) }}`.
 - **Its look:** `search`, `search-icon`, `search-input`, `search-panel`, `search-kinds`, `search-kind`, `search-list`, `search-heading`, `search-item`, `search-row`, `search-recent`, `search-foot`, `search-all`… are `data-slot` parts. `before` and `after` add your own lines around the suggestions.
 - **Another framework:** `searchBox()` in `kit/search` holds the state and the keys; draw `state()` and call `type`, `key`, `pick`, `submit`.
 

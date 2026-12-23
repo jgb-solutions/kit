@@ -30,6 +30,8 @@ export type SearchBoxProps<Row, Extra = undefined> = {
   row: Snippet<[Row]>
   /** The filters after "All", which are also the groups' headings. One kind or none: no filters, no headings. */
   kinds?: readonly { kind: string; label: string }[] | undefined
+  /** The filter an empty box starts with each time it opens: the page's own section, or null for "All". */
+  startKind?: (() => string | null) | undefined
   /** An icon for each of them, and for `all`. */
   icon?: Snippet<[kind: string]> | undefined
   /**

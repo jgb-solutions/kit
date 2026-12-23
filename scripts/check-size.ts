@@ -132,6 +132,33 @@ await cost(
   rmSync(dir, { recursive: true, force: true })
 }
 
+// kit/search/react: the same two numbers, React left out.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'kit-size-'))
+  await Bun.write(
+    join(dir, 'entry.js'),
+    `import { SearchBox } from ${JSON.stringify(resolve('dist/search/react/index.js'))}; globalThis.__keep = SearchBox`,
+  )
+  const result = await Bun.build({
+    entrypoints: [join(dir, 'entry.js')],
+    outdir: join(dir, 'out'),
+    minify: true,
+    splitting: true,
+    target: 'browser',
+    format: 'esm',
+    external: ['react', 'react/jsx-runtime'],
+  })
+  const sizes = { box: 0, popup: 0 }
+  for (const file of result.outputs) {
+    const code = await file.text()
+    sizes[file.kind !== 'entry-point' && code.includes('search-recent') ? 'popup' : 'box'] += gzipSync(code).length
+  }
+  rows.push({ what: 'kit/search/react: the box', size: sizes.box, budget: 5 * 1024 })
+  rows.push({ what: 'kit/search/react: its pop-up, on first use', size: sizes.popup, budget: 3 * 1024 })
+  if (!sizes.popup) problems.push("kit/search/react: the pop-up isn't a file of its own")
+  rmSync(dir, { recursive: true, force: true })
+}
+
 // Menus, popovers and tooltips, with UI SDK bundled in: what the lazy chunk costs once it does load.
 const overlays = JSON.stringify(resolve('dist/ui/overlays.js'))
 const overlay = (names: string) => `import { ${names} } from ${overlays}; globalThis.__keep = [${names}]`

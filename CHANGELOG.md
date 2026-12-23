@@ -4,6 +4,8 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## Unreleased
 
+- **`kit/search/react`: the search box for React 19** (tracker #198), the same as Svelte's: markup, `data-slot` parts, keys and words. 3.5 kB compressed in a page's first load without React, and 1.9 kB more for the pop-up, on first use.
+- **`kit/search`, `startKind`:** the filter an empty box starts with, for a page inside one section.
 - **`kit/search/svelte`:** with a screen reader on a phone, each recent search can be removed again, with a button of its own.
 - **`kit/search`:** a Mac's delete key removes the recent search that the arrows highlighted, in an empty box.
 - **A forgotten password, when a passkey still opens the account** (tracker #289). For 5 minutes after signing in with a passkey, that session can set a new password or delete the account without the old password. On by default in `standardAuthOptions`; no new table.

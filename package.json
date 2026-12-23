@@ -135,6 +135,10 @@
       "svelte": "./dist/search/svelte/index.js",
       "default": "./dist/search/svelte/index.js"
     },
+    "./search/react": {
+      "types": "./dist/search/react/index.d.ts",
+      "import": "./dist/search/react/index.js"
+    },
     "./products": {
       "types": "./dist/products.d.ts",
       "import": "./dist/products.js"

@@ -6,6 +6,16 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 - **`kit/search/svelte`:** with a screen reader on a phone, each recent search can be removed again, with a button of its own.
 - **`kit/search`:** a Mac's delete key removes the recent search that the arrows highlighted, in an empty box.
+- **A forgotten password, when a passkey still opens the account** (tracker #289). For 5 minutes after signing in with a passkey, that session can set a new password or delete the account without the old password. On by default in `standardAuthOptions`; no new table.
+  - It counts only when the device checked the person (fingerprint, face or PIN) and the passkey is at least 7 days old, or was added with the account.
+  - It works for one new password; the account's other devices are signed out.
+  - `authServer`: `recentPasskey()` (`{ recent: true }`, or `{ recent: false, code }`) and `newPassword({ newPassword })`; `deleteOwnAccount({})` works then too. Codes: `PASSKEY_CODES` in `kit/auth/rules`.
+  - **To adopt on the website:** for an account with a passkey, give `AccountPage`'s `password` a `passkey: { recent, code, onUse, onNew }`, and its `danger` `{ mode: 'reauth', fresh: true, … }` while `recent`. Words in English, French and Spanish: `PASSKEY_PASSWORD_TEXT`, given as `AccountText`'s `passkeyPassword`. An app that opens only some of Better Auth's addresses has nothing to add: the page calls `authServer`.
+- **Only the addresses the kit's sign-in uses are answered under `/api/auth`** (`src/auth/open-paths.ts`): the phone app's, passkeys, and Google's way back. The rest of the library is a 404 there; `auth.api` and `kit/auth/server` aren't touched. **To adopt:** an app whose pages, phone app or browser tests call another one lists it in `openPaths`.
+  - **Before upgrading an app**, look for `/api/auth/` in its deploy checks, uptime checks, browser tests and pages. `/get-session` answers 404 now: a deploy check should ask for `/api/health` or the sign-in page instead, and a test can read the session through the app's own API. Change a deploy check first, so it can't roll back a good deploy.
+  - **With a phone app:** on an emulator, with the build people have today, sign in with a password (and Google where it works), restart and still be signed in, sign out, delete the account.
+- **Deleting an account always asks again**, in every app that uses `standardAuthOptions`: the password, a recent passkey, or, for an account without a password, a sign-in from the last 5 minutes. `/unlink-account`, in an app that opens it, asks for a sign-in from the last 5 minutes too.
+- **The address question** (`askAddressOwner`): "yes" is refused with `GOOGLE_ALREADY_CONNECTED` when that account already has a Google account. "No" still works.
 
 ## 0.9.0-beta.15
 

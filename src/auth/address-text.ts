@@ -22,7 +22,9 @@ export type AddressText = {
   notConfirmed: string
   /** Right after sign-up, for an account with no address, no Google and no passkey. */
   recovery: { title: string; body: string; google: string; passkey: string; skip: string }
-  errors: Readonly<Record<'ADDRESS_QUESTION_EXPIRED' | 'ADDRESS_PROOF_REQUIRED' | 'ADDRESS_OTHER_ACCOUNT', string>>
+  errors: Readonly<
+    Record<'ADDRESS_QUESTION_EXPIRED' | 'ADDRESS_PROOF_REQUIRED' | 'ADDRESS_OTHER_ACCOUNT' | 'GOOGLE_ALREADY_CONNECTED', string>
+  >
 }
 
 export const ADDRESS_TEXT: Readonly<Record<'en' | 'fr' | 'es', AddressText>> = {
@@ -57,6 +59,7 @@ export const ADDRESS_TEXT: Readonly<Record<'en' | 'fr' | 'es', AddressText>> = {
       ADDRESS_QUESTION_EXPIRED: 'That took too long. Continue with Google again.',
       ADDRESS_PROOF_REQUIRED: 'Enter the account’s password, or use its passkey.',
       ADDRESS_OTHER_ACCOUNT: 'That passkey opens another account. Use the one for this address.',
+      GOOGLE_ALREADY_CONNECTED: 'That account already has another Google account. Sign in with that one, or go on with a new account.',
     },
   },
   fr: {
@@ -90,6 +93,8 @@ export const ADDRESS_TEXT: Readonly<Record<'en' | 'fr' | 'es', AddressText>> = {
       ADDRESS_QUESTION_EXPIRED: 'Le délai est passé. Continuez de nouveau avec Google.',
       ADDRESS_PROOF_REQUIRED: 'Entrez le mot de passe du compte, ou utilisez sa clé d’accès.',
       ADDRESS_OTHER_ACCOUNT: 'Cette clé d’accès ouvre un autre compte. Utilisez celle du compte qui a cette adresse.',
+      GOOGLE_ALREADY_CONNECTED:
+        'Ce compte a déjà un autre compte Google. Connectez-vous avec celui-là, ou continuez avec un nouveau compte.',
     },
   },
   es: {
@@ -123,6 +128,7 @@ export const ADDRESS_TEXT: Readonly<Record<'en' | 'fr' | 'es', AddressText>> = {
       ADDRESS_QUESTION_EXPIRED: 'Pasó demasiado tiempo. Continúe con Google otra vez.',
       ADDRESS_PROOF_REQUIRED: 'Escriba la contraseña de la cuenta o use su llave de acceso.',
       ADDRESS_OTHER_ACCOUNT: 'Esa llave de acceso abre otra cuenta. Use la de la cuenta que tiene esta dirección.',
+      GOOGLE_ALREADY_CONNECTED: 'Esa cuenta ya tiene otra cuenta de Google. Entra con esa, o sigue con una cuenta nueva.',
     },
   },
 }

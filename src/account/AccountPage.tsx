@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ADDRESS_TEXT } from '../auth/address-text'
+import { PASSKEY_PASSWORD_TEXT } from './passkey-text'
 import { displayNameProblem, PASSWORD, USERNAME, usernameErrorCode } from '../auth/rules'
 import { AddressRemovedNotice } from './Address'
 import { errorText, type AccountText } from './text'
@@ -370,6 +371,19 @@ export function GoogleSection({ text, connected, justConnected = false, initialE
   )
 }
 
+/** A passkey in place of a forgotten password. Give it to `PasswordSection` when the account has a passkey. */
+export type PasskeyPassword = {
+  /** kit/auth/server's `recentPasskey()`: this session signed in with a passkey moments ago. */
+  recent: boolean
+  /** Its code when a passkey was just used but can't stand in for the password (PASSKEY_TOO_NEW, PASSKEY_NOT_CHECKED). */
+  code?: string | undefined
+  minutes?: number | undefined
+  /** Signs in with the passkey again; the app reloads (`recent` becomes true) before answering. */
+  onUse: () => Promise<AccountResult>
+  /** Sets the new password (kit/auth/server's `newPassword`). */
+  onNew: (input: { newPassword: string }) => Promise<AccountResult>
+}
+
 export type PasswordSectionProps = {
   text: AccountText
   /** False for an account made with Google: the section offers a first password instead. */
@@ -377,6 +391,8 @@ export type PasswordSectionProps = {
   onChange: (input: { currentPassword: string; newPassword: string }) => Promise<AccountResult>
   /** Sets a first password; the app reloads (hasPassword becomes true) before answering. */
   onSet: (input: { newPassword: string }) => Promise<AccountResult>
+  /** For an account with a passkey: the way to a new password when the old one is forgotten. */
+  passkey?: PasskeyPassword | undefined
   passwordMin?: number | undefined
   passwordMax?: number | undefined
 }
@@ -387,12 +403,19 @@ export function PasswordSection({
   hasPassword,
   onChange,
   onSet,
+  passkey,
   passwordMin = PASSWORD.min,
   passwordMax = PASSWORD.max,
 }: PasswordSectionProps) {
   const t = text.page
+  const words = text.passkeyPassword ?? PASSKEY_PASSWORD_TEXT.en
   const [message, setMessage] = useState<Message>(null)
   const [busy, setBusy] = useState(false)
+  // Done once: the passkey's word is spent, so the section asks for the (new) password again.
+  const [spent, setSpent] = useState(false)
+  const byPasskey = hasPassword && passkey?.recent === true && !spent
+  const wording = (code: string) =>
+    Object.hasOwn(words.errors, code) ? words.errors[code as keyof typeof words.errors] : errorText(text, code)
   const newPassword = (
     <AuthField
       label={text.fields.newPassword}
@@ -415,15 +438,18 @@ export function PasswordSection({
     setBusy(true)
     setMessage(null)
     const result = await attempt(() =>
-      hasPassword
-        ? onChange({ currentPassword: String(form.get('currentPassword') ?? ''), newPassword: next })
-        : onSet({ newPassword: next }),
+      byPasskey
+        ? passkey.onNew({ newPassword: next })
+        : hasPassword
+          ? onChange({ currentPassword: String(form.get('currentPassword') ?? ''), newPassword: next })
+          : onSet({ newPassword: next }),
     )
     if (result.ok) formEl.reset()
+    if (byPasskey && (result.ok || Object.hasOwn(words.errors, result.code))) setSpent(true)
     setMessage(
       result.ok
-        ? { kind: 'success', text: hasPassword ? t.passwordDone : t.setPasswordDone }
-        : { kind: 'error', text: errorText(text, result.code) },
+        ? { kind: 'success', text: byPasskey ? words.done : hasPassword ? t.passwordDone : t.setPasswordDone }
+        : { kind: 'error', text: wording(result.code) },
     )
     setBusy(false)
   }
@@ -431,9 +457,17 @@ export function PasswordSection({
   return (
     <AccountSection title={hasPassword ? t.password : t.setPassword}>
       {!hasPassword && <p className="jac-text">{t.setPasswordIntro}</p>}
-      {message && <FormMessage kind={message.kind}>{message.text}</FormMessage>}
+      {byPasskey && <p className="jac-text">{words.ready(passkey.minutes ?? 5)}</p>}
+      {message ? (
+        <FormMessage kind={message.kind}>{message.text}</FormMessage>
+      ) : (
+        hasPassword &&
+        !passkey?.recent &&
+        passkey?.code &&
+        Object.hasOwn(words.errors, passkey.code) && <FormMessage kind="error">{wording(passkey.code)}</FormMessage>
+      )}
       <form noValidate onSubmit={submit}>
-        {hasPassword && (
+        {hasPassword && !byPasskey && (
           <AuthField
             label={text.fields.currentPassword}
             name="currentPassword"
@@ -448,6 +482,25 @@ export function PasswordSection({
           {hasPassword ? t.passwordSubmit : t.setPassword}
         </AccountButton>
       </form>
+      {hasPassword && passkey && !byPasskey && (
+        <>
+          <p className="jac-text">{words.forgot}</p>
+          <AccountButton
+            variant="quiet"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              setMessage(null)
+              const result = await attempt(passkey.onUse)
+              setBusy(false)
+              if (result.ok) setSpent(false)
+              else setMessage({ kind: 'error', text: wording(result.code) })
+            }}
+          >
+            {words.use}
+          </AccountButton>
+        </>
+      )}
     </AccountSection>
   )
 }
@@ -455,6 +508,7 @@ export function PasswordSection({
 /**
  * How deleting is confirmed: the password, or, for an account without one (made with Google), a
  * Google sign-in from the last `minutes` (kit/auth/server's REAUTH_MINUTES and REAUTH_REQUIRED).
+ * Right after a passkey sign-in (`recentPasskey()`), an account with a password uses `reauth` with `fresh: true` too.
  */
 export type DeleteConfirm =
   { mode: 'password' } | { mode: 'reauth'; fresh: boolean; minutes?: number | undefined; onReauth: () => Promise<AccountResult> }
@@ -478,7 +532,9 @@ export function DangerSection({ text, confirm, onDelete }: DangerSectionProps) {
     setError(null)
     const result = await attempt(action)
     if (result.ok) return
-    setError(errorText(text, result.code))
+    // No password was asked here, so "wrong password" means that the passkey sign-in was too long ago.
+    const late = confirm.mode === 'reauth' && result.code === 'INVALID_PASSWORD'
+    setError(late ? (text.passkeyPassword ?? PASSKEY_PASSWORD_TEXT.en).errors.PASSKEY_SIGN_IN_REQUIRED : errorText(text, result.code))
     setBusy(false)
   }
 

@@ -41,6 +41,10 @@
   font-size: 0.875rem;
   color: var(--jac-muted);
 }
+/* What follows a form is another way, not part of it. */
+.jac-section form + .jac-text {
+  margin-top: 1.5rem;
+}
 .jac-text:last-child {
   margin-bottom: 0;
 }

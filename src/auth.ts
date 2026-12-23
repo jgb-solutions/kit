@@ -29,6 +29,8 @@ import {
   usernameFromName,
 } from './auth/rules'
 import { addressInUse, noEmailAtSignUp } from './auth/address-in-use'
+import { onlyOpenPaths } from './auth/open-paths'
+import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
 import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
 type Env = Record<string, string | undefined>
@@ -598,6 +600,11 @@ export type StandardAuthInput<A extends AdminOptions> = {
    * `'optional'` (the default) keeps the field.
    */
   signUpEmail?: 'none' | 'optional'
+  /**
+   * More of Better Auth's addresses to answer under /api/auth, as `/get-session`. Without it, only the ones the kit's
+   * sign-in uses (`OPEN_AUTH_PATHS`): an app's own plugin with an endpoint for browsers lists it here.
+   */
+  openPaths?: readonly string[]
   /** The app's own plugins, after the standard ones. */
   plugins?: BetterAuthPlugin[]
   /** Must stay last: `tanstackStartCookies()` on TanStack Start, so server functions can set cookies. */
@@ -698,6 +705,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
     ...(input.signedInFlag ? { hooks: { after: signedInFlagHook(input.signedInFlag) } } : {}),
     advanced: { ipAddress: { ipAddressHeaders: input.ipAddressHeaders ?? ['cf-connecting-ip'] } },
     plugins: [
+      onlyOpenPaths(input.openPaths),
       username({
         minUsernameLength: USERNAME.min,
         maxUsernameLength: USERNAME.max,
@@ -715,13 +723,16 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
                 ...(input.androidCertSha256 ? { androidCertSha256: input.androidCertSha256 } : {}),
               }),
             }),
+        registration: { afterVerification: sameIdentifier },
       }),
       admin(input.admin),
       bearer(),
-      // After bearer(): its hook turns the app's Bearer token into the session these hooks read.
+      // These read the app's Bearer token themselves: a before hook never sees what bearer() changes.
       input.usernameChanges
         ? usernameChanges({ ...input.usernameChanges, reserved: input.reservedUsernames ?? [] })
         : usernamesFixed({ reserved: input.reservedUsernames ?? [] }),
+      // A passkey sign-in stands in for a forgotten password, and deleting an account always asks again.
+      recentPasskey(),
       // Per-login sign-in counts, in the same store as the other limits (in memory with the database store).
       ...(settings.rateLimit ? [accountSignInLimit(counts)] : []),
       ...(settings.google ? [googleIdTokenNonce({ mode: input.googleNonce ?? 'optional' })] : []),

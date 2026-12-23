@@ -1,3 +1,4 @@
+import type { PasskeyPasswordText } from './passkey-text'
 import type { AddressText } from '../auth/address-text'
 
 /**
@@ -104,6 +105,8 @@ export type AccountText = {
   errors: Readonly<Record<string, string>> & { fallback: string }
   /** The words around an address someone else confirmed (`ADDRESS_TEXT[language]`); English when left out. */
   address?: AddressText | undefined
+  /** The words of a forgotten password when a passkey can stand in (`PASSKEY_PASSWORD_TEXT[language]`); English when left out. */
+  passkeyPassword?: PasskeyPasswordText | undefined
   /** A date from the server (ISO), as the page shows it ("Dec 5, 2026"). */
   date: (iso: string) => string
 }

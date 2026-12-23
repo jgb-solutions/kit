@@ -5,6 +5,7 @@ import {
   AccountRoot,
   accountTextEn,
   ADDRESS_TEXT,
+  PASSKEY_PASSWORD_TEXT,
   AddressInUsePanel,
   RecoveryPanel,
   SignInPanel,
@@ -16,20 +17,22 @@ import { THEMES, themeOf } from './account-themes'
 
 /**
  * kit/account's pages on made-up data, for development, the E2E tests and the review screenshots.
- * `?theme=nightcast|tidepool`, `?view=sign-in|sign-up|sign-up-no-email|address|recovery|account|account-google|account-removed`, `?lang=en|fr|es`
- * for the address words.
+ * `?theme=nightcast|tidepool`, `?view=sign-in|sign-up|sign-up-no-email|address|recovery|account|account-google|account-removed|account-passkey`, `?lang=en|fr|es`
+ * for the address and passkey words.
  */
 const params = new URLSearchParams(location.search)
 const look = THEMES[themeOf(params.get('theme'))]
 const view = params.get('view') ?? 'sign-in'
 const lang = params.get('lang')
-const text = { ...accountTextEn, address: ADDRESS_TEXT[lang === 'fr' || lang === 'es' ? lang : 'en'] }
+const words = lang === 'fr' || lang === 'es' ? lang : 'en'
+const text = { ...accountTextEn, address: ADDRESS_TEXT[words], passkeyPassword: PASSKEY_PASSWORD_TEXT[words] }
 
 const wait = (ms = 400) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 /** The demo answers like authServer: a wrong password is refused, anything else goes through. */
 const answer = async (code?: string): Promise<AccountResult> => (await wait(), code ? { ok: false, code } : { ok: true })
 
-function Account({ google, removed = false }: { google: boolean; removed?: boolean }) {
+function Account({ google, removed = false, usedPasskey = false }: { google: boolean; removed?: boolean; usedPasskey?: boolean }) {
+  const [recent, setRecent] = useState(usedPasskey)
   const [told, setTold] = useState(false)
   const [passkeys, setPasskeys] = useState<Passkey[]>(
     google
@@ -76,9 +79,16 @@ function Account({ google, removed = false }: { google: boolean; removed?: boole
         hasPassword: !google,
         onChange: ({ currentPassword }) => answer(currentPassword === 'right password' ? undefined : 'INVALID_PASSWORD'),
         onSet: () => answer(),
+        passkey: google
+          ? undefined
+          : {
+              recent,
+              onUse: async () => (await wait(), setRecent(true), { ok: true }),
+              onNew: async () => answer(params.get('refuse') ?? undefined),
+            },
       }}
       danger={{
-        confirm: google ? { mode: 'reauth', fresh: false, onReauth: () => answer() } : { mode: 'password' },
+        confirm: google || recent ? { mode: 'reauth', fresh: recent, onReauth: () => answer() } : { mode: 'password' },
         onDelete: () => answer('INVALID_PASSWORD'),
       }}
     />
@@ -120,6 +130,8 @@ function Playground() {
             onSignUp={() => answer('USERNAME_IS_ALREADY_TAKEN')}
             signInHref={signInHref}
           />
+        ) : view === 'account-passkey' ? (
+          <Account google={false} usedPasskey />
         ) : view === 'account' || view === 'account-google' ? (
           <Account google={view === 'account-google'} />
         ) : (

@@ -12,7 +12,19 @@
 import type { BetterAuthRateLimitStorage } from 'better-auth'
 import { APIError, getIP } from 'better-auth/api'
 import { RATE_LIMIT_RULES, type SessionUser, toAuthUser } from '../auth'
-import { ADDRESS_CODES, type AuthUser, isPlaceholderEmail, placeholderEmail, safeRedirect, usernameDraft } from './rules'
+import type { RecentPasskey } from './recent-passkey'
+import {
+  ADDRESS_CODES,
+  type AuthUser,
+  isPlaceholderEmail,
+  PASSKEY_CODES,
+  placeholderEmail,
+  REAUTH_MINUTES,
+  safeRedirect,
+  usernameDraft,
+} from './rules'
+
+export { REAUTH_MINUTES }
 
 /** What an action answers: done, or Better Auth's code (or one of this module's) for the app to word. */
 export type AuthResult = { ok: true } | { ok: false; code: string; retryAfter?: number }
@@ -32,7 +44,7 @@ export async function authResult(action: () => Promise<unknown>): Promise<AuthRe
 export const AUTH_SERVER_CODES = {
   /** No signed-in person. */
   unauthorized: 'UNAUTHORIZED',
-  /** Deleting an account with a password, without giving it. */
+  /** Deleting an account with a password, without giving it or signing in with a passkey first. */
   passwordRequired: 'INVALID_PASSWORD',
   /**
    * Deleting an account without a password (made with Google) needs a sign-in from the last
@@ -77,6 +89,9 @@ export type AuthApi<Role extends string = string> = {
   deleteUser(input: Call<{ password?: string }>): Promise<unknown>
   isUsernameAvailable(input: Call<{ username: string }>): Promise<{ available: boolean }>
   updateUser(input: Call<{ username?: string; displayUsername?: string; name?: string }>): Promise<unknown>
+  /** standardAuthOptions' recent-passkey rules. */
+  recentPasskeySignIn?(input: { headers: Headers_ }): Promise<RecentPasskey>
+  newPasswordByPasskey?(input: Call<{ newPassword: string }>): Promise<unknown>
   /** Only with standardAuthOptions' `usernameChanges`. */
   usernameChangeStatus?(input: { headers: Headers_ }): Promise<{ nextChangeAt: string | null }>
   /** Only with standardAuthOptions' `askAddressOwner`. */
@@ -156,9 +171,6 @@ export type AdminUserRow<Role extends string = string> = {
   banned: boolean
   createdAt: string
 }
-
-/** How recent a sign-in must be to delete an account that has no password. */
-export const REAUTH_MINUTES = 5
 
 /** A password nobody chose: 18 random bytes as base64url (24 characters). */
 export function temporaryPassword(): string {
@@ -261,6 +273,19 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     const auth = await api()
     const headers = config.headers()
     return authResult(() => action(auth, headers))
+  }
+
+  /** What a passkey sign-in in this session allows. Nothing, without standardAuthOptions' rules. */
+  async function passkeyState(): Promise<RecentPasskey> {
+    const nothing = { recent: false as const, code: PASSKEY_CODES.required }
+    const auth = await api()
+    if (!auth.recentPasskeySignIn) return nothing
+    try {
+      return await auth.recentPasskeySignIn({ headers: config.headers() })
+    } catch (error) {
+      if (error instanceof APIError) return nothing
+      throw error
+    }
   }
 
   /** Runs an answer to the address question: where to go next, or a code. */
@@ -369,6 +394,28 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
           headers: config.headers(),
         }),
       )
+    },
+
+    /**
+     * Whether this session signed in with a passkey in the last `REAUTH_MINUTES`, so it may set a new password
+     * (`newPassword`) or delete the account without the old password. If not, `code` says why (PASSKEY_CODES).
+     */
+    async recentPasskey(): Promise<RecentPasskey> {
+      return passkeyState()
+    },
+
+    /**
+     * A new password for someone who forgot theirs, right after a passkey sign-in: the old one isn't asked.
+     * Works once per sign-in, and signs out the person's other devices.
+     */
+    async newPassword(input: { newPassword: string }): Promise<AuthResult> {
+      const me = await viewer({ fresh: true })
+      if (!me) return { ok: false, code: AUTH_SERVER_CODES.unauthorized }
+      const refused = await limited('/set-password', [`user:${me.id}`])
+      if (refused) return refused
+      const auth = await api()
+      if (!auth.newPasswordByPasskey) return { ok: false, code: PASSKEY_CODES.required }
+      return authResult(async () => auth.newPasswordByPasskey?.({ body: { newPassword: input.newPassword }, headers: config.headers() }))
     },
 
     /** A first password for an account made with Google (Better Auth refuses if it already has one). */
@@ -486,7 +533,8 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     /**
      * Deletes the signed-in person's account (the app's `beforeDeleteUser` removes what they saved).
      * The server decides from the account itself, never from what the page sends: an account with a
-     * password must give it; an account without one (made with Google) must have signed in within the
+     * password must give it, or have signed in with a passkey within the last `REAUTH_MINUTES`
+     * (`recentPasskey`); an account without one (made with Google) must have signed in within the
      * last `REAUTH_MINUTES` (REAUTH_REQUIRED otherwise: sign in with Google again, on the website or in
      * the app, then delete). A stolen session can't delete an account by typing its public username.
      */
@@ -500,8 +548,9 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
       if (refused) return refused
       if ((await signInMethods()).password) {
         const password = input.password
-        if (!password) return { ok: false, code: AUTH_SERVER_CODES.passwordRequired }
-        return authResult(() => auth.deleteUser({ body: { password }, headers }))
+        if (password) return authResult(() => auth.deleteUser({ body: { password }, headers }))
+        if (!(await passkeyState()).recent) return { ok: false, code: AUTH_SERVER_CODES.passwordRequired }
+        return authResult(() => auth.deleteUser({ body: {}, headers }))
       }
       const signedInAt = new Date(current.session.createdAt).getTime()
       if (!(Date.now() - signedInAt < REAUTH_MINUTES * 60_000)) return { ok: false, code: AUTH_SERVER_CODES.reauthRequired }

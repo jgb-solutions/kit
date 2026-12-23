@@ -99,13 +99,19 @@
           <span data-slot="search-term">{item.query}</span>
           {#if item.kind && headed && knownKind(item.kind)}<small data-slot="search-term-kind">{labelOf(item.kind)}</small>{/if}
         </a>
-        <!-- For a pointer. The keyboard has Delete on the highlighted one: a list of options can't hold buttons. -->
+        <!-- For a pointer: a list of options can't hold buttons. The keyboard has Delete, a screen reader the ones below. -->
         <button type="button" tabindex="-1" aria-hidden="true" title={text.remove(item.query)} data-slot="search-remove" onclick={() => (box.removeRecent(item.query), focus())}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </li>
     {/each}
   </ul>
+  <!-- For a screen reader on a phone, which has no Delete key. Not in the Tab order. -->
+  <div class="read-out">
+    {#each now.recent as item (item.query)}
+      <button type="button" tabindex="-1" onclick={() => (box.removeRecent(item.query), focus())}>{text.remove(item.query)}</button>
+    {/each}
+  </div>
 {:else if now.panel === 'suggestions'}
   {#if filters.length > 0 && now.found}
     <div bind:this={chips} role="radiogroup" aria-label={text.show} data-slot="search-kinds">
@@ -175,3 +181,14 @@
     {/if}
   </div>
 {/if}
+
+<style>
+  .read-out {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

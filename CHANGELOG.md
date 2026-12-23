@@ -2,6 +2,11 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- **`kit/search/svelte`:** with a screen reader on a phone, each recent search can be removed again, with a button of its own.
+- **`kit/search`:** a Mac's delete key removes the recent search that the arrows highlighted, in an empty box.
+
 ## 0.9.0-beta.15
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

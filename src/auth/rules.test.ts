@@ -17,7 +17,7 @@ import {
   defineRoles,
   isPlaceholderEmail,
   placeholderEmail,
-  usernameCandidates,
+  numberedUsernames,
   usernameFromName,
   usernameProblem,
 } from './rules'
@@ -30,18 +30,24 @@ describe('usernames', () => {
     expect(usernameProblem('Maria!')).toBe('characters')
   })
 
-  test('usernameFromName drops accents, joins words with dots, keeps room for a number', () => {
-    expect(usernameFromName('Marie-Ève Dupont', null, 'member')).toBe('marie.eve.dupont')
-    expect(usernameFromName('  ', 'jo.smith+tag@example.com', 'member')).toBe('jo.smithtag')
-    expect(usernameFromName('李', 'x@example.com', 'listener')).toBe('listener')
-    expect(usernameFromName('A'.repeat(60), null, 'member').length).toBe(25)
+  test('usernameFromName joins the name, without accents', () => {
+    expect(usernameFromName('Marie-Ève Côté')).toBe('marieevecote')
+    expect(usernameFromName("Seán O'Brien Jr.")).toBe('seanobrienjr')
+    expect(usernameFromName('Søren Łukasz Strauß')).toBe('sorenlukaszstrauss')
+    expect(usernameFromName('İpek Işık')).toBe('ipekisik')
+    expect(usernameFromName('李 Smith')).toBe('smith')
+    expect(usernameFromName('A'.repeat(60))).toBe('a'.repeat(25))
   })
 
-  test('usernameCandidates: the name, then 8 numbered ones', () => {
-    const candidates = usernameCandidates('maria', () => 0.5)
-    expect(candidates).toHaveLength(9)
-    expect(candidates[0]).toBe('maria')
-    expect(candidates[1]).toBe('maria5500')
+  test('usernameFromName gives nothing without a letter to use, or for an email address', () => {
+    for (const name of [null, undefined, '', '  ', '李小龙', 'Иван', '🎉', '12345', 'jo.smith@example.com'])
+      expect(usernameFromName(name)).toBe('')
+  })
+
+  test('numberedUsernames: the shortest numbers first, all valid', () => {
+    expect(numberedUsernames('maria', () => 0)).toEqual([10, 10, 10, 100, 100, 100, 1000, 1000, 1000].map((n) => `maria${n}`))
+    expect(numberedUsernames('maria', () => 0.9999).at(-1)).toBe('maria9999')
+    for (const name of numberedUsernames('a'.repeat(25))) expect(usernameProblem(name)).toBeNull()
   })
 })
 

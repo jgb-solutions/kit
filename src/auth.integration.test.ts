@@ -131,11 +131,11 @@ describe('standardAuthOptions with Better Auth', () => {
   test('an account made without a username gets one from its name, with a number when taken', async () => {
     const { auth } = await makeAuth()
     await auth.api.signUpEmail({
-      body: { name: 'Marie Dupont', username: 'marie.dupont', email: 'm1@example.com', password: 'correct horse battery' },
+      body: { name: 'Marie Dupont', username: 'mariedupont', email: 'm1@example.com', password: 'correct horse battery' },
     })
     const ctx = await auth.$context
     const created = await ctx.internalAdapter.createUser({ name: 'Marie Dupont', email: 'm2@example.com' }, { method: 'oauth' })
-    expect(created).toMatchObject({ username: expect.stringMatching(/^marie\.dupont\d{4}$/), role: 'user' })
+    expect(created).toMatchObject({ username: expect.stringMatching(/^mariedupont\d{2}$/), role: 'user' })
   })
 
   test('SIGN_UP=off closes sign-up', async () => {

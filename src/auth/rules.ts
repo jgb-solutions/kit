@@ -39,34 +39,29 @@ export function placeholderEmail(randomId: () => string = () => globalThis.crypt
   return `${randomId().replaceAll('-', '')}@${PLACEHOLDER_EMAIL_DOMAIN}`
 }
 
+/** Latin letters that carry no separate accent, so dropping accents would lose them: "Søren" is "soren", not "sren". */
+const PLAIN_LETTERS: Record<string, string> = { ø: 'o', œ: 'oe', æ: 'ae', ß: 'ss', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ħ: 'h', ı: 'i', ŋ: 'n' }
+
 /**
- * A username made from a person's name, for accounts made with Google: "Marie-Ève Dupont" →
- * "marie.eve.dupont". Accents dropped, spaces and dashes to dots, anything else out, short enough to
- * take a 4-digit number. The email's first part, then `fallback`, stand in when the name gives too little.
+ * The letters and digits of a person's name, joined: "Marie-Ève Côté" → "marieevecote" (owner,
+ * 2026-12-22: "It should be based on their name, characters added if it's not unique yet."). Accents
+ * dropped, short enough to take a 4-digit number. '' when the name has no Latin letter to use, or is an
+ * email address: a username is public, so it never holds any part of an address.
  */
-export function usernameFromName(name: string | null | undefined, email: string | null | undefined, fallback: string): string {
-  const clean = (text: string) =>
-    // Hermes (React Native) may lack normalize: accented letters are then dropped, not spelled plain.
-    (typeof text.normalize === 'function' ? text.normalize('NFKD') : text)
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[\s-]+/g, '.')
-      .replace(/[^a-z0-9_.]/g, '')
-      .replace(/\.{2,}/g, '.')
-      .replace(/^[._]+|[._]+$/g, '')
-      .slice(0, USERNAME.max - 5)
-      .replace(/[._]+$/g, '')
-  for (const source of [name ?? '', (email ?? '').split('@')[0] ?? '']) {
-    const base = clean(source)
-    if (base.length >= USERNAME.min) return base
-  }
-  return clean(fallback) || 'member'
+export function usernameFromName(name: string | null | undefined): string {
+  if (!name || name.includes('@')) return ''
+  const lower = name.toLowerCase()
+  // Hermes (React Native) may lack normalize: accented letters are then dropped, not spelled plain.
+  const joined = (typeof lower.normalize === 'function' ? lower.normalize('NFKD') : lower)
+    .replace(/[øœæßłđðþħıŋ]/g, (letter) => PLAIN_LETTERS[letter] ?? '')
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, USERNAME.max - 5)
+  return /[a-z]/.test(joined) ? joined : ''
 }
 
-/** The name, then the name with a 4-digit number (8 of them), to find one nobody has. */
-export function usernameCandidates(base: string, random: () => number = Math.random): string[] {
-  const numbered = Array.from({ length: 8 }, () => `${base}${Math.floor(1000 + random() * 9000)}`)
-  return [base, ...numbered]
+/** Three numbers each of 2, 3 and 4 digits after `base`, the shortest first, to find a username nobody has. */
+export function numberedUsernames(base: string, random: () => number = Math.random): string[] {
+  return [10, 100, 1000].flatMap((least) => Array.from({ length: 3 }, () => `${base}${Math.floor(least + random() * least * 9)}`))
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { RecentSearch, RecentSearches } from './recent'
+import { cleanQuery, type RecentSearch, type RecentSearches } from './recent'
 
 /** Suggestions of one kind, best first. */
 export type SearchGroup<Row> = { kind: string; rows: readonly Row[] }
@@ -100,8 +100,14 @@ export type SearchBox<Row, Extra = undefined> = {
 }
 
 const REMEMBERED = 100
-/** The field's own limit, also for a text that came in the page's address. */
-const LONGEST = 100
+
+/** The app checks its answers; this only makes sure that one of the wrong shape is a failure, and never breaks the box. */
+function checked<Row, Extra>(given: SearchAnswer<Row, Extra>): SearchAnswer<Row, Extra> {
+  const answer = { ...given, groups: given.groups.map((group) => ({ ...group })) }
+  for (const { rows } of answer.groups)
+    if (!Array.isArray(rows) || rows.some((row) => row === null || row === undefined)) throw new TypeError('an answer without rows')
+  return answer
+}
 
 export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row, Extra>): SearchBox<Row, Extra> {
   const { load, recent, minLetters = 2, pause = 150, keepPrevious = true, followPause = 300 } = options
@@ -116,31 +122,38 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
   let kind: string | null = null
   let active = -1
   let answer: SearchAnswer<Row, Extra> | null = null
+  /** The language of the last question. */
+  let asked = ''
   /** What `onFollow` was last told, or the page last gave. */
   let followed = text
   let timer: ReturnType<typeof setTimeout> | undefined
   let request: AbortController | undefined
   let shown = compute()
 
+  /** The chosen filter, while the page still has it. */
+  function kindOf() {
+    return kind !== null && kindsNow().includes(kind) ? kind : null
+  }
   function queryOf() {
-    return text.trim().slice(0, LONGEST)
+    return cleanQuery(text)
   }
 
   function compute(): SearchState<Row, Extra> {
     const query = queryOf()
     const list = recent?.list() ?? []
-    const asked = !options.onFollow && query.length >= minLetters && status !== 'idle'
-    const all = asked && answer ? answer.groups : []
+    const chosen = kindOf()
+    const showing = !options.onFollow && query.length >= minLetters && status !== 'idle'
+    const all = showing && answer ? answer.groups : []
     return {
       text,
       query,
       status,
-      panel: !opened ? null : query === '' ? (list.length > 0 ? 'recent' : null) : asked ? 'suggestions' : null,
-      kind,
+      panel: !opened ? null : query === '' ? (list.length > 0 ? 'recent' : null) : showing ? 'suggestions' : null,
+      kind: chosen,
       recent: list,
-      groups: all.filter((group) => group.rows.length > 0 && (kind === null || group.kind === kind)),
+      groups: all.filter((group) => group.rows.length > 0 && (chosen === null || group.kind === chosen)),
       found: all.some((group) => group.rows.length > 0),
-      extra: asked ? answer?.extra : undefined,
+      extra: showing ? answer?.extra : undefined,
       active,
     }
   }
@@ -150,6 +163,11 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     for (const listener of listeners) listener()
   }
   let unsubscribe: (() => void) | undefined
+  /** The list can change under the visitor (another tab): Enter must not run a search that wasn't highlighted. */
+  function recentChanged() {
+    if (shown.panel === 'recent') active = -1
+    changed()
+  }
 
   const rows = () => shown.groups.flatMap((group) => group.rows)
   const count = () => (shown.panel === 'recent' ? shown.recent.length : shown.panel === 'suggestions' ? rows().length : 0)
@@ -158,6 +176,15 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     clearTimeout(timer)
     request?.abort()
     request = undefined
+  }
+
+  /** A question on its way is given up, and asked again when the box is used again. */
+  function drop() {
+    if (request) {
+      status = 'idle'
+      answer = null
+    }
+    stop()
   }
 
   function remember(key: string, given: SearchAnswer<Row, Extra>) {
@@ -179,12 +206,16 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       answer = null
       return
     }
-    const key = `${options.language ?? ''} ${query.toLowerCase()}`
-    const known = answers.get(key)
+    const keyOf = () => `${(asked = options.language ?? '')} ${query.toLowerCase()}`
+    const known = answers.get(keyOf())
     if (known) {
-      answer = known
-      status = 'done'
-      return
+      try {
+        answer = checked(known)
+        status = 'done'
+        return
+      } catch {
+        answers.delete(keyOf())
+      }
     }
     if (!keepPrevious) answer = null
     const controller = new AbortController()
@@ -193,9 +224,9 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       status = 'loading'
       changed()
       try {
-        const given = await load(query, controller.signal)
-        // The app checks its answers; one of the wrong shape is a failure, never kept.
-        if (!given.groups.every((group) => Array.isArray(group.rows))) throw new TypeError('an answer without rows')
+        // Now, as `load` reads the page's language now.
+        const key = keyOf()
+        const given = checked(await load(query, controller.signal))
         remember(key, given)
         // Only the newest question's answer is shown.
         if (controller.signal.aborted) return
@@ -215,9 +246,9 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     }, pause)
   }
 
-  function follow(query: string) {
+  function follow(query: string, entered = false) {
     // One letter is on its way to being a word; an empty box shows everything again.
-    if (query === followed || query.length === 1) return
+    if (query === followed || (query.length === 1 && !entered)) return
     followed = query
     options.onFollow?.(query)
   }
@@ -229,16 +260,11 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
   }
 
   function search(query: string, chosen: string | null) {
-    // A question on its way is dropped, and asked again when the box is used again.
-    if (request) {
-      status = 'idle'
-      answer = null
-    }
-    stop()
+    drop()
     text = query
     if (query) recent?.add(query, chosen)
     close()
-    if (options.onFollow) follow(query)
+    if (options.onFollow) follow(query, true)
     else options.onSearch(query, chosen)
   }
 
@@ -259,7 +285,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     const row = rows()[index]
     if (row === undefined) return
     const query = queryOf()
-    recent?.add(query, kind)
+    recent?.add(query, kindOf())
     close()
     options.onOpen(row, query)
   }
@@ -267,7 +293,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
   return {
     state: () => shown,
     subscribe(listener) {
-      if (listeners.size === 0) unsubscribe = recent?.subscribe(changed)
+      if (listeners.size === 0) unsubscribe = recent?.subscribe(recentChanged)
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
@@ -275,6 +301,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       }
     },
     type(next) {
+      recent?.start()
       text = next
       opened = true
       active = -1
@@ -295,6 +322,11 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       recent?.start()
       if (opened) return
       opened = true
+      // The page speaks another language now: so should the suggestions.
+      if (answer && asked !== (options.language ?? '')) {
+        status = 'idle'
+        answer = null
+      }
       // Text that came with the page, or a question that was dropped: asked now.
       if (status === 'idle' && !options.onFollow) ask()
       changed()
@@ -346,7 +378,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       changed()
     },
     pick,
-    submit: () => search(queryOf(), kind),
+    submit: () => search(queryOf(), kindOf()),
     removeRecent(query) {
       active = -1
       recent?.remove(query)
@@ -357,6 +389,6 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       recent?.clear()
       changed()
     },
-    stop,
+    stop: drop,
   }
 }

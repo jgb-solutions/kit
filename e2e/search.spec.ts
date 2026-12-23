@@ -156,6 +156,10 @@ test('when the pop-up can’t be fetched, the box still searches', async ({ page
   page.on('pageerror', (error) => errors.push(error.message))
   const box = await open(page)
   await box.pressSequentially('marina')
+  await page.waitForTimeout(400)
+  // What nobody sees is never chosen.
+  await expect(box).toHaveAttribute('aria-expanded', 'false')
+  await box.press('ArrowDown')
   await box.press('Enter')
   await expect(went(page)).toHaveText('/search?q=marina')
   await expect(page.getByRole('listbox')).toHaveCount(0)

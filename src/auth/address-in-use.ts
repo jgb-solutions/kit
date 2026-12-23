@@ -306,12 +306,8 @@ export function addressInUse(options: AddressInUseOptions) {
         // address really moves, neither has any effect.
         await forgetNotes()
         for (const note of notes) await internalAdapter.createVerificationValue(note)
-        try {
-          await change(context, holder.user, { email: placeholder })
-        } catch (error) {
-          await forgetNotes()
-          throw error
-        }
+        // Refused here, the notes stay: another browser's "no" may have just won, and they are its notes too.
+        await change(context, holder.user, { email: placeholder })
         try {
           await finish(ctx, question)
         } catch (error) {

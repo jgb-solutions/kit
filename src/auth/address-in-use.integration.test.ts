@@ -482,6 +482,19 @@ describe('when something goes wrong halfway (security review, 2026-12-22)', () =
     }
   })
 
+  test('"no" twice at once from two browsers: one new account, and the first is still told and still gets in', async () => {
+    const { ana, other, first, users, browser } = await asked()
+    const twin = browser()
+    await twin.google(ANA)
+    const answers = await Promise.all([ana.post('/google-address/new'), twin.post('/google-address/new')])
+    expect(answers.filter(({ status }) => status === 200)).toHaveLength(1)
+    expect(users()).toBe(2)
+    expect(await other.accounts.addressNotice()).toBe(true)
+    const later = browser()
+    expect((await later.signIn('ana@example.com')).status).toBe(200)
+    expect(await later.me()).toBe(first)
+  })
+
   test('"no" lands while "yes" is being checked: "yes" is refused and changes nothing', async () => {
     const { auth, ana, first, row, waysIn, browser } = await asked()
     const twin = browser()

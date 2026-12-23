@@ -2,7 +2,9 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
-## Unreleased
+## 0.9.0-beta.15
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1.
 
 - **`kit/search` and `kit/search/svelte`: one search box for every site** (tracker #198). Suggestions as you type, grouped by kind with the best group first; filters by click or Alt+1 to 9; recent searches, kept in the browser only; arrows, Enter and Escape. A plain form without JavaScript. Words in English, French and Spanish; an app can pass its own.
   - `kit/search` is the logic, with no framework and no dependency. `kit/search/svelte` draws it (Svelte 5.40 or newer, a new optional peer). React comes next.
@@ -15,6 +17,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - **To adopt:** an app that copied these styles deletes its copy and imports the two files.
   - **Its look:** a dark top bar in both schemes, 13 px text, flat white cards, the list's views inside its card, the back link on a line of its own. kit/ui's buttons, fields and menus take the bar's colours when they are on it.
   - `account` is the place for an app's own buttons (a theme switch, the person's name). `nav.links` holds ways out of the admin, and a badge can have a `badgeTone`.
+  - Short messages at the bottom stand out in dark mode too: a lighter background and a visible border.
 - **`kit/tokens/themes/admin.css`:** lighter `muted` and `accent` greys and a lighter dark sidebar, for that look.
 - **Fixed, `kit/ui`:** radio buttons looked chosen while none of their group was.
 - **`fetchProducts` and `fetchProductsFeed` work on Cloudflare Workers whatever the compatibility date.** They asked fetch for `redirect: 'error'`, which Workers refuse before 2026-12-22, so every call failed there. They now ask for `manual` and refuse a redirect themselves, as `kit/speed` does. Nothing changes on Bun, in browsers or in the mobile apps.

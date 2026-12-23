@@ -22,8 +22,10 @@
   max-width: min(32rem, calc(100vw - 2 * var(--space-3)));
   min-height: var(--control-lg);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  /* On a dark page, lighter than it, with a border of 3:1 or more. */
+  border: 1px solid light-dark(#1a1a1a, oklch(62% 0 0));
   border-radius: var(--radius-card);
-  background: #1a1a1a;
+  background: light-dark(#1a1a1a, oklch(33% 0 0));
   color: #fff;
   font-weight: 500;
   box-shadow: var(--elevation-3);
@@ -31,6 +33,7 @@
   animation: admin-toast-in var(--duration-popover) var(--easing-out);
 }
 :where([data-slot='admin-toast'][data-tone='error']) {
+  border-color: transparent;
   background: var(--destructive);
   color: var(--destructive-foreground);
 }

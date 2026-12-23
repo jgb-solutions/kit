@@ -67,12 +67,14 @@
     ...(answers ? { answers } : {}),
     ...(onFollow ? { onFollow: (typed: string) => onFollow?.(typed) } : {}),
   })
+  let Panel = $state.raw<Component<ComponentProps<typeof SearchPanel<Row, Extra>>> | null>(null)
   const subscribe = createSubscriber((update) => box.subscribe(update))
   const now = $derived.by(() => {
     subscribe()
     return box.state()
   })
-  const shown = $derived(now.panel !== null)
+  /** Open, and drawn: until the pop-up's code is here, the arrows and Enter must not act on what nobody sees. */
+  const shown = $derived(now.panel !== null && Panel !== null)
 
   // The page's address can bring another query (Back, a link).
   // Not on the first run: what was typed before the page's code ran would be lost.
@@ -86,7 +88,6 @@
   $effect(() => box.stop)
 
   let input = $state<HTMLInputElement>()
-  let Panel = $state.raw<Component<ComponentProps<typeof SearchPanel<Row, Extra>>> | null>(null)
 
   let loading = false
   /** Once. If it can't be fetched, the form still searches, and the next use tries again. */
@@ -161,7 +162,7 @@
     class={inputClass}
     onfocus={() => (box.open(), void loadPanel())}
     onkeydown={(event) => {
-      if (box.key(event)) event.preventDefault()
+      if ((Panel || event.key === 'Escape') && box.key(event)) event.preventDefault()
     }}
     placeholder={placeholder ?? text.placeholder}
     aria-label={text.label}
@@ -177,7 +178,7 @@
   />
   {#each Object.entries(hidden) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
   {@render children?.()}
-  <div data-slot="search-panel" hidden={!shown || !Panel}>
+  <div data-slot="search-panel" hidden={!shown}>
     {#if Panel && shown}
       <Panel {box} state={now} {listId} {text} {kinds} {icon} {row} {rowHref} {rowKey} {rowLabel} {before} {after} {announce} {allText} {searchHref} {allHref} {go} remember={recent} {focus} />
     {/if}

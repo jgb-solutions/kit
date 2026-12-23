@@ -24,15 +24,24 @@ export type RecentSearchesOptions = {
   kinds?: readonly string[]
 }
 
-const LONGEST = 100
+/** The field's own limit, also for a text that came in the page's address or from the storage. */
+export const LONGEST = 100
+/** A text as it is searched: trimmed, cut, and without half characters (which encodeURIComponent refuses). */
+export const cleanQuery = (text: string) =>
+  text
+    .trim()
+    .slice(0, LONGEST)
+    .replace(/[\ud800-\udfff]/gu, '')
+    .trim()
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 /** One stored search: a plain text, or `{ q, type }` when it has a filter. The visitor can edit the storage, so it's checked. */
 function read(value: unknown, kinds: readonly string[] | undefined): RecentSearch | null {
   const raw = typeof value === 'object' && value !== null ? (value as { q?: unknown; type?: unknown }) : { q: value, type: undefined }
   if (typeof raw.q !== 'string') return null
-  const query = raw.q.trim()
-  if (!query || query.length > LONGEST) return null
+  if (raw.q.trim().length > LONGEST) return null
+  const query = cleanQuery(raw.q)
+  if (!query) return null
   const known = typeof raw.type === 'string' && (!kinds || kinds.includes(raw.type))
   return known ? { query, kind: raw.type as string } : { query }
 }
@@ -51,9 +60,9 @@ export function recentSearches({ key, max = 8, kinds }: RecentSearchesOptions): 
       if (!Array.isArray(value)) return []
       const found: RecentSearch[] = []
       for (const item of value) {
+        if (found.length >= max) break
         const search = read(item, kinds)
         if (search && !found.some((other) => same(other.query, search.query))) found.push(search)
-        if (found.length === max) break
       }
       return found
     } catch {
@@ -88,8 +97,9 @@ export function recentSearches({ key, max = 8, kinds }: RecentSearchesOptions): 
     list: () => list,
     start,
     add(typed, kind) {
-      const query = typed.trim()
-      if (query.length < 2 || query.length > LONGEST) return
+      if (typed.trim().length > LONGEST) return
+      const query = cleanQuery(typed)
+      if (query.length < 2) return
       start()
       write([kind ? { query, kind } : { query }, ...list.filter((item) => !same(item.query, query))].slice(0, max))
     },

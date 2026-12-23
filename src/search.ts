@@ -3,5 +3,5 @@
  * components, or an app's own markup, draw `state` and call the actions.
  */
 export * from './search/box'
-export * from './search/recent'
+export { recentSearches, type RecentSearch, type RecentSearches, type RecentSearchesOptions } from './search/recent'
 export * from './search/text'

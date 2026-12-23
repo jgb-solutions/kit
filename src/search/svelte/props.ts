@@ -33,7 +33,7 @@ export type SearchBoxProps<Row, Extra = undefined> = {
   /** An icon for each of them, and for `all`. */
   icon?: Snippet<[kind: string]> | undefined
   /**
-   * Runs once, with the pop-up's code, on first use; the pop-up waits for it. For the parts of a row that needn't be in
+   * Runs with the pop-up's code, on first use (again if one of them couldn't be fetched); the pop-up waits for it. For the parts of a row that needn't be in
    * the page's first load (the README has an example).
    */
   prepare?: (() => Promise<unknown>) | undefined

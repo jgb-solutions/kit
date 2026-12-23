@@ -5,6 +5,8 @@ export type SearchText = {
   recent: string
   clear: string
   remove: (query: string) => string
+  /** Read with a recent search: its remove button is for a pointer only. */
+  removeHint: string
   suggestions: string
   /** The group of filters. */
   show: string
@@ -23,6 +25,7 @@ export const SEARCH_TEXT_EN: SearchText = {
   recent: 'Recent searches',
   clear: 'Clear all',
   remove: (query) => `Remove “${query}”`,
+  removeHint: 'Press Delete to remove it.',
   suggestions: 'Suggestions',
   show: 'Show',
   all: 'All',
@@ -39,6 +42,7 @@ export const SEARCH_TEXT_FR: SearchText = {
   recent: 'Recherches récentes',
   clear: 'Tout effacer',
   remove: (query) => `Retirer « ${query} »`,
+  removeHint: 'Appuyez sur Suppr pour la retirer.',
   suggestions: 'Suggestions',
   show: 'Afficher',
   all: 'Tout',
@@ -55,6 +59,7 @@ export const SEARCH_TEXT_ES: SearchText = {
   recent: 'Búsquedas recientes',
   clear: 'Borrar todo',
   remove: (query) => `Quitar «${query}»`,
+  removeHint: 'Pulse Suprimir para quitarla.',
   suggestions: 'Sugerencias',
   show: 'Mostrar',
   all: 'Todo',

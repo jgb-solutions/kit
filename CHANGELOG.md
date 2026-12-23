@@ -8,6 +8,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - Styles: `kit/admin/frame.css` (the frame and its toasts) and `kit/admin/list.css`, on top of `kit/tokens.css`, `kit/tokens/themes/admin.css` and `kit/ui/core.css`.
   - They hang on `data-slot` attributes only, so an admin that isn't React can use the stylesheets with the same markup.
   - **To adopt:** an app that copied these styles deletes its copy and imports the two files.
+- **`fetchProducts` and `fetchProductsFeed` work on Cloudflare Workers whatever the compatibility date.** They asked fetch for `redirect: 'error'`, which Workers refuse before 2026-12-22, so every call failed there. They now ask for `manual` and refuse a redirect themselves, as `kit/speed` does. Nothing changes on Bun, in browsers or in the mobile apps.
 
 ## 0.9.0-beta.14
 

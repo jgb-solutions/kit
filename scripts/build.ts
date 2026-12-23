@@ -72,6 +72,15 @@ await Bun.write('dist/tokens/themes/neutral.css', themeCss(neutralTheme))
 await Bun.write('dist/tokens/themes/admin.css', themeCss(adminTheme, { scope: ADMIN_THEME_SCOPE }))
 await Bun.write('dist/tokens/tailwind.css', await Bun.file('src/tokens/tailwind.css').text())
 
+// kit/search: its stylesheet, and the Svelte components as written, which the app's own Svelte compiles. Their
+// imports name the built files: `../../search.ts` in here is `../../search.js` there, one module for app and box.
+await Bun.write('dist/search.css', Bun.file('src/search/styles.css'))
+for (const name of ['SearchBox.svelte', 'SearchPanel.svelte', 'index.js']) {
+  const source = await Bun.file(`src/search/svelte/${name}`).text()
+  await Bun.write(`dist/search/svelte/${name}`, source.replace(/(from '\.[^']*)\.ts'/g, "$1.js'"))
+}
+await Bun.write('dist/search/svelte/index.d.ts', Bun.file('src/search/svelte/public.d.ts'))
+
 const types = Bun.spawnSync(['bunx', 'tsc', '-p', 'tsconfig.build.json'], { stdout: 'inherit', stderr: 'inherit' })
 if (types.exitCode !== 0) process.exit(types.exitCode ?? 1)
 console.log(`Built ${result.outputs.length} module(s) and their types in dist/.`)

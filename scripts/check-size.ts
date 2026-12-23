@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { sveltePlugin } from './svelte-plugin'
 
 const kB = (bytes: number) => `${(bytes / 1024).toFixed(2)} kB`
 const rows: { what: string; size: number; budget: number }[] = []
@@ -22,6 +23,7 @@ const FILES: [path: string, budget: number][] = [
   ['dist/ui/core.css', 8 * 1024],
   ['dist/ui/overlays.css', 4 * 1024],
   ['dist/ui/patterns.css', 4 * 1024],
+  ['dist/search.css', 2 * 1024],
 ]
 for (const [path, budget] of FILES) {
   if (!existsSync(path)) {
@@ -88,6 +90,36 @@ await cost(
   `import { nativeTheme, neutralTheme } from ${tokens}; globalThis.__keep = [nativeTheme, neutralTheme]`,
   3 * 1024,
 )
+
+// kit/search/svelte: what the box adds to a Svelte app's first load, then what its pop-up adds on first use. Svelte's
+// own code is left out: the app has it. (Its words in three languages are in the first number.)
+{
+  const dir = mkdtempSync(join(tmpdir(), 'kit-size-'))
+  await Bun.write(
+    join(dir, 'entry.js'),
+    `import { SearchBox } from ${JSON.stringify(resolve('dist/search/svelte/index.js'))}; globalThis.__keep = SearchBox`,
+  )
+  const result = await Bun.build({
+    entrypoints: [join(dir, 'entry.js')],
+    outdir: join(dir, 'out'),
+    minify: true,
+    splitting: true,
+    target: 'browser',
+    format: 'esm',
+    external: ['svelte', 'svelte/*'],
+    plugins: [sveltePlugin('client')],
+  })
+  // The pop-up is whatever holds its parts and isn't the entry.
+  const sizes = { box: 0, popup: 0 }
+  for (const file of result.outputs) {
+    const code = await file.text()
+    sizes[file.kind !== 'entry-point' && code.includes('search-recent') ? 'popup' : 'box'] += gzipSync(code).length
+  }
+  rows.push({ what: 'kit/search/svelte: the box', size: sizes.box, budget: 5 * 1024 })
+  rows.push({ what: 'kit/search/svelte: its pop-up, on first use', size: sizes.popup, budget: 3 * 1024 })
+  if (!sizes.popup) problems.push("kit/search/svelte: the pop-up isn't a file of its own")
+  rmSync(dir, { recursive: true, force: true })
+}
 
 // Menus, popovers and tooltips, with UI SDK bundled in: what the lazy chunk costs once it does load.
 const overlays = JSON.stringify(resolve('dist/ui/overlays.js'))

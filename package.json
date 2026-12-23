@@ -123,6 +123,12 @@
       "types": "./dist/search.d.ts",
       "import": "./dist/search.js"
     },
+    "./search.css": "./dist/search.css",
+    "./search/svelte": {
+      "types": "./dist/search/svelte/index.d.ts",
+      "svelte": "./dist/search/svelte/index.js",
+      "default": "./dist/search/svelte/index.js"
+    },
     "./products": {
       "types": "./dist/products.d.ts",
       "import": "./dist/products.js"
@@ -184,6 +190,7 @@
   "scripts": {
     "build": "bun scripts/build.ts",
     "typecheck": "bun check",
+    "check:svelte": "bun --bun svelte-check --tsconfig ./tsconfig.svelte.json --fail-on-warnings",
     "test": "bun test src",
     "format": "bun fmt .",
     "format:check": "bun fmt --check .",
@@ -221,9 +228,13 @@
     "@bufbuild/protobuf": ">=2.17.0 <3",
     "@connectrpc/connect": ">=2.3.0 <3",
     "@connectrpc/connect-web": ">=2.3.0 <3",
-    "openapi-fetch": ">=0.17.0 <0.18"
+    "openapi-fetch": ">=0.17.0 <0.18",
+    "svelte": ">=5.40 <6"
   },
   "peerDependenciesMeta": {
+    "svelte": {
+      "optional": true
+    },
     "better-auth": {
       "optional": true
     },
@@ -291,6 +302,8 @@
     "react-native": "0.88.1",
     "react-native-svg": "15.16.2",
     "react-native-web": "0.21.4",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "workerd": "1.20261217.1"

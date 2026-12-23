@@ -13,6 +13,8 @@ export type SearchAnswer<Row, Extra = undefined> = {
 }
 
 export type SearchBoxOptions<Row, Extra = undefined> = {
+  /** The text it starts with: the page's own query. */
+  text?: string
   /**
    * Asks for suggestions. Throw when there is no good answer: the box says so, and Enter still searches. Check what
    * the address sent before returning it. `signal` is aborted by the next letter.
@@ -100,18 +102,20 @@ export type SearchBox<Row, Extra = undefined> = {
 const REMEMBERED = 100
 
 export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row, Extra>): SearchBox<Row, Extra> {
-  const { load, recent, kinds = [], language = '', minLetters = 2, pause = 150, keepPrevious = true, followPause = 300 } = options
+  const { load, recent, minLetters = 2, pause = 150, keepPrevious = true, followPause = 300 } = options
+  // Read each time: a component gives them as getters, and a page can change them.
+  const kindsNow = () => options.kinds ?? []
   const answers = options.answers ?? new Map<string, SearchAnswer<Row, Extra>>()
   const listeners = new Set<() => void>()
 
-  let text = ''
+  let text = options.text ?? ''
   let opened = false
   let status: SearchState<Row, Extra>['status'] = 'idle'
   let kind: string | null = null
   let active = -1
   let answer: SearchAnswer<Row, Extra> | null = null
   /** What `onFollow` was last told, or the page last gave. */
-  let followed = ''
+  let followed = text
   let timer: ReturnType<typeof setTimeout> | undefined
   let request: AbortController | undefined
   let shown = compute()
@@ -171,7 +175,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       answer = null
       return
     }
-    const key = `${language} ${query.toLowerCase()}`
+    const key = `${options.language ?? ''} ${query.toLowerCase()}`
     const known = answers.get(key)
     if (known) {
       answer = known
@@ -228,7 +232,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
   }
 
   function choose(next: string | null) {
-    kind = next !== null && kinds.includes(next) ? next : null
+    kind = next !== null && kindsNow().includes(next) ? next : null
     active = -1
     changed()
   }
@@ -237,7 +241,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     if (shown.panel === 'recent') {
       const item = shown.recent[index]
       if (!item) return
-      kind = item.kind && kinds.includes(item.kind) ? item.kind : null
+      kind = item.kind && kindsNow().includes(item.kind) ? item.kind : null
       search(item.query, kind)
       return
     }
@@ -288,6 +292,7 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
     key(event) {
       // Enter and the arrows belong to the keyboard while it composes (Chinese, Japanese, Korean).
       if (event.isComposing) return false
+      const kinds = kindsNow()
       if (event.key === 'Escape') {
         // Closes the list and keeps the text: browsers would clear the field.
         if (shown.panel === null) return false
@@ -310,6 +315,11 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
         if (shown.panel === null) return false
         if (total > 0) active = event.key === 'ArrowDown' ? (active + 1) % total : active <= 0 ? total - 1 : active - 1
         changed()
+        return true
+      }
+      const highlighted = event.key === 'Delete' && shown.panel === 'recent' ? shown.recent[active] : undefined
+      if (highlighted) {
+        this.removeRecent(highlighted.query)
         return true
       }
       if (event.key === 'Enter' && active >= 0 && active < count()) {

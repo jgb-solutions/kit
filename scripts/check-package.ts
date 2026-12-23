@@ -18,6 +18,7 @@
  *   IDs (Access AUD tags, account IDs), no addresses outside example.com (README, "What never goes in").
  */
 import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import pkg from '../package.json'
 import { entrypoints } from './entrypoints'
 
@@ -76,6 +77,7 @@ const OPTIONAL_PEERS = [
   '@connectrpc/connect',
   '@connectrpc/connect-web',
   'openapi-fetch',
+  'svelte',
 ]
 /** Modules that only load inside their platform: React Native's own code doesn't run in Bun, so they're checked by their imports alone. */
 const NOT_LOADED_HERE: Record<string, string[]> = {
@@ -168,6 +170,24 @@ for (const [module, prefix] of [
       if (part && !scoped.test(part)) problems.push(`${module}/styles.css: "${part}" isn't scoped to ${module} (.${prefix}-…)`)
 }
 
+// kit/search/svelte: published as written. Every import names a file that is there, or Svelte.
+for (const name of ['index.js', 'index.d.ts', 'props.d.ts', 'SearchBox.svelte', 'SearchPanel.svelte']) {
+  const path = `dist/search/svelte/${name}`
+  if (!existsSync(path)) {
+    problems.push(`${path} is missing (bun run build)`)
+    continue
+  }
+  for (const [, type, specifier] of readFileSync(path, 'utf8').matchAll(/\bimport?(\s+type\b)?[^'\n]*?'([^']+)'/g)) {
+    if (!specifier!.startsWith('.')) {
+      if (packageOf(specifier!) !== 'svelte') problems.push(`${path}: imports ${specifier}, which it may not`)
+      continue
+    }
+    const file = join('dist/search/svelte', specifier!)
+    const found = [file, ...(type ? [file.replace(/\.js$/, '.d.ts'), `${file}.d.ts`] : [])].some((one) => existsSync(one))
+    if (!found) problems.push(`${path}: ${specifier} is not in the package`)
+  }
+}
+
 // kit/tokens and kit/ui: the stylesheets an app imports, and what they may contain.
 for (const path of [
   'dist/tokens.css',
@@ -188,7 +208,7 @@ for (const path of ['dist/tokens.css', 'dist/tokens/themes/neutral.css', 'dist/t
   for (const [, property] of css.matchAll(/[{;]\s*([\w-]+)\s*:/g))
     if (!property!.startsWith('--') && property !== 'color-scheme') problems.push(`${path}: sets ${property}, which is not a token`)
 }
-for (const sheet of ['dist/ui/core.css', 'dist/ui/overlays.css', 'dist/ui/patterns.css']) {
+for (const sheet of ['dist/ui/core.css', 'dist/ui/overlays.css', 'dist/ui/patterns.css', 'dist/search.css']) {
   if (!existsSync(sheet)) {
     problems.push(`${sheet} is missing (bun run build)`)
     continue
@@ -281,7 +301,7 @@ if (pack.exitCode !== 0) problems.push(`bun pm pack failed: ${pack.stderr.toStri
 const files = [...pack.stdout.toString().matchAll(/^packed\s+\S+\s+(\S+)$/gm)].map((match) => match[1]!)
 if (files.length === 0) problems.push('bun pm pack listed no files')
 const publishable =
-  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|dist\/search\.css|dist\/search\/svelte\/Search(Box|Panel)\.svelte|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
 for (const file of files) if (!publishable.test(file)) problems.push(`the tarball would include ${file}`)
 
 const forbidden: [RegExp, string][] = [

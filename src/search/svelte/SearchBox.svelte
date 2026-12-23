@@ -1,0 +1,166 @@
+<script lang="ts" generics="Row, Extra">
+  import type { Component, ComponentProps } from 'svelte'
+  import { createSubscriber } from 'svelte/reactivity'
+  import { SEARCH_TEXT, searchBox } from '../../search.ts'
+  import type { SearchBoxProps } from './props.ts'
+  import type SearchPanel from './SearchPanel.svelte'
+
+  /**
+   * The search box: a plain GET form that works before the page's JavaScript and without it, with an ARIA combobox on
+   * top. Empty, it lists the visitor's recent searches; typing shows suggestions under it. What it does is kit/search;
+   * this draws it, on `data-slot` parts (kit/search.css, or the app's own styles). The pop-up's code loads on first use.
+   */
+  let {
+    load,
+    action,
+    searchHref,
+    allHref,
+    rowHref,
+    rowKey,
+    rowLabel,
+    go,
+    row,
+    kinds = [],
+    icon,
+    before,
+    after,
+    announce,
+    allText,
+    text = SEARCH_TEXT.en,
+    placeholder,
+    query = '',
+    recent,
+    language = '',
+    minLetters,
+    pause,
+    keepPrevious,
+    answers,
+    onFollow,
+    hidden = {},
+    class: className,
+    inputClass,
+    iconClass,
+    children,
+  }: SearchBoxProps<Row, Extra> = $props()
+
+  const id = $props.id()
+  const listId = `${id}-list`
+
+  // Settings are read once; what a page can change under the box is a getter or a call.
+  // svelte-ignore state_referenced_locally
+  const box = searchBox<Row, Extra>({
+    text: query,
+    load: (typed, signal) => load(typed, signal),
+    onOpen: (chosen) => go(rowHref(chosen)),
+    onSearch: (typed, kind) => go(searchHref(typed, kind)),
+    recent,
+    get kinds() {
+      return kinds.map((option) => option.kind)
+    },
+    get language() {
+      return language
+    },
+    ...(minLetters === undefined ? {} : { minLetters }),
+    ...(pause === undefined ? {} : { pause }),
+    ...(keepPrevious === undefined ? {} : { keepPrevious }),
+    ...(answers ? { answers } : {}),
+    ...(onFollow ? { onFollow: (typed: string) => onFollow?.(typed) } : {}),
+  })
+  const subscribe = createSubscriber((update) => box.subscribe(update))
+  const now = $derived.by(() => {
+    subscribe()
+    return box.state()
+  })
+  const shown = $derived(now.panel !== null)
+
+  // The page's address can bring another query (Back, a link).
+  $effect(() => box.setText(query))
+  $effect(() => box.stop)
+
+  let input = $state<HTMLInputElement>()
+  let Panel = $state.raw<Component<ComponentProps<typeof SearchPanel<Row, Extra>>> | null>(null)
+
+  function loadPanel() {
+    if (!Panel) void import('./SearchPanel.svelte').then((module) => (Panel = module.default as unknown as typeof Panel))
+  }
+
+  function type(typed: string) {
+    loadPanel()
+    box.type(typed)
+  }
+
+  /** Puts the cursor in the box, without scrolling the page to it. */
+  export function focus() {
+    input?.focus({ preventScroll: true })
+  }
+
+  /** Closes the pop-up when the focus leaves the form; a press beside its links and buttons keeps the focus in the field. */
+  function closeOnLeave(form: HTMLFormElement) {
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && form.contains(event.relatedTarget)) return
+      // A moment later: the focus also leaves while Svelte removes the focused element, when nothing may change.
+      queueMicrotask(() => box.close())
+    }
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.target instanceof Element && !event.target.closest('a, button, input, select, textarea')) event.preventDefault()
+    }
+    form.addEventListener('focusout', onFocusOut)
+    form.addEventListener('mousedown', onMouseDown)
+    return () => {
+      form.removeEventListener('focusout', onFocusOut)
+      form.removeEventListener('mousedown', onMouseDown)
+    }
+  }
+</script>
+
+<form
+  role="search"
+  {action}
+  data-slot="search"
+  data-open={shown || undefined}
+  class={className}
+  onsubmit={(event) => {
+    event.preventDefault()
+    if (now.query) box.submit()
+  }}
+  {@attach closeOnLeave}
+>
+  <svg data-slot="search-icon" class={iconClass} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"
+    ><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg
+  >
+  <input
+    bind:this={input}
+    id="{id}-input"
+    bind:value={
+      () => now.text,
+      // Text typed before the page's code ran arrives here too: shown, and asked for only if the visitor is still in it.
+      (typed) => (document.activeElement?.id === `${id}-input` ? type(typed) : box.setText(typed))
+    }
+    name="q"
+    type="search"
+    data-slot="search-input"
+    class={inputClass}
+    onfocus={() => (box.open(), loadPanel())}
+    onkeydown={(event) => {
+      if (box.key(event)) event.preventDefault()
+    }}
+    placeholder={placeholder ?? text.placeholder}
+    aria-label={text.label}
+    maxlength="100"
+    autocomplete="off"
+    spellcheck="false"
+    enterkeyhint="search"
+    role="combobox"
+    aria-autocomplete="list"
+    aria-expanded={shown}
+    aria-controls={listId}
+    aria-activedescendant={shown && now.active >= 0 ? `${listId}-${now.active}` : undefined}
+  />
+  {#each Object.entries(hidden) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+  {@render children?.()}
+  <div data-slot="search-panel" hidden={!shown || !Panel}>
+    {#if Panel && shown}
+      <Panel {box} state={now} {listId} {text} {kinds} {icon} {row} {rowHref} {rowKey} {rowLabel} {before} {after} {announce} {allText} {searchHref} {allHref} {go} remember={recent} {focus} />
+    {/if}
+  </div>
+</form>

@@ -1,0 +1,45 @@
+.demo-search-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-block-end: var(--space-10);
+  font-size: var(--font-size-base);
+}
+.demo-search-top strong {
+  flex: none;
+}
+.demo-search-top form {
+  flex: 1;
+  max-width: 32rem;
+}
+.demo-search-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-chip);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-weight: 700;
+}
+.demo-search-picture[data-kind='artist'] {
+  border-radius: 50%;
+}
+.demo-search-text {
+  min-width: 0;
+}
+.demo-search-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.demo-search-text small {
+  color: var(--muted-foreground);
+}
+@media (max-width: 639px) {
+  .demo-search-top strong {
+    display: none;
+  }
+}

@@ -1,0 +1,362 @@
+import type { RecentSearch, RecentSearches } from './recent'
+
+/** Suggestions of one kind, best first. */
+export type SearchGroup<Row> = { kind: string; rows: readonly Row[] }
+
+/** What an app's `load` answers: its groups in the order to show them (the best group first). */
+export type SearchAnswer<Row, Extra = undefined> = {
+  groups: readonly SearchGroup<Row>[]
+  /** Anything else the app shows with them (a total, "did you mean"). */
+  extra?: Extra
+  /** False for an answer that isn't worth keeping (a limit was reached). */
+  keep?: boolean
+}
+
+export type SearchBoxOptions<Row, Extra = undefined> = {
+  /** The text it starts with: the page's own query. */
+  text?: string
+  /**
+   * Asks for suggestions. Throw when there is no good answer: the box says so, and Enter still searches. Check what
+   * the address sent before returning it. `signal` is aborted by the next letter.
+   */
+  load: (query: string, signal: AbortSignal) => Promise<SearchAnswer<Row, Extra>>
+  /** A suggestion was chosen: go to its page. */
+  onOpen: (row: Row, query: string) => void
+  /** A whole search (Enter, "See all", a recent one): go to the results, with the filter. */
+  onSearch: (query: string, kind: string | null) => void
+  recent?: RecentSearches | undefined
+  /** The filters after "All", in order. None: no filters. */
+  kinds?: readonly string[]
+  /** The page's language: answers of one are never shown in another. */
+  language?: string
+  /** Letters before it asks (2: many Chinese, Japanese and Korean names are that short). */
+  minLetters?: number
+  /** How long typing must rest before it asks, in milliseconds. */
+  pause?: number
+  /** Keep showing the last suggestions until the next ones arrive (the default), or empty the list at each letter. */
+  keepPrevious?: boolean
+  /** Answers already given, so that typing back and forth doesn't ask again. Pass one Map to share it between boxes. */
+  answers?: Map<string, SearchAnswer<Row, Extra>>
+  /**
+   * On the results page, which already shows what's found: no suggestions, and this is told what is typed after
+   * `followPause`, to update the page.
+   */
+  onFollow?: ((query: string) => void) | undefined
+  followPause?: number
+}
+
+export type SearchState<Row, Extra = undefined> = {
+  text: string
+  /** `text` without the spaces around it. */
+  query: string
+  status: 'idle' | 'loading' | 'done' | 'error'
+  /** What the pop-up shows. */
+  panel: 'recent' | 'suggestions' | null
+  /** The chosen filter; null is "All". */
+  kind: string | null
+  recent: readonly RecentSearch[]
+  /** The groups shown, with the filter applied. Their rows, one after the other, are what the arrows walk through. */
+  groups: readonly SearchGroup<Row>[]
+  /** Any suggestion at all, whatever the filter. */
+  found: boolean
+  extra: Extra | undefined
+  /** The highlighted row, counted through all groups; -1 for none. */
+  active: number
+}
+
+/** The parts of a KeyboardEvent the box reads. */
+export type SearchKey = {
+  key: string
+  code: string
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+  isComposing?: boolean
+}
+
+export type SearchBox<Row, Extra = undefined> = {
+  /** The same object until something changes (React's useSyncExternalStore needs that). */
+  state(): SearchState<Row, Extra>
+  subscribe(listener: () => void): () => void
+  /** The visitor typed. */
+  type(text: string): void
+  /** The page has another query (Back, a link): shown in the box without opening or asking. */
+  setText(text: string): void
+  /** The field took the focus. */
+  open(): void
+  close(): void
+  /** A key in the field. True: the box used it, so call `preventDefault()`. */
+  key(event: SearchKey): boolean
+  choose(kind: string | null): void
+  highlight(index: number): void
+  /** A press on row `index`, counted as `active` is. */
+  pick(index: number): void
+  /** Enter, or "See all". */
+  submit(): void
+  removeRecent(query: string): void
+  clearRecent(): void
+  /** Stops what is under way. The box works again if it is used again. */
+  stop(): void
+}
+
+const REMEMBERED = 100
+/** The field's own limit, also for a text that came in the page's address. */
+const LONGEST = 100
+
+export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row, Extra>): SearchBox<Row, Extra> {
+  const { load, recent, minLetters = 2, pause = 150, keepPrevious = true, followPause = 300 } = options
+  // Read each time: a component gives them as getters, and a page can change them.
+  const kindsNow = () => options.kinds ?? []
+  const answers = options.answers ?? new Map<string, SearchAnswer<Row, Extra>>()
+  const listeners = new Set<() => void>()
+
+  let text = options.text ?? ''
+  let opened = false
+  let status: SearchState<Row, Extra>['status'] = 'idle'
+  let kind: string | null = null
+  let active = -1
+  let answer: SearchAnswer<Row, Extra> | null = null
+  /** What `onFollow` was last told, or the page last gave. */
+  let followed = text
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let request: AbortController | undefined
+  let shown = compute()
+
+  function queryOf() {
+    return text.trim().slice(0, LONGEST)
+  }
+
+  function compute(): SearchState<Row, Extra> {
+    const query = queryOf()
+    const list = recent?.list() ?? []
+    const asked = !options.onFollow && query.length >= minLetters && status !== 'idle'
+    const all = asked && answer ? answer.groups : []
+    return {
+      text,
+      query,
+      status,
+      panel: !opened ? null : query === '' ? (list.length > 0 ? 'recent' : null) : asked ? 'suggestions' : null,
+      kind,
+      recent: list,
+      groups: all.filter((group) => group.rows.length > 0 && (kind === null || group.kind === kind)),
+      found: all.some((group) => group.rows.length > 0),
+      extra: asked ? answer?.extra : undefined,
+      active,
+    }
+  }
+
+  function changed() {
+    shown = compute()
+    for (const listener of listeners) listener()
+  }
+  let unsubscribe: (() => void) | undefined
+
+  const rows = () => shown.groups.flatMap((group) => group.rows)
+  const count = () => (shown.panel === 'recent' ? shown.recent.length : shown.panel === 'suggestions' ? rows().length : 0)
+
+  function stop() {
+    clearTimeout(timer)
+    request?.abort()
+    request = undefined
+  }
+
+  function remember(key: string, given: SearchAnswer<Row, Extra>) {
+    if (given.keep === false) return
+    answers.set(key, given)
+    // The oldest goes first.
+    if (answers.size > REMEMBERED) answers.delete(answers.keys().next().value as string)
+  }
+
+  function ask() {
+    stop()
+    const query = queryOf()
+    if (options.onFollow) {
+      timer = setTimeout(() => follow(query), followPause)
+      return
+    }
+    if (query.length < minLetters) {
+      status = 'idle'
+      answer = null
+      return
+    }
+    const key = `${options.language ?? ''} ${query.toLowerCase()}`
+    const known = answers.get(key)
+    if (known) {
+      answer = known
+      status = 'done'
+      return
+    }
+    if (!keepPrevious) answer = null
+    const controller = new AbortController()
+    request = controller
+    timer = setTimeout(async () => {
+      status = 'loading'
+      changed()
+      try {
+        const given = await load(query, controller.signal)
+        // The app checks its answers; one of the wrong shape is a failure, never kept.
+        if (!given.groups.every((group) => Array.isArray(group.rows))) throw new TypeError('an answer without rows')
+        remember(key, given)
+        // Only the newest question's answer is shown.
+        if (controller.signal.aborted) return
+        request = undefined
+        answer = given
+        status = 'done'
+      } catch {
+        // Cancelled by the next letter: not a failure.
+        if (controller.signal.aborted) return
+        request = undefined
+        answer = null
+        status = 'error'
+      }
+      // Other rows now: Enter must not open one that wasn't highlighted.
+      active = -1
+      changed()
+    }, pause)
+  }
+
+  function follow(query: string) {
+    // One letter is on its way to being a word; an empty box shows everything again.
+    if (query === followed || query.length === 1) return
+    followed = query
+    options.onFollow?.(query)
+  }
+
+  function close() {
+    opened = false
+    active = -1
+    changed()
+  }
+
+  function search(query: string, chosen: string | null) {
+    // A question on its way is dropped, and asked again when the box is used again.
+    if (request) {
+      status = 'idle'
+      answer = null
+    }
+    stop()
+    text = query
+    if (query) recent?.add(query, chosen)
+    close()
+    if (options.onFollow) follow(query)
+    else options.onSearch(query, chosen)
+  }
+
+  function choose(next: string | null) {
+    kind = next !== null && kindsNow().includes(next) ? next : null
+    active = -1
+    changed()
+  }
+
+  function pick(index: number) {
+    if (shown.panel === 'recent') {
+      const item = shown.recent[index]
+      if (!item) return
+      kind = item.kind && kindsNow().includes(item.kind) ? item.kind : null
+      search(item.query, kind)
+      return
+    }
+    const row = rows()[index]
+    if (row === undefined) return
+    const query = queryOf()
+    recent?.add(query, kind)
+    close()
+    options.onOpen(row, query)
+  }
+
+  return {
+    state: () => shown,
+    subscribe(listener) {
+      if (listeners.size === 0) unsubscribe = recent?.subscribe(changed)
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0) unsubscribe?.()
+      }
+    },
+    type(next) {
+      text = next
+      opened = true
+      active = -1
+      ask()
+      changed()
+    },
+    setText(next) {
+      if (next === text || (options.onFollow && next === followed)) return
+      stop()
+      text = next
+      followed = next
+      status = 'idle'
+      answer = null
+      active = -1
+      changed()
+    },
+    open() {
+      recent?.start()
+      if (opened) return
+      opened = true
+      // Text that came with the page, or a question that was dropped: asked now.
+      if (status === 'idle' && !options.onFollow) ask()
+      changed()
+    },
+    close,
+    key(event) {
+      // Enter and the arrows belong to the keyboard while it composes (Chinese, Japanese, Korean).
+      if (event.isComposing) return false
+      const kinds = kindsNow()
+      if (event.key === 'Escape') {
+        // Closes the list and keeps the text: browsers would clear the field.
+        if (shown.panel === null) return false
+        close()
+        return true
+      }
+      if (shown.panel === 'suggestions' && kinds.length > 0 && event.altKey && !event.ctrlKey && !event.metaKey) {
+        // By the key's place: with Alt, a Mac types another character.
+        const digit = Number(/^Digit([1-9])$/.exec(event.code)?.[1] ?? 0)
+        if (digit < 1 || digit > kinds.length + 1) return false
+        choose(kinds[digit - 2] ?? null)
+        return true
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (!opened) {
+          this.open()
+          return true
+        }
+        const total = count()
+        if (shown.panel === null) return false
+        if (total > 0) active = event.key === 'ArrowDown' ? (active + 1) % total : active <= 0 ? total - 1 : active - 1
+        changed()
+        return true
+      }
+      const highlighted = event.key === 'Delete' && shown.panel === 'recent' ? shown.recent[active] : undefined
+      if (highlighted) {
+        this.removeRecent(highlighted.query)
+        return true
+      }
+      if (event.key === 'Enter' && active >= 0 && active < count()) {
+        pick(active)
+        return true
+      }
+      return false
+    },
+    choose,
+    highlight(index) {
+      if (index === active) return
+      active = index
+      changed()
+    },
+    pick,
+    submit: () => search(queryOf(), kind),
+    removeRecent(query) {
+      active = -1
+      recent?.remove(query)
+      changed()
+    },
+    clearRecent() {
+      active = -1
+      recent?.clear()
+      changed()
+    },
+    stop,
+  }
+}

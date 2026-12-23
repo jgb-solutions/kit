@@ -8,6 +8,10 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - Styles: `kit/admin/frame.css` (the frame and its toasts) and `kit/admin/list.css`, on top of `kit/tokens.css`, `kit/tokens/themes/admin.css` and `kit/ui/core.css`.
   - They hang on `data-slot` attributes only, so an admin that isn't React can use the stylesheets with the same markup.
   - **To adopt:** an app that copied these styles deletes its copy and imports the two files.
+  - **Its look:** a dark top bar in both schemes, 13 px text, flat white cards, the list's views inside its card, the back link on a line of its own. kit/ui's buttons, fields and menus take the bar's colours when they are on it.
+  - `account` is the place for an app's own buttons (a theme switch, the person's name). `nav.links` holds ways out of the admin, and a badge can have a `badgeTone`.
+- **`kit/tokens/themes/admin.css`:** lighter `muted` and `accent` greys and a lighter dark sidebar, for that look.
+- **Fixed, `kit/ui`:** radio buttons looked chosen while none of their group was.
 - **`fetchProducts` and `fetchProductsFeed` work on Cloudflare Workers whatever the compatibility date.** They asked fetch for `redirect: 'error'`, which Workers refuse before 2026-12-22, so every call failed there. They now ask for `manual` and refuse a redirect themselves, as `kit/speed` does. Nothing changes on Bun, in browsers or in the mobile apps.
 
 ## 0.9.0-beta.14

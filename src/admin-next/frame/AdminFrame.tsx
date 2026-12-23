@@ -45,7 +45,10 @@ export type AdminFrameProps = {
   brand: AdminBrand
   /** The top bar's search (usually `<AdminSearch>`). */
   search?: ReactNode
-  /** The right side of the top bar: the account menu, a theme switch. */
+  /**
+   * The right side of the top bar, for the app's own: a theme switch, the account menu, the person's name
+   * (`<span data-slot="admin-topbar-name">`, cut when it's too long). kit/ui's components take the bar's colours there.
+   */
   account?: ReactNode
   /** Force a scheme; by default the frame follows the device. */
   scheme?: 'light' | 'dark' | undefined
@@ -215,6 +218,13 @@ function NavContent({ nav, text, renderLink, onNavigate }: NavContentProps) {
           </ul>
         </div>
       ))}
+      {nav.links.length > 0 && (
+        <ul data-slot="admin-nav-list" data-links="">
+          {nav.links.map((item) => (
+            <NavItem key={item.key} item={item} text={text} renderLink={renderLink} onNavigate={onNavigate} />
+          ))}
+        </ul>
+      )}
       {nav.settings && (
         <ul data-slot="admin-nav-list" data-pinned="">
           <NavItem item={nav.settings} text={text} renderLink={renderLink} onNavigate={onNavigate} />
@@ -282,7 +292,7 @@ function NavLink({
         <span data-slot="admin-nav-label">{link.label}</span>
         {badge !== undefined && (
           <span data-slot="admin-nav-badge">
-            <Badge variant="secondary">
+            <Badge variant={link.badgeTone ?? 'secondary'}>
               {typeof link.badge === 'number' ? (
                 <>
                   <span aria-hidden="true">{badge}</span>

@@ -9,6 +9,14 @@
   --admin-nav-width: 15rem;
   --admin-page-width: 75rem;
   --admin-item-height: var(--control-md);
+  /* The top bar is dark in both schemes. */
+  --admin-topbar-background: #1a1a1a;
+  --admin-topbar-foreground: #fff;
+  /* Denser than a page for reading, flat cards with rounder corners. */
+  --font-size-sm: 0.8125rem;
+  --line-height-sm: 1.25rem;
+  --radius-card: 0.75rem;
+  --elevation-1: none;
   min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
@@ -56,7 +64,10 @@
   transform: none;
 }
 
-/* Top bar: menu button (narrow screens), brand, search in the middle, the account at the end. */
+/*
+ * Top bar: menu button (narrow screens), brand, search in the middle, the app's own buttons at the end. It restates the
+ * colours that kit/ui's components read, so a button, a field or a menu put on it is right in both schemes.
+ */
 :where([data-slot='admin-topbar']) {
   position: sticky;
   z-index: 20;
@@ -66,12 +77,31 @@
   align-items: center;
   gap: var(--space-3);
   height: var(--admin-topbar-height);
-  padding-inline: var(--space-3);
-  border-bottom: 1px solid var(--sidebar-border, var(--border));
-  background: var(--sidebar);
-  color: var(--sidebar-foreground);
+  padding-inline: var(--space-4);
+  background: var(--admin-topbar-background);
+  color: var(--admin-topbar-foreground);
+  color-scheme: dark;
+
+  --background: var(--admin-topbar-background);
+  --foreground: var(--admin-topbar-foreground);
+  --card: oklch(30% 0 0);
+  --card-foreground: var(--admin-topbar-foreground);
+  --popover: oklch(26% 0 0);
+  --popover-foreground: var(--admin-topbar-foreground);
+  --primary: oklch(95% 0 0);
+  --primary-foreground: oklch(20% 0 0);
+  --primary-text: var(--admin-topbar-foreground);
+  --secondary: oklch(34% 0 0);
+  --secondary-foreground: var(--admin-topbar-foreground);
+  --muted: oklch(30% 0 0);
+  --muted-foreground: oklch(87% 0 0);
+  --accent: oklch(34% 0 0);
+  --accent-foreground: var(--admin-topbar-foreground);
+  --border: oklch(42% 0 0);
+  --input: oklch(60% 0 0);
+  --ring: var(--admin-topbar-foreground);
 }
-:where([data-slot='admin-menu-button'], [data-slot='admin-drawer-close'], [data-slot='admin-back'], [data-slot='admin-pager']) {
+:where([data-slot='admin-menu-button'], [data-slot='admin-drawer-close'], [data-slot='admin-pager']) {
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -85,8 +115,11 @@
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--easing-out);
 }
-:where([data-slot='admin-menu-button'], [data-slot='admin-drawer-close'], [data-slot='admin-back'], a[data-slot='admin-pager']):hover {
+:where([data-slot='admin-menu-button'], [data-slot='admin-drawer-close'], a[data-slot='admin-pager']):hover {
   background: var(--accent);
+}
+:where([data-slot='admin-back']):hover {
+  color: var(--foreground);
 }
 :where([data-slot='admin-pager'][aria-disabled='true']) {
   color: var(--muted-foreground);
@@ -110,6 +143,7 @@
   padding-inline: var(--space-1);
   border-radius: var(--radius-control);
   color: inherit;
+  font-size: 0.875rem;
   font-weight: var(--heading-weight);
   text-decoration: none;
 }
@@ -132,6 +166,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+}
+:where([data-slot='admin-topbar-name']) {
+  max-width: 30vw;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The search: a field-shaped button; an icon on small screens. */
@@ -213,7 +255,7 @@
     flex-direction: column;
     height: calc(100dvh - var(--admin-topbar-height));
     overflow-y: auto;
-    padding: var(--space-3) var(--space-2);
+    padding: var(--space-3);
     background: var(--sidebar);
     color: var(--sidebar-foreground);
   }
@@ -222,10 +264,15 @@
 /* Nav lists and links (column and drawer alike). */
 :where([data-slot='admin-nav-list'], [data-slot='admin-nav-sublist']) {
   display: grid;
-  gap: 1px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+:where([data-slot='admin-nav-list'][data-links]) {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 :where([data-slot='admin-nav-list'][data-pinned]) {
   margin-top: auto;
@@ -245,9 +292,9 @@
 :where([data-slot='admin-nav-link'], [data-slot='admin-nav-sublink']) {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0.625rem;
   min-height: var(--admin-item-height);
-  padding-inline: var(--space-2);
+  padding-inline: 0.625rem;
   border-radius: var(--radius-control);
   color: inherit;
   font-weight: 500;
@@ -255,7 +302,7 @@
   transition: background-color var(--duration-fast) var(--easing-out);
 }
 :where([data-slot='admin-nav-sublink']) {
-  padding-inline-start: calc(var(--space-2) + 1rem + var(--space-2));
+  padding-inline-start: calc(0.625rem + 1rem + 0.625rem);
   color: var(--muted-foreground);
 }
 :where([data-slot='admin-nav-link'], [data-slot='admin-nav-sublink']):hover {
@@ -265,7 +312,7 @@
 :where([data-slot='admin-nav-link'], [data-slot='admin-nav-sublink'])[aria-current='page'] {
   background: var(--sidebar-accent);
   color: var(--sidebar-accent-foreground);
-  font-weight: 600;
+  font-weight: 650;
   box-shadow: var(--elevation-1);
 }
 :where([data-slot='admin-nav-icon']) {
@@ -291,22 +338,23 @@
   flex: none;
 }
 
-/* The drawer: a panel from the start edge over a scrim (the native <dialog>, modal). */
+/* The drawer: a panel from the start edge, under the top bar, over a scrim (the native <dialog>, modal). */
 :where([data-slot='admin-drawer']) {
   position: fixed;
-  inset: 0 auto 0 0;
-  width: min(20rem, 85vw);
+  inset: var(--admin-topbar-height) auto 0 0;
+  width: min(16.25rem, 85vw);
   max-width: none;
-  height: 100dvh;
+  height: calc(100dvh - var(--admin-topbar-height));
   max-height: none;
   margin: 0;
   padding: 0;
   border: 0;
-  background: var(--sidebar);
-  color: var(--sidebar-foreground);
+  background: var(--background);
+  color: var(--foreground);
   box-shadow: var(--elevation-3);
 }
 :where([data-slot='admin-drawer'])::backdrop {
+  inset-block-start: var(--admin-topbar-height, 3.5rem);
   background: var(--overlay);
 }
 :where([data-slot='admin-drawer'][open]) {
@@ -364,6 +412,17 @@
   gap: var(--space-2) var(--space-3);
   margin-bottom: var(--space-4);
 }
+:where([data-slot='admin-back']) {
+  display: inline-flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--admin-item-height);
+  margin-inline-start: -4px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  text-decoration: none;
+}
 :where([data-slot='admin-page-title-row']) {
   display: flex;
   flex: 1 1 12rem;
@@ -375,9 +434,10 @@
 :where([data-slot='admin-page-title']) {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--font-size-xl);
-  font-weight: var(--heading-weight);
-  line-height: var(--line-height-xl);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.75rem;
   overflow-wrap: anywhere;
 }
 :where([data-slot='admin-page-actions']) {
@@ -389,4 +449,24 @@
 :where([data-slot='admin-record-pager']) {
   display: inline-flex;
   gap: 1px;
+}
+
+/* kit/ui's parts inside the admin: smaller card titles, badges that read at a glance. */
+:where([data-slot='admin-frame'] [data-slot='card-title']) {
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25rem;
+}
+:where([data-slot='admin-frame'] [data-slot='badge'][data-variant='success']) {
+  background: light-dark(oklch(92% 0.08 155), oklch(33% 0.07 155));
+  color: light-dark(oklch(34% 0.09 155), oklch(90% 0.08 155));
+}
+:where([data-slot='admin-frame'] [data-slot='badge'][data-variant='warning']) {
+  background: light-dark(oklch(92% 0.09 85), oklch(35% 0.07 75));
+  color: light-dark(oklch(38% 0.09 70), oklch(91% 0.08 85));
+}
+:where([data-slot='admin-frame'] [data-slot='badge'][data-variant='destructive']) {
+  background: light-dark(oklch(92% 0.05 25), oklch(34% 0.09 25));
+  color: light-dark(oklch(40% 0.15 27), oklch(91% 0.05 25));
 }

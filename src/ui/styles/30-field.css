@@ -176,7 +176,9 @@
   background: currentColor;
 }
 /* Checked: the brand fill, with the border kept, so the box is clear even when the brand is as pale as the page. */
-:where([data-slot='checkbox'], [data-slot='radio']):where(:checked, :indeterminate) {
+/* (A radio group with nothing chosen is :indeterminate too, and must look empty.) */
+:where([data-slot='checkbox']):where(:checked, :indeterminate),
+:where([data-slot='radio']):checked {
   background: var(--primary);
 }
 :where([data-slot='checkbox']):checked::before {

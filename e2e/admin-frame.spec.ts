@@ -19,6 +19,21 @@ test('long names wrap or cut, never widen the page', async ({ page }) => {
   await expectFitsScreen(page)
 })
 
+test('buttons on the dark bar read well and show their focus, in both schemes', async ({ page }) => {
+  for (const scheme of ['light', 'dark']) {
+    await page.goto(`/admin-next?scheme=${scheme}`)
+    const button = page.getByRole('banner').getByRole('button', { name: /^Theme/ })
+    await button.focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    await expect(button).toHaveCSS('outline-color', 'rgb(255, 255, 255)')
+    await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await button.hover()
+    await expectAccessible(page)
+  }
+})
+
 test('the skip link is first and moves focus to the page', async ({ page }) => {
   await openFrame(page)
   await page.keyboard.press('Tab')

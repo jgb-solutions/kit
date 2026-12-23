@@ -62,6 +62,28 @@ describe('AdminFrame', () => {
     expect(html).toContain('>New</span>')
   })
 
+  test('ways out come after a line, are never current, and keep their order', () => {
+    const html = renderToStaticMarkup(
+      <AdminFrame
+        nav={{
+          main: [{ key: 'home', label: 'Overview', to: '/admin', exact: true, badge: 2, badgeTone: 'destructive' }],
+          links: [
+            { key: 'me', label: 'Your account', to: '/account' },
+            { key: 'site', label: 'View the site', to: '/' },
+          ],
+        }}
+        pathname="/admin/unknown"
+        brand={{ name: 'Example', href: '/admin' }}
+      >
+        page
+      </AdminFrame>,
+    )
+    expect(html).toContain('data-links=""')
+    expect(html).not.toContain('aria-current')
+    expect(html).toContain('data-variant="destructive"')
+    expect(html.indexOf('/account')).toBeLessThan(html.indexOf('View the site'))
+  })
+
   test('settings sits apart, pinned at the end of the nav', () => {
     const html = frame('/admin')
     expect(html).toMatch(/data-pinned=""><li[^>]*><a href="\/admin\/settings"/)
@@ -85,7 +107,7 @@ describe('PageHeader', () => {
       />,
     )
     expect(html.match(/<h1/g)).toHaveLength(1)
-    expect(html).toContain('href="/admin/users?status=active" data-slot="admin-back" aria-label="Back"')
+    expect(html).toContain('href="/admin/users?status=active" data-slot="admin-back"><svg')
     expect(html.indexOf('Suspend')).toBeLessThan(html.indexOf('Save'))
     expect(html).toContain('aria-disabled="true" aria-label="Previous"')
     expect(html).toContain('href="/admin/users/2"')

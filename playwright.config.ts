@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test'
  */
 const PORT = 4401
 const SHOWCASE_PORT = 4402
+const UPDATE_PORT = 4403
 /** The tests of what the browser itself does: dialogs and drawers, the overlays next to them, and rows that scroll. */
 const OVERLAY_TESTS = /(overlays|dialog|patterns)\.spec\.ts$/
 export default defineConfig({
@@ -25,13 +26,31 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1366, height: 900 } }, testMatch: OVERLAY_TESTS },
     { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1366, height: 900 } }, testMatch: OVERLAY_TESTS },
     // The search box too: Safari moves the focus its own way when a button is pressed.
-    { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: [OVERLAY_TESTS, /search\.spec\.ts$/], grepInvert: /@screenshots/ },
+    {
+      name: 'iphone',
+      use: { ...devices['iPhone 15'] },
+      testMatch: [OVERLAY_TESTS, /(search|update)\.spec\.ts$/],
+      grepInvert: /@screenshots/,
+    },
   ],
   webServer: [
     {
       command: 'bun playground/serve.ts',
       url: `http://127.0.0.1:${PORT}/`,
       env: { PORT: String(PORT), NODE_ENV: 'production' },
+      reuseExistingServer: !process.env.CI,
+    },
+    // The two builds of kit/update's test site (e2e/update.spec.ts).
+    {
+      command: 'bun playground/update/page.ts',
+      url: `http://127.0.0.1:${UPDATE_PORT}/`,
+      env: { PORT: String(UPDATE_PORT) },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'bun playground/update/sveltekit/serve.ts',
+      url: `http://127.0.0.1:${UPDATE_PORT + 1}/`,
+      env: { PORT: String(UPDATE_PORT + 1) },
       reuseExistingServer: !process.env.CI,
     },
     // The public showcase, built and served as its host will serve it (e2e/showcase.spec.ts).

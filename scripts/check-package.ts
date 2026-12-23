@@ -18,7 +18,7 @@
  *   IDs (Access AUD tags, account IDs), no addresses outside example.com (README, "What never goes in").
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import pkg from '../package.json'
 import { entrypoints } from './entrypoints'
 
@@ -52,6 +52,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   // The search box without its drawing.
   './search': [],
   './search/react': ['react'],
+  './update': [],
+  './update/react': ['react'],
   './products/native': ['react', 'react-native', 'react-native-svg'],
   './tokens': [],
   './ui': ['react'],
@@ -195,9 +197,11 @@ for (const [module, prefix] of [
       if (part && !scoped.test(part)) problems.push(`${module}/styles.css: "${part}" isn't scoped to ${module} (.${prefix}-…)`)
 }
 
-// kit/search/svelte: published as written. Every import names a file that is there, or Svelte.
-for (const name of ['index.js', 'index.d.ts', 'props.d.ts', 'SearchBox.svelte', 'SearchPanel.svelte']) {
-  const path = `dist/search/svelte/${name}`
+// kit/search/svelte and kit/update/svelte: published as written. Every import names a file that is there, or Svelte.
+for (const path of [
+  ...['index.js', 'index.d.ts', 'props.d.ts', 'SearchBox.svelte', 'SearchPanel.svelte'].map((name) => `dist/search/svelte/${name}`),
+  ...['index.js', 'index.d.ts', 'props.d.ts', 'UpdateNote.svelte'].map((name) => `dist/update/svelte/${name}`),
+]) {
   if (!existsSync(path)) {
     problems.push(`${path} is missing (bun run build)`)
     continue
@@ -207,7 +211,7 @@ for (const name of ['index.js', 'index.d.ts', 'props.d.ts', 'SearchBox.svelte', 
       if (packageOf(specifier!) !== 'svelte') problems.push(`${path}: imports ${specifier}, which it may not`)
       continue
     }
-    const file = join('dist/search/svelte', specifier!)
+    const file = join(dirname(path), specifier!)
     const found = [file, ...(type ? [file.replace(/\.js$/, '.d.ts'), `${file}.d.ts`] : [])].some((one) => existsSync(one))
     if (!found) problems.push(`${path}: ${specifier} is not in the package`)
   }
@@ -240,6 +244,7 @@ for (const sheet of [
   'dist/admin/frame.css',
   'dist/admin/list.css',
   'dist/search.css',
+  'dist/update.css',
 ]) {
   if (!existsSync(sheet)) {
     problems.push(`${sheet} is missing (bun run build)`)
@@ -335,7 +340,7 @@ if (pack.exitCode !== 0) problems.push(`bun pm pack failed: ${pack.stderr.toStri
 const files = [...pack.stdout.toString().matchAll(/^packed\s+\S+\s+(\S+)$/gm)].map((match) => match[1]!)
 if (files.length === 0) problems.push('bun pm pack listed no files')
 const publishable =
-  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/admin\/(frame|list)\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|dist\/search\.css|dist\/search\/svelte\/Search(Box|Panel)\.svelte|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/admin\/(frame|list)\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|dist\/search\.css|dist\/search\/svelte\/Search(Box|Panel)\.svelte|dist\/update\.css|dist\/update\/svelte\/UpdateNote\.svelte|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
 for (const file of files) if (!publishable.test(file)) problems.push(`the tarball would include ${file}`)
 
 const forbidden: [RegExp, string][] = [

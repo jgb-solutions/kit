@@ -1,0 +1,72 @@
+/*
+ * @jgb-solutions/kit/update.css: the note about a new version. As in kit/search.css, every selector targets a
+ * `data-slot` inside `:where()` (any rule of the app wins) and reads kit/tokens.
+ *
+ * `--update-bottom` is what the site keeps at the bottom of the screen: a player, a phone's tab bar.
+ */
+:where([data-slot='update']) {
+  position: fixed;
+  z-index: 60;
+  inset-inline: var(--space-4);
+  inset-block-end: calc(var(--update-bottom, 0px) + var(--space-4) + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+:where([data-slot='update-note']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 28rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--elevation-3);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  pointer-events: auto;
+}
+:where([data-slot='update-icon']) {
+  flex: none;
+  color: var(--primary-text);
+}
+:where([data-slot='update-text']) {
+  flex: 1;
+  margin: 0;
+  margin-inline-end: var(--space-2);
+}
+:where([data-slot='update-text']) > :where(small) {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: inherit;
+}
+:where([data-slot='update-button'], [data-slot='update-close']) {
+  flex: none;
+  min-height: var(--hit-min);
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:where([data-slot='update-button']) {
+  padding: 0 var(--space-4);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+:where([data-slot='update-close']) {
+  display: grid;
+  place-items: center;
+  width: var(--hit-min);
+  color: var(--muted-foreground);
+}
+:where([data-slot='update-button'], [data-slot='update-close']):where(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

@@ -801,6 +801,85 @@ import { SearchBox } from '@jgb-solutions/kit/search/react'
 - **Its look:** `search`, `search-icon`, `search-input`, `search-panel`, `search-kinds`, `search-kind`, `search-list`, `search-heading`, `search-item`, `search-row`, `search-recent`, `search-foot`, `search-all`… are `data-slot` parts. `before` and `after` add your own lines around the suggestions.
 - **Another framework:** `searchBox()` in `kit/search` holds the state and the keys; draw `state()` and call `type`, `key`, `pick`, `submit`.
 
+### `@jgb-solutions/kit/update`: a tab left open gets the new version (SvelteKit, TanStack Router)
+
+A tab opened before a deploy runs the old code with the new server's data, and can break on it. This loads the new version when nobody minds, and asks when somebody would.
+
+|                                          | Nothing to interrupt                                  | Text in a form, or `busy()`                  |
+| ---------------------------------------- | ----------------------------------------------------- | -------------------------------------------- |
+| Back to the tab, with a new version out  | it loads at once                                      | the note                                     |
+| A page change                            | that page loads in full                               | it opens as usual, with the note             |
+| A page's data comes from another version | that page loads in full, before the old code draws it | it opens                                     |
+| A page breaks                            | that page loads in full, once                         | the page before it comes back, with the note |
+
+```ts
+// lib/updates.ts
+import { updates } from '@jgb-solutions/kit/update'
+
+export const site = updates({ version: BUILD_ID, busy: () => player.playing })
+```
+
+**The version file:** `/version.json`, `{ "version": "<build id>" }`, written by the build next to the static files, with the id that is built into the code. An id is the same for everyone and says nothing private: a short commit hash. Serve it as a file, not from your code, with `cache-control: no-store`. SvelteKit writes its own: `url: '/_app/version.json'` and `version` from `$app/env`.
+
+**SvelteKit:**
+
+```svelte
+<!-- +layout.svelte -->
+<script lang="ts">
+  import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation'
+  import { navigating, page, updated } from '$app/state'
+  import { UPDATE_TEXT_EN } from '@jgb-solutions/kit/update'
+  import { connectNavigation, UpdateNote } from '@jgb-solutions/kit/update/svelte'
+  import '@jgb-solutions/kit/update.css' // on kit/tokens; or style the data-slot parts yourself
+
+  connectNavigation(site, { beforeNavigate, onNavigate, afterNavigate, goto, navigating, updated })
+</script>
+
+<!-- With a player in this layout: the key. Without it, two pages that break in a row can leave a page drawn twice. -->
+{#key page.url.pathname}{@render children()}{/key}
+<UpdateNote updates={site} text={UPDATE_TEXT_EN} />
+```
+
+```ts
+// hooks.client.ts
+export const handleError = async ({ kind, error, event }) => {
+  if (kind !== 'unknown' || (await pageBroke(site, event.url))) return
+  reportError(error)
+}
+```
+
+**TanStack Router:**
+
+```tsx
+// router.tsx
+const router = createRouter({
+  routeTree,
+  // Without it, a page that breaks takes the root layout, and the player in it, down too.
+  defaultErrorComponent: (props) => (
+    <UpdateError updates={site}>
+      <ErrorPage {...props} />
+    </UpdateError>
+  ),
+})
+connectRouter(router, site)
+
+// start.ts: the data's version. Set `x-app-version` on the server functions' answers, and read it here.
+createStart(() => ({ serverFns: { fetch: site.fetch } }))
+
+// The root layout
+<UpdateNote updates={site} text={UPDATE_TEXT_EN} warning={playing ? 'Updating stops what’s playing.' : undefined} />
+```
+
+- **A page that refreshes its own data** (`router.invalidate()`, `invalidateAll()`) isn't a page change: the old code draws what comes. The next page change loads in full.
+- **Code that is gone after a deploy:** both routers would load the page in full whatever plays. This holds them back while something would be interrupted: SvelteKit's `updated.check()` says false then.
+- **Answers to a POST** are never held back.
+- **Typed text** counts by itself, except in search boxes. Everything else that a full load would interrupt goes in `busy`, unsaved choices included. It is asked each time, so it can read a variable.
+- **Never a loop:** one full load for each version in a tab, and one for each address whose page can't be drawn otherwise. This is kept in `sessionStorage`; where that is blocked, nothing loads by itself. No cookie.
+- **The page that comes back** is drawn again: what was open or typed on it is gone, what the root layout holds (a player) goes on.
+- **While a page loads in full,** for up to 20 seconds, the old code draws nothing and its router finishes nothing, so ads and page views that wait for the router count the new page once.
+- **Its look:** `update`, `update-note`, `update-icon`, `update-text`, `update-button` and `update-close` are `data-slot` parts. `--update-bottom` is the height of what the site keeps at the bottom of the screen, such as a player.
+- **Tabs already open** when a site first gets this don't have it yet.
+
 ### `@jgb-solutions/kit/testing`: checks for an app's browser tests
 
 Self-contained functions a test runner sends into the page, so every app holds the same line. No dependency.

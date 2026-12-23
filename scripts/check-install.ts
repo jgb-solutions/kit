@@ -158,12 +158,12 @@ try {
   writeFileSync(
     join(svelteDir, 'App.svelte'),
     `<script lang="ts">
-  import { recentSearches } from '@jgb-solutions/kit/search'
+  import { recentSearches, SEARCH_TEXT_EN } from '@jgb-solutions/kit/search'
   import { SearchBox } from '@jgb-solutions/kit/search/svelte'
   type Item = { id: string; name: string }
   const load = async (query: string) => ({ groups: [{ kind: 'song', rows: [{ id: '1', name: query }] satisfies Item[] }] })
 </script>
-<SearchBox {load} action="/search" searchHref={(q) => '/search?q=' + q} rowHref={(item) => item.id} rowKey={(item) => item.id} go={() => {}} query="halo" recent={recentSearches({ key: 'x' })}>
+<SearchBox {load} text={SEARCH_TEXT_EN} action="/search" searchHref={(q) => '/search?q=' + q} rowHref={(item) => item.id} rowKey={(item) => item.id} go={() => {}} query="halo" recent={recentSearches({ key: 'x' })}>
   {#snippet row(item)}{item.name.toUpperCase()}{/snippet}
 </SearchBox>
 `,

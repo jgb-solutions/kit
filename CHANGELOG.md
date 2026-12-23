@@ -6,7 +6,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 - **`kit/search` and `kit/search/svelte`: one search box for every site** (tracker #198). Suggestions as you type, grouped by kind with the best group first; filters by click or Alt+1 to 9; recent searches, kept in the browser only; arrows, Enter and Escape. A plain form without JavaScript. Words in English, French and Spanish; an app can pass its own.
   - `kit/search` is the logic, with no framework and no dependency. `kit/search/svelte` draws it (Svelte 5.40 or newer, a new optional peer). React comes next.
-  - 4.1 kB compressed in a page's first load, and 2.5 kB more for the pop-up, on first use.
+  - 3.6 kB compressed in a page's first load, and 2.6 kB more for the pop-up, on first use.
   - `kit/search.css` is optional: the box is `data-slot` parts, which an app can style itself to keep its look.
 - **`kit/admin/frame`: the admin look every app shares** (tracker #301), until now only inside this repository. The frame (top bar, sections in a column or a drawer, page header, toasts) and the list page (views, search, filters, sorting, bulk actions, pages, cards on a phone). It replaces the older components later; `kit/admin` is unchanged, so nothing breaks.
   - Styles: `kit/admin/frame.css` (the frame and its toasts) and `kit/admin/list.css`, on top of `kit/tokens.css`, `kit/tokens/themes/admin.css` and `kit/ui/core.css`.

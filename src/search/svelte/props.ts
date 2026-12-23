@@ -32,6 +32,11 @@ export type SearchBoxProps<Row, Extra = undefined> = {
   kinds?: readonly { kind: string; label: string }[] | undefined
   /** An icon for each of them, and for `all`. */
   icon?: Snippet<[kind: string]> | undefined
+  /**
+   * Runs once, with the pop-up's code, on first use; the pop-up waits for it. For the parts of a row that needn't be in
+   * the page's first load: `prepare={async () => (Row = (await import('./Row.svelte')).default)}`.
+   */
+  prepare?: (() => Promise<unknown>) | undefined
   /** Above and below the suggestions. */
   before?: Snippet<[SearchMoment<Extra>]> | undefined
   after?: Snippet<[SearchMoment<Extra>]> | undefined
@@ -39,7 +44,8 @@ export type SearchBoxProps<Row, Extra = undefined> = {
   announce?: ((extra: Extra) => string) | undefined
   /** "See all", when it says more than the query (a number of results). */
   allText?: ((query: string, extra: Extra | undefined) => string) | undefined
-  text?: SearchText | undefined
+  /** The box's words: SEARCH_TEXT_EN, SEARCH_TEXT[language], or your own. */
+  text: SearchText
   placeholder?: string | undefined
   /** The page's own query. */
   query?: string | undefined

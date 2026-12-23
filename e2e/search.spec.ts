@@ -126,6 +126,22 @@ test('text typed before the page’s code ran is kept, and suggests', async ({ p
   await expect(box).toHaveValue('mar')
 })
 
+test('when the pop-up can’t be fetched, the box still searches', async ({ page }) => {
+  await page.route('**/search-js/**', async (route) => {
+    const response = await route.fetch()
+    const popup = !route.request().url().endsWith('/client.js') && (await response.text()).includes('search-recent')
+    return popup ? route.abort() : route.fulfill({ response })
+  })
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const box = await open(page)
+  await box.pressSequentially('marina')
+  await box.press('Enter')
+  await expect(went(page)).toHaveText('/search?q=marina')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test('one kind of result: no filters, no headings; a results page is told what is typed', async ({ page }) => {
   const box = await open(page, '?plain')
   await box.fill('solo mar')

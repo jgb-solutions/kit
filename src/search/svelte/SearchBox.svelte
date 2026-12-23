@@ -1,7 +1,7 @@
 <script lang="ts" generics="Row, Extra">
   import type { Component, ComponentProps } from 'svelte'
   import { createSubscriber } from 'svelte/reactivity'
-  import { SEARCH_TEXT, searchBox } from '../../search.ts'
+  import { searchBox } from '../../search.ts'
   import type { SearchBoxProps } from './props.ts'
   import type SearchPanel from './SearchPanel.svelte'
 
@@ -26,7 +26,8 @@
     after,
     announce,
     allText,
-    text = SEARCH_TEXT.en,
+    prepare,
+    text,
     placeholder,
     query = '',
     recent,
@@ -87,12 +88,23 @@
   let input = $state<HTMLInputElement>()
   let Panel = $state.raw<Component<ComponentProps<typeof SearchPanel<Row, Extra>>> | null>(null)
 
-  function loadPanel() {
-    if (!Panel) void import('./SearchPanel.svelte').then((module) => (Panel = module.default as unknown as typeof Panel))
+  let loading = false
+  /** Once. If it can't be fetched, the form still searches, and the next use tries again. */
+  async function loadPanel() {
+    if (Panel || loading) return
+    loading = true
+    try {
+      const [module] = await Promise.all([import('./SearchPanel.svelte'), prepare?.()])
+      Panel = module.default as unknown as typeof Panel
+    } catch {
+      // Offline, or a new version was deployed since the page loaded.
+    } finally {
+      loading = false
+    }
   }
 
   function type(typed: string) {
-    loadPanel()
+    void loadPanel()
     box.type(typed)
   }
 
@@ -147,7 +159,7 @@
     type="search"
     data-slot="search-input"
     class={inputClass}
-    onfocus={() => (box.open(), loadPanel())}
+    onfocus={() => (box.open(), void loadPanel())}
     onkeydown={(event) => {
       if (box.key(event)) event.preventDefault()
     }}

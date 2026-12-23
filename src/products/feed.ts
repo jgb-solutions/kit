@@ -311,8 +311,14 @@ async function fetchFeed(options: FetchProductsOptions): Promise<unknown> {
   if (signal?.aborted) controller.abort()
   signal?.addEventListener('abort', stop)
   try {
-    const response = await fetchImpl(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal })
-    if (response.status !== 200) throw new Error(`products feed: HTTP ${response.status}`)
+    // 'manual', never 'error': Cloudflare Workers refuse 'error' before sending anything, unless their
+    // compatibility date is 2026-12-22 or later. A redirect then comes back as it is (3xx, or an opaque
+    // answer with status 0 in a browser), and isn't a 200, so it's refused here on every runtime.
+    const response = await fetchImpl(url, { headers: { accept: 'application/json' }, redirect: 'manual', signal: controller.signal })
+    if (response.status !== 200) {
+      await response.body?.cancel()
+      throw new Error(`products feed: HTTP ${response.status}`)
+    }
     const length = Number(response.headers.get('content-length') ?? 0)
     if (length > MAX_BYTES) throw new Error('products feed: too large')
     const body = await response.text()

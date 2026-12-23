@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- **`fetchProducts` and `fetchProductsFeed` work on Cloudflare Workers whatever the compatibility date.** They asked fetch for `redirect: 'error'`, which Workers refuse before 2026-12-22, so every call failed there. They now ask for `manual` and refuse a redirect themselves, as `kit/speed` does. Nothing changes on Bun, in browsers or in the mobile apps.
+
 ## 0.9.0-beta.14
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

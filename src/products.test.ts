@@ -162,7 +162,14 @@ describe('fetchProducts', () => {
       return new Response(JSON.stringify(feed(product())))
     }) as unknown as typeof fetch
     expect((await fetchProducts({ fetch: fetchImpl })).map((p) => p.id)).toEqual(['musivo'])
-    expect(seen?.redirect).toBe('error')
+    // 'manual', not 'error': products.workerd.test.ts shows why.
+    expect(seen?.redirect).toBe('manual')
+  })
+  test('refuses a redirect, as a server or a browser gives it back', async () => {
+    const moved = respond('', { status: 302, headers: { location: 'https://elsewhere.example.com/' } })
+    expect(fetchProducts({ fetch: moved })).rejects.toThrow(/302/)
+    const opaque = (async () => Response.error()) as unknown as typeof fetch
+    expect(fetchProducts({ fetch: opaque })).rejects.toThrow(/HTTP 0/)
   })
   test('fails on a bad status, a huge body, bad JSON or an http feed', async () => {
     expect(fetchProducts({ fetch: respond('{}', { status: 500 }) })).rejects.toThrow(/500/)

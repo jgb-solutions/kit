@@ -12,7 +12,7 @@
 import type { BetterAuthRateLimitStorage } from 'better-auth'
 import { APIError, getIP } from 'better-auth/api'
 import { RATE_LIMIT_RULES, type SessionUser, toAuthUser } from '../auth'
-import { type AuthUser, isPlaceholderEmail, placeholderEmail, safeRedirect, usernameDraft } from './rules'
+import { ADDRESS_CODES, type AuthUser, isPlaceholderEmail, placeholderEmail, safeRedirect, usernameDraft } from './rules'
 
 /** What an action answers: done, or Better Auth's code (or one of this module's) for the app to word. */
 export type AuthResult = { ok: true } | { ok: false; code: string; retryAfter?: number }
@@ -79,6 +79,12 @@ export type AuthApi<Role extends string = string> = {
   updateUser(input: Call<{ username?: string; displayUsername?: string; name?: string }>): Promise<unknown>
   /** Only with standardAuthOptions' `usernameChanges`. */
   usernameChangeStatus?(input: { headers: Headers_ }): Promise<{ nextChangeAt: string | null }>
+  /** Only with standardAuthOptions' `askAddressOwner`. */
+  googleAddress?(input: { headers: Headers_ }): Promise<{ email: string; canCreate: boolean } | null>
+  googleAddressConnect?(input: Call<{ password?: string }>): Promise<{ redirect: string }>
+  googleAddressNew?(input: { headers: Headers_ }): Promise<{ redirect: string }>
+  addressNotice?(input: { headers: Headers_ }): Promise<{ removed: boolean }>
+  addressNoticeSeen?(input: { headers: Headers_ }): Promise<unknown>
   listUsers(input: {
     headers: Headers_
     query: {
@@ -257,9 +263,57 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     return authResult(() => action(auth, headers))
   }
 
+  /** Runs an answer to the address question: where to go next, or a code. */
+  async function answered(
+    action: (auth: AuthApi<Role>, headers: Headers) => Promise<{ redirect: string }> | undefined,
+  ): Promise<{ ok: true; redirect: string } | { ok: false; code: string }> {
+    try {
+      const answer = await action(await api(), config.headers())
+      return answer ? { ok: true, redirect: answer.redirect } : { ok: false, code: ADDRESS_CODES.expired }
+    } catch (error) {
+      if (error instanceof APIError) return { ok: false, code: String(error.body?.code ?? error.status) }
+      throw error
+    }
+  }
+
   return {
     viewer,
     signInMethods,
+
+    /**
+     * After Google came back with ADDRESS_IN_USE (`authErrorCode`): the address to show in "An account already
+     * uses this address. Is it yours?", or null when nothing waits in this browser any more.
+     */
+    async googleAddress(): Promise<{ email: string; canCreate: boolean } | null> {
+      const auth = await api()
+      return (await auth.googleAddress?.({ headers: config.headers() })) ?? null
+    },
+
+    /** "Yes, it's mine": with its password, or with none right after a passkey sign-in to it. Then go to `redirect`. */
+    async connectGoogleAddress(input: { password?: string | undefined }) {
+      const refused = await limited('/google-address/connect')
+      if (refused) return refused
+      const { password } = input
+      return answered((auth, headers) => auth.googleAddressConnect?.({ body: password === undefined ? {} : { password }, headers }))
+    },
+
+    /** "No, or I can't get into it": a new account with this address. Then go to `redirect`. */
+    async newGoogleAddressAccount() {
+      const refused = await limited('/google-address/new')
+      if (refused) return refused
+      return answered((auth, headers) => auth.googleAddressNew?.({ headers }))
+    },
+
+    /** Whether to tell the signed-in person that their address was removed from this account (once: `addressNoticeSeen`). */
+    async addressNotice(): Promise<boolean> {
+      const auth = await api()
+      return (await auth.addressNotice?.({ headers: config.headers() }))?.removed ?? false
+    },
+
+    async addressNoticeSeen(): Promise<AuthResult> {
+      const auth = await api()
+      return authResult(async () => auth.addressNoticeSeen?.({ headers: config.headers() }))
+    },
 
     /** Sign-in with a username or an email address, the same password either way. */
     async signIn(input: { login: string; password: string }): Promise<AuthResult> {

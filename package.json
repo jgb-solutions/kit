@@ -65,6 +65,10 @@
       "types": "./dist/auth/rules.d.ts",
       "import": "./dist/auth/rules.js"
     },
+    "./auth/address-text": {
+      "types": "./dist/auth/address-text.d.ts",
+      "import": "./dist/auth/address-text.js"
+    },
     "./auth/server": {
       "types": "./dist/auth/server.d.ts",
       "import": "./dist/auth/server.js"

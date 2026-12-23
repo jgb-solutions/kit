@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ADDRESS_TEXT } from '../auth/address-text'
 import { displayNameProblem, PASSWORD, USERNAME, usernameErrorCode } from '../auth/rules'
+import { AddressRemovedNotice } from './Address'
 import { errorText, type AccountText } from './text'
 import {
   AccountAvatar,
@@ -68,7 +70,14 @@ export function AccountHeader({ text, onSignOut }: { text: AccountText; onSignOu
   )
 }
 
-export type AccountUser = { name: string; username: string; email: string | null; image?: string | null | undefined }
+export type AccountUser = {
+  name: string
+  username: string
+  email: string | null
+  /** false shows "Not confirmed" beside the address. */
+  emailConfirmed?: boolean | undefined
+  image?: string | null | undefined
+}
 /** A username change refused because the last one was recent: `until` is when the next can happen (ISO). */
 export type SaveResult = AccountResult | { ok: false; code: 'USERNAME_CHANGED_RECENTLY'; until?: string | undefined }
 
@@ -235,6 +244,7 @@ export function ProfileSection({
             <span className="jac-row-label">{t.email}</span>
             <span className="jac-row-value">{user.email ?? t.noEmail}</span>
           </div>
+          {user.email && user.emailConfirmed === false && <p className="jac-row-note">{(text.address ?? ADDRESS_TEXT.en).notConfirmed}</p>}
         </div>
       </div>
       {adminHref && renderLink({ href: adminHref, className: 'jac-link jac-admin-link', children: t.admin })}
@@ -541,6 +551,8 @@ export type AccountPageProps = {
   google?: Omit<GoogleSectionProps, 'text'> | undefined
   password: Omit<PasswordSectionProps, 'text'>
   danger: Omit<DangerSectionProps, 'text'>
+  /** Their address was removed and they haven't been told (kit/auth/server's `addressNotice`): called when they press "Got it". */
+  addressRemoved?: (() => void) | undefined
   /** The app's own cards, after Profile (notifications, then an app callout). */
   afterProfile?: ReactNode
   renderLink?: AccountLink | undefined
@@ -560,12 +572,14 @@ export function AccountPage({
   google,
   password,
   danger,
+  addressRemoved,
   afterProfile,
   renderLink,
 }: AccountPageProps) {
   return (
     <div className="jac-page">
       <AccountHeader text={text} onSignOut={onSignOut} />
+      {addressRemoved && <AddressRemovedNotice text={text} username={user.username} onSeen={addressRemoved} />}
       {welcome && passkeys.passkeys.length === 0 && <FormMessage kind="success">{text.page.welcome}</FormMessage>}
       <ProfileSection text={text} user={user} renderLink={renderLink} {...profile} />
       {afterProfile}

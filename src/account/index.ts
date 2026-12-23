@@ -33,6 +33,8 @@ export {
   type SignUpPanelProps,
   type SignUpRules,
 } from './SignIn'
+export { AddressInUsePanel, AddressRemovedNotice, RecoveryPanel, type AddressInUsePanelProps, type RecoveryPanelProps } from './Address'
+export { ADDRESS_TEXT, type AddressText } from '../auth/address-text'
 export {
   AccountHeader,
   AccountPage,

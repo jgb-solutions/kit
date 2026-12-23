@@ -168,11 +168,13 @@ export type SignUpPanelProps = Shared & {
   signInHref: string
   onSignUp: Action<{ username: string; email: string; password: string }>
   rules?: SignUpRules | undefined
+  /** `'none'` in an app that sends no email (standardAuthOptions' `signUpEmail`): no address field. */
+  email?: 'none' | 'optional' | undefined
 }
 
 /**
  * Create an account: the reason, an error, Google and "or", then username, email
- * (optional) and password, the no-email warning, and the button. The footer links to sign-in.
+ * (optional, or not asked) and password, the no-email warning, and the button. The footer links to sign-in.
  */
 export function SignUpPanel({
   text,
@@ -182,6 +184,7 @@ export function SignUpPanel({
   onSignUp,
   signInHref,
   rules = DEFAULT_SIGN_UP_RULES,
+  email = 'optional',
   renderLink = plainAccountLink,
 }: SignUpPanelProps) {
   const { error, busy, run } = usePanel(text, initialError)
@@ -230,7 +233,9 @@ export function SignUpPanel({
           pattern="[A-Za-z0-9_.]+"
           required
         />
-        <AuthField label={text.fields.email} hint={text.fields.emailHint} name="email" type="email" autoComplete="email" />
+        {email === 'optional' && (
+          <AuthField label={text.fields.email} hint={text.fields.emailHint} name="email" type="email" autoComplete="email" />
+        )}
         <AuthField
           label={text.fields.password}
           hint={text.fields.passwordHint(rules.passwordMin)}

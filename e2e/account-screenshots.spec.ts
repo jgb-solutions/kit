@@ -16,11 +16,26 @@ for (const theme of ['nightcast', 'tidepool'] as const) {
     test(`@screenshots account ${label} ${theme}`, async ({ browser }) => {
       const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2 })
       const page = await context.newPage()
-      for (const view of ['sign-in', 'sign-up', 'account', 'account-google']) {
+      for (const view of [
+        'sign-in',
+        'sign-up',
+        'account',
+        'account-google',
+        'address',
+        'recovery',
+        'account-removed',
+        'sign-up-no-email',
+      ]) {
         await page.goto(`/account?theme=${theme}&view=${view}`)
         await page.evaluate(() => document.fonts.ready)
         await page.screenshot({ path: `${DIR}/web-${view}-${label}-${theme}.png`, fullPage: true })
       }
+      for (const lang of ['fr', 'es'])
+        for (const view of ['address', 'recovery', 'account-removed']) {
+          await page.goto(`/account?theme=${theme}&view=${view}&lang=${lang}`)
+          await page.evaluate(() => document.fonts.ready)
+          await page.screenshot({ path: `${DIR}/web-${view}-${lang}-${label}-${theme}.png`, fullPage: true })
+        }
       // A refusal, as the person sees it.
       await page.goto(`/account?theme=${theme}&view=sign-in`)
       await page.getByLabel('Username or email').fill('ada')

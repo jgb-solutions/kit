@@ -1,0 +1,440 @@
+/**
+ * "An account already uses this address. Is it yours?" with a real Better Auth and a Google played here. The
+ * "misuse" tests are the table of the owner's proposal (2026-12-22), a row or more each.
+ */
+import { Database } from 'bun:sqlite'
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
+import { betterAuth } from 'better-auth'
+import { getMigrations } from 'better-auth/db/migration'
+import { createAccessControl } from 'better-auth/plugins/access'
+import { adminAc, defaultStatements, userAc } from 'better-auth/plugins/admin/access'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { ACCOUNT_SIGN_IN_RULE, authSettings, memoryRateLimit, standardAuthOptions } from '../auth'
+import { ACCOUNT_NOT_LINKED, ADDRESS_CODES, authErrorCode, defineRoles } from './rules'
+import { authServer } from './server'
+
+const SITE = 'http://localhost:3000'
+const PASSWORD = 'correct horse battery'
+const PICTURE = 'https://lh3.googleusercontent.com/a/test'
+const ac = createAccessControl({ ...defaultStatements })
+const roles = { user: ac.newRole({ ...userAc.statements }), admin: ac.newRole({ ...adminAc.statements }) }
+const { roleOf, canOpenAdmin } = defineRoles({ roles: ['user', 'admin'], defaultRole: 'user', adminPanel: ['admin'] })
+
+type GoogleUser = { email: string; sub: string; verified?: boolean; name?: string }
+const keys = await generateKeyPair('RS256')
+const realFetch = globalThis.fetch
+let googleUser: GoogleUser = { email: '', sub: '' }
+
+beforeAll(async () => {
+  const jwk = { ...(await exportJWK(keys.publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' }
+  const fake = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.startsWith('https://www.googleapis.com/oauth2/v3/certs')) return Response.json({ keys: [jwk] })
+    if (url.startsWith('https://oauth2.googleapis.com/token')) {
+      const { email, sub, verified = true, name = 'Ana Lopez' } = googleUser
+      const token = await new SignJWT({ email, email_verified: verified, name, picture: PICTURE })
+        .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+        .setIssuer('https://accounts.google.com')
+        .setAudience('web-client')
+        .setSubject(sub)
+        .setIssuedAt()
+        .setExpirationTime('10m')
+        .sign(keys.privateKey)
+      return Response.json({ access_token: 'a', token_type: 'Bearer', expires_in: 3600, scope: 'openid email profile', id_token: token })
+    }
+    return realFetch(input, init)
+  }
+  globalThis.fetch = Object.assign(fake, { preconnect: realFetch.preconnect })
+})
+afterAll(() => {
+  globalThis.fetch = realFetch
+})
+
+type Setup = { env?: Record<string, string>; ask?: boolean; signUpEmail?: 'none' | 'optional'; limits?: boolean }
+
+async function setup({ env = {}, ask = true, signUpEmail = 'optional', limits = false }: Setup = {}) {
+  const db = new Database(':memory:')
+  const google = { GOOGLE_CLIENT_ID: 'web-client', GOOGLE_CLIENT_SECRET: 'secret' }
+  const storage = memoryRateLimit(() => 1_800_000_000_000)
+  const settings = authSettings({ ...(limits ? { BETTER_AUTH_SECRET: 'test-secret-'.padEnd(40, 'x') } : { E2E: '1' }), ...google, ...env })
+  const options = standardAuthOptions({
+    appName: 'Example',
+    siteUrl: SITE,
+    settings,
+    database: db,
+    admin: { ac, roles, defaultRole: 'user', adminRoles: ['admin'] },
+    takenUsernames: async (names) =>
+      new Set(names.filter((name) => db.query<{ id: string }, [string]>('select id from user where username = ?').get(name) !== null)),
+    usernameFallback: 'member',
+    askAddressOwner: ask,
+    signUpEmail,
+    rateLimitStorage: storage,
+    beforeDeleteUser: async () => {},
+  })
+  await (await getMigrations(options)).runMigrations()
+  // Better Auth skips its origin check under NODE_ENV=test: on, as on a site.
+  const auth = betterAuth({ ...options, advanced: { ...options.advanced, disableOriginCheck: false } })
+  const row = (id: string) =>
+    db
+      .query<{ email: string; emailVerified: number; username: string; role: string; image: string | null }, [string]>(
+        'select email, emailVerified, username, role, image from user where id = ?',
+      )
+      .get(id)
+  const waysIn = (id: string) =>
+    db
+      .query<{ p: string }, [string]>('select providerId as p from account where userId = ? order by providerId')
+      .all(id)
+      .map((account) => account.p)
+  const users = () => db.query<{ n: number }, []>('select count(*) as n from user').get()?.n
+
+  /** A browser: its cookies, Better Auth's routes, and the functions pages call. */
+  function browser(ip = '203.0.113.1') {
+    const jar = new Map<string, string>()
+    const headers = () =>
+      new Headers({
+        origin: SITE,
+        'cf-connecting-ip': ip,
+        ...(jar.size ? { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } : {}),
+      })
+    const keep = (response: Response) => {
+      for (const cookie of response.headers.getSetCookie()) {
+        const pair = cookie.split(';')[0] ?? ''
+        const at = pair.indexOf('=')
+        if (/max-age=0/i.test(cookie) || at === pair.length - 1) jar.delete(pair.slice(0, at))
+        else jar.set(pair.slice(0, at), pair.slice(at + 1))
+      }
+      return response
+    }
+    const post = async (path: string, body: unknown = {}, extra: Record<string, string> = {}) => {
+      const all = headers()
+      all.set('content-type', 'application/json')
+      for (const [name, value] of Object.entries(extra)) all.set(name, value)
+      return keep(await auth.handler(new Request(`${SITE}/api/auth${path}`, { method: 'POST', headers: all, body: JSON.stringify(body) })))
+    }
+    const get = async (path: string) => keep(await auth.handler(new Request(`${SITE}/api/auth${path}`, { headers: headers() })))
+    return {
+      jar,
+      post,
+      get,
+      /** The functions a page calls, on this browser's cookies (what they set isn't kept: use the routes for that). */
+      accounts: authServer({ auth, headers, roleOf, canOpenAdmin, rateLimit: { storage } }),
+      question: async () => (await get('/google-address')).json() as Promise<{ email: string; canCreate: boolean } | null>,
+      me: async () => (await auth.api.getSession({ headers: headers(), query: { disableCookieCache: true } }))?.user.id ?? null,
+      async signUp(username: string, email: string) {
+        const response = await post('/sign-up/email', { name: username, username, email, password: PASSWORD })
+        expect(response.status).toBe(200)
+        return ((await response.json()) as { user: { id: string } }).user.id
+      },
+      signIn: (login: string, password = PASSWORD) =>
+        login.includes('@') ? post('/sign-in/email', { email: login, password }) : post('/sign-in/username', { username: login, password }),
+      /** Continue with Google, back to the page it lands on. */
+      async google(user: GoogleUser, pages = { callbackURL: '/lists?a=1', errorCallbackURL: '/sign-in?redirect=%2Flists' }) {
+        const started = (await (await post('/sign-in/social', { provider: 'google', ...pages })).json()) as { url: string }
+        googleUser = user
+        const state = new URL(started.url).searchParams.get('state') ?? ''
+        const answer = await get(`/callback/google?code=c&state=${encodeURIComponent(state)}`)
+        const url = new URL(answer.headers.get('location') ?? '', SITE)
+        return { path: url.pathname, redirect: url.searchParams.get('redirect'), code: authErrorCode(url.searchParams.get('error') ?? '') }
+      },
+    }
+  }
+  return { auth, db, row, waysIn, users, browser }
+}
+
+const code = async (response: Response) => ((await response.json()) as { code?: string }).code
+const ANA: GoogleUser = { email: 'ana@example.com', sub: 'g-ana' }
+
+/** Somebody typed ana@example.com on the account "first"; Ana then continues with Google. */
+async function asked(options: Setup = {}) {
+  const app = await setup(options)
+  const other = app.browser('198.51.100.7')
+  const first = await other.signUp('first', 'ana@example.com')
+  const ana = app.browser()
+  const landed = await ana.google(ANA)
+  return { ...app, other, first, ana, landed }
+}
+
+describe('the question', () => {
+  test('comes back to the sign-in page, with the address and nothing of the other account, and changes nothing', async () => {
+    const { ana, landed, first, row, waysIn, users } = await asked()
+    expect(landed).toEqual({ path: '/sign-in', redirect: '/lists', code: ADDRESS_CODES.inUse })
+    expect(await ana.question()).toEqual({ email: 'ana@example.com', canCreate: true })
+    expect(await ana.accounts.googleAddress()).toEqual({ email: 'ana@example.com', canCreate: true })
+    // They close the page: as before.
+    expect(row(first)).toMatchObject({ email: 'ana@example.com', emailVerified: 0, username: 'first' })
+    expect(waysIn(first)).toEqual(['credential'])
+    expect(users()).toBe(1)
+    expect(await ana.me()).toBeNull()
+  })
+
+  test('is off unless the app asks for it: the refusal, as before', async () => {
+    const { ana, landed } = await asked({ ask: false })
+    expect(landed.code).toBe(ACCOUNT_NOT_LINKED)
+    expect(await ana.accounts.googleAddress()).toBeNull()
+    expect(await ana.accounts.connectGoogleAddress({ password: PASSWORD })).toEqual({ ok: false, code: ADDRESS_CODES.expired })
+  })
+
+  test('a new address, and a confirmed one, never see it', async () => {
+    const app = await setup()
+    const ana = app.browser()
+    expect(await ana.google(ANA)).toEqual({ path: '/lists', redirect: null, code: '' })
+    const id = await ana.me()
+    const again = app.browser()
+    expect((await again.google(ANA)).code).toBe('')
+    expect(await again.me()).toBe(id)
+  })
+})
+
+describe('yes, it is mine', () => {
+  test('with the password: Google is connected, the address confirmed, the other devices signed out', async () => {
+    const { ana, other, first, row, waysIn, browser } = await asked()
+    expect(await other.me()).toBe(first)
+    const answer = await ana.post('/google-address/connect', { password: PASSWORD })
+    expect(await answer.json()).toEqual({ redirect: '/lists?a=1' })
+    expect(await ana.me()).toBe(first)
+    expect(await other.me()).toBeNull()
+    expect(row(first)).toMatchObject({ email: 'ana@example.com', emailVerified: 1, username: 'first', image: PICTURE })
+    expect(waysIn(first)).toEqual(['credential', 'google'])
+    // From then on Google signs in by itself.
+    const later = browser()
+    expect((await later.google(ANA)).code).toBe('')
+    expect(await later.me()).toBe(first)
+    expect(await later.accounts.addressNotice()).toBe(false)
+  })
+
+  test('with a sign-in made after the question (what a passkey does)', async () => {
+    const { ana, first, waysIn } = await asked()
+    expect((await ana.signIn('first')).status).toBe(200)
+    expect((await ana.post('/google-address/connect')).status).toBe(200)
+    expect(await ana.me()).toBe(first)
+    expect(waysIn(first)).toEqual(['credential', 'google'])
+  })
+})
+
+describe('no, or I cannot get into it', () => {
+  test('a new account gets the address; the first keeps everything else and is told once', async () => {
+    const { ana, other, first, row, waysIn } = await asked()
+    expect(await (await ana.post('/google-address/new')).json()).toEqual({ redirect: '/lists?a=1' })
+    const mine = await ana.me()
+    expect(mine).not.toBe(first)
+    expect(row(mine ?? '')).toMatchObject({ email: 'ana@example.com', emailVerified: 1, username: 'analopez' })
+    expect(waysIn(mine ?? '')).toEqual(['google'])
+    expect(row(first)?.email).toEndWith('@users.invalid')
+    expect(row(first)?.username).toBe('first')
+    expect(waysIn(first)).toEqual(['credential'])
+
+    expect(await ana.accounts.addressNotice()).toBe(false)
+    expect(await other.me()).toBe(first)
+    expect(await other.accounts.addressNotice()).toBe(true)
+    expect(await other.accounts.addressNoticeSeen()).toEqual({ ok: true })
+    expect(await other.accounts.addressNotice()).toBe(false)
+  })
+
+  test('for 30 days the old address and password open the first account, then only its username does', async () => {
+    const { ana, first, browser } = await asked()
+    await ana.post('/google-address/new')
+    const before = browser()
+    expect((await before.signIn('Ana@example.com')).status).toBe(200)
+    expect(await before.me()).toBe(first)
+    expect((await browser().signIn('ana@example.com', 'some other password')).status).toBe(401)
+    try {
+      setSystemTime(new Date(Date.now() + 31 * 24 * 60 * 60 * 1000))
+      expect((await browser().signIn('ana@example.com')).status).toBe(401)
+      const after = browser()
+      expect((await after.signIn('first')).status).toBe(200)
+      expect(await after.me()).toBe(first)
+    } finally {
+      setSystemTime()
+    }
+  })
+
+  test("the new account's own password wins with that address", async () => {
+    const { auth, ana, browser } = await asked()
+    await ana.post('/google-address/new')
+    const mine = await ana.me()
+    const cookie = [...ana.jar].map(([name, value]) => `${name}=${value}`).join('; ')
+    await auth.api.setPassword({ body: { newPassword: PASSWORD }, headers: new Headers({ cookie, origin: SITE }) })
+    const later = browser()
+    expect((await later.signIn('ana@example.com')).status).toBe(200)
+    expect(await later.me()).toBe(mine)
+  })
+
+  test('with sign-up closed there is no new account, and the address stays where it was', async () => {
+    const app = await setup({ env: { SIGN_UP: 'off' } })
+    const { internalAdapter } = await app.auth.$context
+    const first = await internalAdapter.createUser({ name: 'first', email: 'ana@example.com', username: 'first' }, { method: 'admin' })
+    const ana = app.browser()
+    await ana.google(ANA)
+    expect(await ana.question()).toEqual({ email: 'ana@example.com', canCreate: false })
+    expect(await code(await ana.post('/google-address/new'))).toBe('signup_disabled')
+    expect(app.row(first.id)?.email).toBe('ana@example.com')
+  })
+
+  test('nothing about the address stays when either account is deleted', async () => {
+    const left = (db: Database) =>
+      db.query<{ n: number }, []>("select count(*) as n from verification where identifier like '%address%'").get()?.n
+    const one = await asked()
+    await one.ana.post('/google-address/new')
+    expect(left(one.db)).toBe(2)
+    expect((await one.other.post('/delete-user', { password: PASSWORD })).status).toBe(200)
+    expect(left(one.db)).toBe(0)
+  })
+})
+
+describe('misuse', () => {
+  test('sign-up: typing your address first gives no way into the account you then make with Google', async () => {
+    const { ana, other, browser, waysIn } = await asked()
+    await ana.post('/google-address/new')
+    const mine = (await ana.me()) ?? ''
+    // The one who typed it: their old session and their password still open only their own account.
+    expect(await other.me()).not.toBe(mine)
+    const attacker = browser('198.51.100.7')
+    await attacker.signIn('ana@example.com')
+    expect(await attacker.me()).not.toBe(mine)
+    expect(waysIn(mine)).toEqual(['google'])
+  })
+
+  test('sign-up: an address in ADMIN_EMAILS gives nothing until Google confirms it', async () => {
+    const { ana, first, row } = await asked({ env: { ADMIN_EMAILS: 'ana@example.com' } })
+    expect(row(first)?.role).toBe('user')
+    await ana.post('/google-address/connect', { password: PASSWORD })
+    // Connected to an account that started as a member: it stays one.
+    expect(row(first)?.role).toBe('user')
+  })
+
+  test('the question: only for someone Google confirms as the owner of the address', async () => {
+    const app = await setup()
+    await app.browser().signUp('first', 'ana@example.com')
+    const stranger = app.browser()
+    expect((await stranger.google({ ...ANA, verified: false })).code).toBe(ACCOUNT_NOT_LINKED)
+    expect(await stranger.question()).toBeNull()
+    expect(await code(await stranger.post('/google-address/new'))).toBe(ADDRESS_CODES.expired)
+    // Without going through Google at all.
+    expect(await app.browser().question()).toBeNull()
+    expect(await code(await app.browser().post('/google-address/connect', { password: PASSWORD }))).toBe(ADDRESS_CODES.expired)
+  })
+
+  test('yes: password tries count with sign-in, per account, whatever the client address', async () => {
+    const { ana, first, browser, waysIn } = await asked({ limits: true })
+    expect(await code(await ana.post('/google-address/connect', { password: 'a wrong password' }))).toBe('INVALID_PASSWORD')
+    for (let i = 1; i < ACCOUNT_SIGN_IN_RULE.max; i++) await browser(`192.0.2.${i}`).signIn('ana@example.com', 'a wrong password')
+    // Too many now, even with the right one, and nothing is spent or joined.
+    expect(await code(await ana.post('/google-address/connect', { password: PASSWORD }))).toBe('TOO_MANY_REQUESTS')
+    expect(waysIn(first)).toEqual(['credential'])
+    expect(await ana.question()).not.toBeNull()
+  })
+
+  test('yes: a client address gets 10 answers a minute, through the page functions too', async () => {
+    const { ana } = await asked({ limits: true })
+    for (let i = 0; i < 10; i++)
+      expect(await ana.accounts.connectGoogleAddress({ password: 'a wrong password' })).toEqual({ ok: false, code: 'INVALID_PASSWORD' })
+    expect(await ana.accounts.connectGoogleAddress({ password: PASSWORD })).toMatchObject({ ok: false, code: 'TOO_MANY_REQUESTS' })
+  })
+
+  test('yes: a passkey (any sign-in) to another account is refused, and signed out again', async () => {
+    const { ana, first, browser, waysIn } = await asked()
+    await browser().signUp('second', 'second@example.com')
+    await ana.signIn('second')
+    expect(await code(await ana.post('/google-address/connect'))).toBe(ADDRESS_CODES.otherAccount)
+    expect(await ana.me()).toBeNull()
+    expect(waysIn(first)).toEqual(['credential'])
+    // The question still waits: the right account can answer.
+    expect(await ana.question()).not.toBeNull()
+  })
+
+  test('yes: a session from before the question proves nothing', async () => {
+    const app = await setup()
+    const ana = app.browser()
+    const first = await ana.signUp('first', 'ana@example.com')
+    app.db.run('update session set createdAt = ?', [new Date(Date.now() - 60_000).toISOString()])
+    await ana.google(ANA)
+    expect(await code(await ana.post('/google-address/connect'))).toBe(ADDRESS_CODES.proof)
+    expect(app.waysIn(first)).toEqual(['credential'])
+    expect(await code(await app.browser().post('/google-address/connect'))).toBe(ADDRESS_CODES.expired)
+  })
+
+  test('yes: a suspended account stays closed', async () => {
+    const { ana, first, db, waysIn } = await asked()
+    db.run('update user set banned = 1 where id = ?', [first])
+    expect(await code(await ana.post('/google-address/connect', { password: PASSWORD }))).toBe('BANNED_USER')
+    expect(waysIn(first)).toEqual(['credential'])
+    expect(await ana.me()).toBeNull()
+  })
+
+  test('no: takes the address and nothing else, and never an address that was confirmed', async () => {
+    const { auth, ana, first, row, users } = await asked()
+    // Its owner confirmed it while the question waited.
+    await (await auth.$context).internalAdapter.updateUser(first, { emailVerified: true })
+    expect(await ana.question()).toBeNull()
+    expect(await code(await ana.post('/google-address/new'))).toBe(ADDRESS_CODES.expired)
+    expect(row(first)?.email).toBe('ana@example.com')
+    expect(users()).toBe(1)
+  })
+
+  test('between Google and the choice: only the browser that started it, once, for 10 minutes', async () => {
+    const { ana, browser, users } = await asked()
+    const name = [...ana.jar.keys()].find((key) => key.includes('google_address')) ?? ''
+    const cookie = ana.jar.get(name) ?? ''
+    // A link holds nothing: another browser has no question.
+    expect(await browser().question()).toBeNull()
+    // A made-up or changed cookie isn't ours.
+    const forged = browser()
+    forged.jar.set(name, `made-up.${cookie.split('.')[1]}`)
+    expect(await forged.question()).toBeNull()
+    // Once: two answers at the same time make one account, and a kept cookie is worth nothing after.
+    const twin = browser()
+    twin.jar.set(name, cookie)
+    const answers = await Promise.all([ana.post('/google-address/new'), twin.post('/google-address/new')])
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 400])
+    expect(users()).toBe(2)
+    twin.jar.set(name, cookie)
+    expect(await twin.question()).toBeNull()
+
+    const late = await asked()
+    try {
+      setSystemTime(new Date(Date.now() + 11 * 60_000))
+      expect(await late.ana.question()).toBeNull()
+      expect(await code(await late.ana.post('/google-address/new'))).toBe(ADDRESS_CODES.expired)
+    } finally {
+      setSystemTime()
+    }
+  })
+
+  test('between Google and the choice: another site cannot answer for them, or choose where they land', async () => {
+    const { ana, first, row, browser } = await asked()
+    expect((await ana.post('/google-address/new', {}, { origin: 'https://evil.example' })).status).toBe(403)
+    expect(row(first)?.email).toBe('ana@example.com')
+    const started = await browser().post('/sign-in/social', {
+      provider: 'google',
+      callbackURL: 'https://evil.example/',
+      errorCallbackURL: '/sign-in',
+    })
+    expect(started.status).toBe(403)
+  })
+
+  test('an admin helping by address: the account says that its address is not confirmed', async () => {
+    const { other, ana } = await asked()
+    expect(await other.accounts.viewer()).toMatchObject({ email: 'ana@example.com', emailConfirmed: false })
+    await ana.post('/google-address/new')
+    expect(await ana.accounts.viewer()).toMatchObject({ email: 'ana@example.com', emailConfirmed: true })
+  })
+})
+
+describe('sign-up without an address', () => {
+  test('one sent anyway is dropped, and says nothing about who has it', async () => {
+    const { browser, row } = await setup({ signUpEmail: 'none' })
+    const ids = [await browser().signUp('ana', 'ana@example.com'), await browser().signUp('bob', 'ana@example.com')]
+    for (const id of ids) expect(row(id)?.email).toEndWith('@users.invalid')
+    // Google then makes its account without any question.
+    expect((await browser().google(ANA)).code).toBe('')
+  })
+
+  test('accounts that already have an address keep signing in with it', async () => {
+    const { browser, db } = await setup({ signUpEmail: 'none' })
+    const id = await browser().signUp('ana', 'x@users.invalid')
+    db.run('update user set email = ? where id = ?', ['ana@example.com', id])
+    const later = browser()
+    expect((await later.signIn('ana@example.com')).status).toBe(200)
+    expect(await later.me()).toBe(id)
+  })
+})

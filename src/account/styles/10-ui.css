@@ -343,3 +343,22 @@
     transition: none;
   }
 }
+
+/* "Is it yours?": the second answer, apart from the first. */
+.jac-choice {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--jac-line);
+}
+.jac-intro {
+  overflow-wrap: anywhere;
+}
+.jac-skip {
+  display: block;
+  margin-inline: auto;
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}

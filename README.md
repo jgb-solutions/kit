@@ -145,6 +145,7 @@ await accounts.changeUsername({ username }) // USERNAME_IS_ALREADY_TAKEN, USERNA
 await accounts.usernameStatus() // { nextChangeAt }: when the next change is allowed (null: now)
 await accounts.googleStartUrl({ redirect, home: '/account', signInPath: '/sign-in' }) // redirect checked with safeRedirect
 await accounts.deleteOwnAccount({ password }) // without a password (Google): a sign-in from the last 5 minutes, else REAUTH_REQUIRED
+await accounts.removePasskey(id) // a sign-in from the last 5 minutes, else REAUTH_REQUIRED
 await accounts.admin.listUsers({ page, pageSize: 25, search })
 await accounts.admin.ban({ userId }) // also setRole, unban, resetPassword: never on the admin's own account
 ```

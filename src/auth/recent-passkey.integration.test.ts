@@ -96,7 +96,7 @@ async function setup(app: Record<string, unknown> = {}) {
   const db = new Database(':memory:')
   const options = standardAuthOptions({
     // The second lock: what each address does if an app opens it.
-    openPaths: ['/delete-user', '/unlink-account', '/passkey/new-password', '/passkey/recent-sign-in'],
+    openPaths: ['/delete-user', '/unlink-account', '/passkey/new-password', '/passkey/recent-sign-in', '/passkey/delete-passkey'],
     appName: 'Example',
     siteUrl: SITE,
     settings: authSettings({ E2E: '1' }),
@@ -388,6 +388,49 @@ describe('when the password is still asked for', () => {
     expect(await visitor.http('/unlink-account', { accountId: 'g' })).toMatchObject({ status: 401, body: { code: 'REAUTH_REQUIRED' } })
     db.run('update session set createdAt = ?', [new Date(Date.now() - 4 * MINUTE).toISOString()])
     expect((await visitor.http('/unlink-account', { accountId: 'g' })).status).toBe(200)
+  })
+
+  test('removing a passkey takes a recent sign-in, through both doors', async () => {
+    const { browser, ana, db } = await setup()
+    const phone = await ana()
+    const me = browser()
+    await me.signIn()
+    const rows = () => me.accounts.passkeys()
+    const [old] = await rows()
+    const spare = await device()
+    await me.addPasskey(spare)
+    const ids = async () => (await rows()).map((row) => row.id)
+    const added = (await ids()).find((id) => id !== old!.id)!
+    const doors = [
+      (from: typeof me, id: string) => from.accounts.removePasskey(id).then((answer) => (answer.ok ? 'ok' : answer.code)),
+      (from: typeof me, id: string) =>
+        from.http('/passkey/delete-passkey', { id }).then(({ status, body }) => (status === 200 ? 'ok' : body?.code)),
+    ]
+    const signedIn = (minutes: number) =>
+      db.run('update session set createdAt = ?', [new Date(Date.now() - minutes * MINUTE).toISOString()])
+
+    signedIn(6)
+    for (const remove of doors) expect(await remove(me, old!.id)).toBe('REAUTH_REQUIRED')
+    // A passkey that was only just added isn't enough
+    const other = browser()
+    await other.usePasskey(spare)
+    for (const remove of doors) expect(await remove(other, old!.id)).toBe('REAUTH_REQUIRED')
+    for (const remove of doors) expect(await remove(browser(), old!.id)).toBe('UNAUTHORIZED')
+    expect(await ids()).toHaveLength(2)
+
+    // Moments after the password, or after a passkey that has been there
+    signedIn(4)
+    expect(await doors[1]!(me, added)).toBe('ok')
+    const owner = browser()
+    await owner.usePasskey(phone)
+    signedIn(6)
+    // Somebody else's stays theirs
+    const bob = browser()
+    await bob.accounts.signUp({ username: 'bob', password: 'another long password' })
+    await bob.http('/sign-in/username', { username: 'bob', password: 'another long password' })
+    expect((await bob.accounts.removePasskey(old!.id)).ok).toBe(false)
+    expect(await doors[0]!(owner, old!.id)).toBe('ok')
+    expect(await ids()).toHaveLength(0)
   })
 
   test('a passkey identifier is registered once', async () => {

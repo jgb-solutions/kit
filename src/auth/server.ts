@@ -487,7 +487,10 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     },
 
-    /** Removes one of the signed-in person's passkeys (Better Auth checks it is theirs). */
+    /**
+     * Removes one of the signed-in person's passkeys (Better Auth checks it is theirs). It takes a sign-in from the
+     * last `REAUTH_MINUTES` (REAUTH_REQUIRED otherwise), not with a passkey added in the last 7 days.
+     */
     async removePasskey(id: string): Promise<AuthResult> {
       const auth = await api()
       return authResult(() => auth.deletePasskey({ body: { id }, headers: config.headers() }))

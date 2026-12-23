@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.18
+
+A beta, published under npm's `next` tag; `latest` stays 0.8.1. Only `kit/search` changes. From before beta.16, read that version's changes first.
+
+- **`kit/search/svelte` and `kit/search/react`, icons:** a recent search shows its kind's `icon`, as the filters and headings do. `recentIcon` and `allIcon`, both optional, go before "Recent searches" and after "See all". Without these two, both stay as they are.
+- **`kit/search.css`:** the field's X has the text's colour instead of the browser's blue.
+
 ## 0.9.0-beta.17
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1. Only `kit/search` changes. An app on an earlier version than beta.16 also gets that version's changes: read them first.

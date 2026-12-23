@@ -797,6 +797,7 @@ import { SearchBox } from '@jgb-solutions/kit/search/react'
 - **Its words** come from `text`: `SEARCH_TEXT_EN`, `SEARCH_TEXT_FR` or `SEARCH_TEXT_ES` (`SEARCH_TEXT[language]` for a site in several), or your own.
 - **A heavy row** (icons, badges) can load with the pop-up instead of the page: `prepare={async () => (Row = (await import('./Row.svelte')).default)}`, or in React `prepare={async () => { const { Row } = await import('./Row'); setRow(() => Row) }}`.
 - **Headings:** a group is headed by its filter's `label`. `heading` gives it another one: a short "TV" on the filter, "TV channels" above the group.
+- **Icons:** `icon` draws one for each kind: on its filter, above its group and on a recent search. `recentIcon` goes before "Recent searches", `allIcon` after "See all". All three are optional; give them `aria-hidden="true"`.
 - **Its look:** `search`, `search-icon`, `search-input`, `search-panel`, `search-kinds`, `search-kind`, `search-list`, `search-heading`, `search-item`, `search-row`, `search-recent`, `search-foot`, `search-all`… are `data-slot` parts. `before` and `after` add your own lines around the suggestions.
 - **Another framework:** `searchBox()` in `kit/search` holds the state and the keys; draw `state()` and call `type`, `key`, `pick`, `submit`.
 

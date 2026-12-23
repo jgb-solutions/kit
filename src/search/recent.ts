@@ -97,8 +97,9 @@ export function recentSearches({ key, max = 8, kinds }: RecentSearchesOptions): 
     list: () => list,
     start,
     add(typed, kind) {
-      const query = typed.trim()
-      if (query.length < 2 || query.length > LONGEST) return
+      if (typed.trim().length > LONGEST) return
+      const query = cleanQuery(typed)
+      if (query.length < 2) return
       start()
       write([kind ? { query, kind } : { query }, ...list.filter((item) => !same(item.query, query))].slice(0, max))
     },

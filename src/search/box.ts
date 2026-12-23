@@ -103,10 +103,11 @@ const REMEMBERED = 100
 
 /** The app checks its answers; this only makes sure that one of the wrong shape is a failure, and never breaks the box. */
 function checked<Row, Extra>(given: SearchAnswer<Row, Extra>): SearchAnswer<Row, Extra> {
-  const answer = { ...given, groups: given.groups.map((group) => ({ ...group })) }
-  for (const { rows } of answer.groups)
+  const { extra, keep } = given
+  const groups = given.groups.map(({ kind, rows }) => ({ kind, rows }))
+  for (const { rows } of groups)
     if (!Array.isArray(rows) || rows.some((row) => row === null || row === undefined)) throw new TypeError('an answer without rows')
-  return answer
+  return { groups, ...(extra === undefined ? {} : { extra }), ...(keep === undefined ? {} : { keep }) }
 }
 
 export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row, Extra>): SearchBox<Row, Extra> {
@@ -389,6 +390,9 @@ export function searchBox<Row, Extra = undefined>(options: SearchBoxOptions<Row,
       recent?.clear()
       changed()
     },
-    stop: drop,
+    stop() {
+      drop()
+      close()
+    },
   }
 }

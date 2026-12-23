@@ -434,13 +434,34 @@ describe('what an attacker or bad data could do', () => {
     }
   })
 
+  test('an answer made of a class works as a plain one', async () => {
+    class Group {
+      kind = 'song'
+      get rows() {
+        return [{ id: 'halo' }]
+      }
+    }
+    class Answer {
+      groups = [new Group()]
+      get keep() {
+        return false
+      }
+    }
+    const answers = new Map<string, SearchAnswer<Row>>()
+    const { box, ids } = setup({ answers, load: async () => new Answer() })
+    box.type('halo')
+    await rest()
+    expect(ids()).toEqual(['halo'])
+    expect(answers.size).toBe(0)
+  })
+
   test('stopped, then used again: it asks again, with no older rows', async () => {
     const { box, asked } = setup()
     box.type('mar')
     await rest()
     box.type('mars')
     box.stop()
-    box.close()
+    expect(box.state().panel).toBeNull()
     box.open()
     expect(box.state().groups).toEqual([])
     await rest()

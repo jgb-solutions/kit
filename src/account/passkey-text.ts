@@ -10,6 +10,8 @@ export type PasskeyPasswordText = {
   ready: (minutes: number) => string
   /** Done. Passkeys and Google stay as they were, so the person checks theirs. */
   done: string
+  /** Removing a passkey takes a recent sign-in (kit/auth/server's REAUTH_REQUIRED). */
+  removeAgain: string
   errors: Readonly<Record<'PASSKEY_SIGN_IN_REQUIRED' | 'PASSKEY_TOO_NEW' | 'PASSKEY_NOT_CHECKED', string>>
 }
 
@@ -20,6 +22,8 @@ export const PASSKEY_PASSWORD_TEXT: Readonly<Record<'en' | 'fr' | 'es', PasskeyP
     ready: (minutes) =>
       `You used your passkey less than ${minutes} minutes ago, so you can set a new password without the old one. Your other devices will be signed out.`,
     done: 'Password changed. Your other devices are signed out. Check above that you know every passkey, and remove any you don’t.',
+    removeAgain:
+      'For your safety, sign out, sign in again, then remove the passkey within 5 minutes. If you see this again, sign in with your password or Google.',
     errors: {
       PASSKEY_SIGN_IN_REQUIRED: 'That was more than 5 minutes ago. Use your passkey again.',
       PASSKEY_TOO_NEW: 'You added this passkey less than 7 days ago, so it can’t replace your password yet. Use an older one.',
@@ -32,6 +36,8 @@ export const PASSKEY_PASSWORD_TEXT: Readonly<Record<'en' | 'fr' | 'es', PasskeyP
     ready: (minutes) =>
       `Vous avez utilisé votre clé d’accès il y a moins de ${minutes} minutes : vous pouvez choisir un nouveau mot de passe sans l’ancien. Vos autres appareils seront déconnectés.`,
     done: 'Mot de passe changé. Vos autres appareils sont déconnectés. Vérifiez plus haut que vous connaissez chaque clé d’accès, et retirez les autres.',
+    removeAgain:
+      'Pour votre sécurité, déconnectez-vous, reconnectez-vous, puis retirez la clé d’accès dans les 5 minutes. Si ce message revient, connectez-vous avec votre mot de passe ou Google.',
     errors: {
       PASSKEY_SIGN_IN_REQUIRED: 'C’était il y a plus de 5 minutes. Utilisez de nouveau votre clé d’accès.',
       PASSKEY_TOO_NEW:
@@ -46,6 +52,8 @@ export const PASSKEY_PASSWORD_TEXT: Readonly<Record<'en' | 'fr' | 'es', PasskeyP
     ready: (minutes) =>
       `Usó su llave de acceso hace menos de ${minutes} minutos, así que puede elegir una contraseña nueva sin la anterior. Se cerrará la sesión en sus otros dispositivos.`,
     done: 'Contraseña cambiada. Se cerró la sesión en sus otros dispositivos. Compruebe arriba que conoce cada llave de acceso y quite las que no.',
+    removeAgain:
+      'Por su seguridad, cierre la sesión, vuelva a entrar y quite la llave de acceso en los 5 minutos siguientes. Si vuelve a ver este mensaje, entre con su contraseña o con Google.',
     errors: {
       PASSKEY_SIGN_IN_REQUIRED: 'Eso fue hace más de 5 minutos. Use su llave de acceso otra vez.',
       PASSKEY_TOO_NEW:

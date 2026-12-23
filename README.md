@@ -312,6 +312,41 @@ weekdayName(date.getUTCDay(), 'fr', 'short') // 'dim.'
 
 250 countries (ISO 3166-1 alpha-2, plus XK). English, French and Spanish from CLDR 49; Creole from a hand-kept list (drafts awaiting a native speaker's review), with English for the countries it doesn't name. About 6 kB gzipped, in its own entry. `bun run generate:names` rebuilds the tables.
 
+### `@jgb-solutions/kit/admin/frame`: the shared admin look (React 19)
+
+A top bar, the sections in a column (a drawer under 1040 px), a page header, toasts and a list page. New admins start here; the older components are in `kit/admin`, below.
+
+```tsx
+import '@jgb-solutions/kit/tokens.css'
+import '@jgb-solutions/kit/tokens/themes/admin.css'
+import '@jgb-solutions/kit/ui/core.css'
+import '@jgb-solutions/kit/admin/frame.css'
+import '@jgb-solutions/kit/admin/list.css' // only with a list page
+import { AdminFrame } from '@jgb-solutions/kit/admin/frame'
+
+export function AdminLayout({ pathname, children }: { pathname: string; children: React.ReactNode }) {
+  return (
+    <AdminFrame
+      brand={{ name: 'Example admin', href: '/admin' }}
+      pathname={pathname}
+      nav={{
+        main: [
+          { key: 'home', label: 'Overview', to: '/admin', exact: true },
+          { key: 'people', label: 'People', to: '/admin/people', badge: 3 },
+        ],
+      }}
+    >
+      {children}
+    </AdminFrame>
+  )
+}
+```
+
+- **Links** stay on this site: a path that starts with one `/`. Give `renderLink` for the app's router. Anything else is drawn as text.
+- **Lists:** `ResourceIndex` and `FilterBar` draw it, and `parseListQuery(search, spec)` keeps its state in the address. `useAdminToast()` shows a toast from any page inside the frame.
+- **Words** in English, French, Spanish and Haitian Creole: `adminFrameText*` and `adminListText*`.
+- **Another framework** (Svelte): import the stylesheets and write the same `data-slot` attributes. `data-kit-theme="admin"` and `data-density="compact"` go on the frame's root.
+
 ### `@jgb-solutions/kit/admin`: the admin panel (React 19)
 
 The admin panel kit for JGB Solutions apps: a React shell, data blocks (sortable tables, rows per page), forms and SVG charts, styled once, accessible (WCAG 2.1 AA), phone-ready, light and dark. Each app builds its own pages from it. It was `@jgb-solutions/admin` until 0.1.5; from kit 0.3.0 it lives here (`import … from '@jgb-solutions/kit/admin'`).

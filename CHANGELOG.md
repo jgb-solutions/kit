@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- **`kit/admin/frame`: the admin look every app shares** (tracker #301), until now only inside this repository. The frame (top bar, sections in a column or a drawer, page header, toasts) and the list page (views, search, filters, sorting, bulk actions, pages, cards on a phone). It replaces the older components later; `kit/admin` is unchanged, so nothing breaks.
+  - Styles: `kit/admin/frame.css` (the frame and its toasts) and `kit/admin/list.css`, on top of `kit/tokens.css`, `kit/tokens/themes/admin.css` and `kit/ui/core.css`.
+  - They hang on `data-slot` attributes only, so an admin that isn't React can use the stylesheets with the same markup.
+  - **To adopt:** an app that copied these styles deletes its copy and imports the two files.
+
 ## 0.9.0-beta.14
 
 A beta, published under npm's `next` tag; `latest` stays 0.8.1.

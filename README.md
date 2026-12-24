@@ -586,6 +586,20 @@ The list of JGB Solutions products, read from `https://jgb.solutions/products.js
 - `productsText(locale, appName)` gives the screen's words in English, French, Spanish and Haitian Creole, with the app's name in the intro. Its `locale` field tells the screen which taglines to show; a hand-built text without it shows the English ones.
 - `JGB_LOGO` and `jgbLogoSvg({ mark, word })` give the JGB Solutions logo as SVG. It accepts hex colours only.
 
+### `@jgb-solutions/kit/products/effect`: the same feed, for an app written with Effect (servers and build scripts)
+
+```ts
+import { readProductsFeed } from '@jgb-solutions/kit/products/effect'
+
+const program = readProductsFeed().pipe(Effect.catch((error) => Effect.logWarning(error.message).pipe(Effect.as(savedCopy))))
+```
+
+- `readProductsFeed({ url?, timeout?, retries?, fetch? })` gives `{ products, apps }`, checked by the same code as `kit/products`, with the same limits. No answer, a slow one, a 429 or a 5xx is tried again, twice unless `retries` says otherwise.
+- Its errors have a type each: `ProductsUnreachable`, `ProductsTimeout`, `ProductsRefused` (with the `status`) and `ProductsInvalid`.
+- Never for a page or a phone, where Effect would weigh more than the feed: `kit/products` needs none.
+
+Needs `effect`, exactly 4.2.2 (an optional peer dependency).
+
 ### `@jgb-solutions/kit/products/native`: the "More from JGB Solutions" screen (Expo)
 
 Top Facts' JGB screen, shared by every app.

@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.23
+
+- **New, `kit/products/effect`: the products feed for apps and build scripts written with Effect.** `readProductsFeed()` checks the feed with the same code as `kit/products`, gives each failure its own type, and tries again when the network or the server fails for a moment. It needs `effect` 4.2.2, a new optional peer dependency; the other modules don't. `kit/products` works as before.
+
 ## 0.9.0-beta.22
 
 - **`kit/update/react`:** a page change that loads the new version is one step in the history. It was two, so Back stayed on the same page once. `busy` now sees the address of the page being opened, so a site can let someone leave a game. A site whose `busy` only compares addresses should say busy once something is under way, not from the address alone.

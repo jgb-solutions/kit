@@ -3,6 +3,8 @@
  * The list lives in the jgb-solutions repo and is published at PRODUCTS_FEED_URL. Everything here is
  * plain TypeScript with `fetch`, so the website's server, a build script and the Expo app share it.
  */
+import { MAX_BYTES, TIMEOUT_MS } from './limits'
+
 export const PRODUCTS_FEED_URL = 'https://jgb.solutions/products.json'
 
 const KINDS = ['web-app', 'game', 'media'] as const
@@ -217,13 +219,15 @@ export const APP_STORE_PREFIXES: Readonly<Record<JgbAppStore, readonly string[]>
 
 const MAX_APPS = 50
 
+const isStore = (value: unknown): value is JgbAppStore => typeof value === 'string' && Object.hasOwn(APP_STORE_PREFIXES, value)
+
 /** An app's `stores`: known stores with a real store page, each once, in feed order. */
 function parseStores(value: unknown): JgbAppStoreLink[] {
   if (!Array.isArray(value)) return []
   const stores: JgbAppStoreLink[] = []
   for (const item of value.slice(0, 16)) {
-    if (!isRecord(item) || typeof item.store !== 'string' || !Object.hasOwn(APP_STORE_PREFIXES, item.store)) continue
-    const store = item.store as JgbAppStore
+    if (!isRecord(item) || !isStore(item.store)) continue
+    const store = item.store
     if (stores.some((s) => s.store === store)) continue
     const url = APP_STORE_PREFIXES[store].map((prefix) => storeUrl(item.url, prefix)).find(Boolean)
     if (url) stores.push({ store, url })
@@ -297,12 +301,9 @@ export type FetchProductsOptions = {
   fetch?: typeof fetch
 }
 
-/** The feed is a few kilobytes; anything far bigger is refused unread. */
-const MAX_BYTES = 256 * 1024
-
 /** Reads the live feed's JSON, with the limits fetchProducts describes. */
 async function fetchFeed(options: FetchProductsOptions): Promise<unknown> {
-  const { url = PRODUCTS_FEED_URL, timeoutMs = 8000, signal, fetch: fetchImpl = fetch } = options
+  const { url = PRODUCTS_FEED_URL, timeoutMs = TIMEOUT_MS, signal, fetch: fetchImpl = fetch } = options
   if (!safeHttpsUrl(url)) throw new Error('products feed: the feed URL must be https')
   // A plain controller and timer: Hermes (React Native) has neither AbortSignal.timeout nor AbortSignal.any.
   const controller = new AbortController()

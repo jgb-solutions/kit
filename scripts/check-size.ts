@@ -95,6 +95,12 @@ await cost(
   `import * as all from ${products}; globalThis.__keep = Object.values(all)`,
   10 * 1024,
 )
+// kit/products/effect: for servers alone, Effect included. Schema would make this 100 kB more in Bun's bundles: it stays out.
+await cost(
+  'kit/products/effect: the feed, with Effect',
+  `import { readProductsFeed } from ${JSON.stringify(resolve('dist/products/effect.js'))}; globalThis.__keep = readProductsFeed`,
+  22 * 1024,
+)
 await cost('kit/ui: every core component', `import * as all from ${ui}; globalThis.__keep = Object.values(all)`, 9 * 1024)
 await cost(
   'kit/tokens: nativeTheme + a theme',

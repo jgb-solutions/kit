@@ -58,6 +58,7 @@ const IMPORTS: Record<string, readonly string[]> = {
   './update/react': ['react'],
   './theme': [],
   './theme/react': ['react'],
+  './products/effect': ['effect'],
   './products/native': ['react', 'react-native', 'react-native-svg'],
   './tokens': [],
   './ui': ['react'],
@@ -77,8 +78,9 @@ const IMPORTS: Record<string, readonly string[]> = {
  * The only entries that may import Effect, all for servers (docs/EFFECT.md). It would add 8 to 24 KB to a page, so an entry is
  * added here on purpose, never by the way.
  */
-const EFFECT: readonly string[] = []
-const isEffect = (specifier: string) => packageOf(specifier) === 'effect' || specifier.startsWith('@effect/')
+const EFFECT: readonly string[] = ['./products/effect']
+/** Effect itself, or one of this package's own Effect entries by its path. */
+const isEffect = (specifier: string) => /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier)
 const OPTIONAL_PEERS = [
   'better-auth',
   '@better-auth/passkey',
@@ -95,6 +97,7 @@ const OPTIONAL_PEERS = [
   '@connectrpc/connect-web',
   'openapi-fetch',
   'svelte',
+  'effect',
 ]
 /** Modules that only load inside their platform: React Native's own code doesn't run in Bun, so they're checked by their imports alone. */
 const NOT_LOADED_HERE: Record<string, string[]> = {

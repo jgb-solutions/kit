@@ -28,6 +28,7 @@
         "@ui-sdk/core": "0.1.0-beta.23",
         "@ui-sdk/react": "0.1.0-beta.23",
         "better-auth": "1.7.29",
+        "effect": "4.2.2",
         "openapi-fetch": "0.17.0",
         "openapi-typescript": "7.13.0",
         "react": "19.3.1",
@@ -52,6 +53,7 @@
         "@ui-sdk/core": "0.1.0-beta.23",
         "@ui-sdk/react": "0.1.0-beta.23",
         "better-auth": ">=1.7.22 <2",
+        "effect": "4.2.2",
         "openapi-fetch": ">=0.17.0 <0.18",
         "react": ">=19 <20",
         "react-dom": ">=19 <20",
@@ -69,6 +71,7 @@
         "@ui-sdk/core",
         "@ui-sdk/react",
         "better-auth",
+        "effect",
         "openapi-fetch",
         "react",
         "react-dom",
@@ -475,6 +478,8 @@
     "domutils": ["domutils@4.1.2", "", { "dependencies": { "dom-serializer": "^3.2.0", "domelementtype": "^3.0.0", "domhandler": "^6.0.0" } }, "sha512-oSgrKh9KaGyxAsJSThQksmgAExC1H+pns6jiR63KYshmOIO96L5mt77RwcjsVT9SyRH/AyjLOVqORK49HQ+XAg=="],
 
     "ee-first": ["ee-first@1.1.1", "", {}, "sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow=="],
+
+    "effect": ["effect@4.2.2", "", {}, "sha512-iYBilUlMJY+NaRfUTB9XmljxG4Dm/q7NDTo6CP5qocYvB91+3XzcFtJnVxKHqU09HZ509TxPtQegXad6Uqnrpg=="],
 
     "electron-to-chromium": ["electron-to-chromium@1.5.506", "", {}, "sha512-JhFskueBono6E/zOUXtRaCigBZ/jMcHXk5xhm3yIoQxTTSjmtff89uj8JbI7xUxRYuTJ5FhArUlfqF1MkD+wjw=="],
 

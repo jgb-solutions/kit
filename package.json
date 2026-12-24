@@ -1,6 +1,6 @@
 {
   "name": "@jgb-solutions/kit",
-  "version": "0.9.0-beta.22",
+  "version": "0.9.0-beta.23",
   "description": "One package for JGB Solutions apps, in tree-shakable namespaces: Cloudflare Access, Better Auth (kit/access, kit/auth…) the admin panel kit (kit/admin, React 19), the shared sign-in and account pages (kit/account, web and Expo), and the design system (kit/tokens, kit/ui). An app bundles only the subpaths it imports.",
   "license": "MIT",
   "author": "JGB Solutions",
@@ -171,6 +171,10 @@
       "types": "./dist/products.d.ts",
       "import": "./dist/products.js"
     },
+    "./products/effect": {
+      "types": "./dist/products/effect.d.ts",
+      "import": "./dist/products/effect.js"
+    },
     "./products/native": {
       "types": "./dist/products/native.d.ts",
       "import": "./dist/products/native.js"
@@ -269,9 +273,13 @@
     "@connectrpc/connect": ">=2.3.0 <3",
     "@connectrpc/connect-web": ">=2.3.0 <3",
     "openapi-fetch": ">=0.17.0 <0.18",
-    "svelte": ">=5.40 <6"
+    "svelte": ">=5.40 <6",
+    "effect": "4.2.2"
   },
   "peerDependenciesMeta": {
+    "effect": {
+      "optional": true
+    },
     "svelte": {
       "optional": true
     },
@@ -339,6 +347,7 @@
     "@ui-sdk/core": "0.1.0-beta.23",
     "@ui-sdk/react": "0.1.0-beta.23",
     "better-auth": "1.7.29",
+    "effect": "4.2.2",
     "openapi-fetch": "0.17.0",
     "openapi-typescript": "7.13.0",
     "react": "19.3.1",

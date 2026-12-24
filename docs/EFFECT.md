@@ -35,7 +35,7 @@ That has a price: an app that uses `kit/auth/server` needs `effect` installed, e
 
 ## What each module gets
 
-- **Typed errors:** `Schema.TaggedError` classes, one per thing that can go wrong. No `catch (error: unknown)` that guesses.
+- **Typed errors:** `Data.TaggedError` classes, one per thing that can go wrong. `Schema.TaggedError` only for an error that is sent or stored: it brings `Schema` with it. No `catch (error: unknown)` that guesses.
 - **Time limits and retries** with `Effect.timeoutOrElse` and `Schedule`. A call that isn't retried today isn't retried after: Speed's push, for one, could be sent twice.
 - **`Schema` for what comes from outside:** Speed's answers, sign-in keys, database rows, cookies.
 - **`Redacted` for secrets:** tokens and keys can't be printed or logged by mistake.

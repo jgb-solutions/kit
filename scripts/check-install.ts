@@ -1,7 +1,7 @@
 /**
  * Installs the packed package into empty projects and checks, after `bun run build`, in CI:
- * 1. without any optional peer dependency (no Better Auth, oRPC or React): kit/access (jose alone), kit/i18n,
- *    kit/auth/rules and kit/auth/expo load and type-check;
+ * 1. without any optional peer dependency (no Better Auth, oRPC, React or Effect): kit/i18n, kit/auth/rules and
+ *    kit/auth/expo load and type-check; then, with Effect alone, kit/access does;
  * 2. tree-shaking: an app bundle that imports kit/access and kit/auth/rules holds no admin or React
  *    code (the namespaces are separate files, nothing shared);
  * 3. with React alone: kit/admin loads, renders on the server without React warnings, ships its
@@ -10,8 +10,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import pkg from '../package.json'
 
-const STANDALONE = ['access', 'auth/rules', 'auth/browser', 'auth/versions', 'auth/address-text', 'auth/expo', 'i18n'] as const
+const STANDALONE = ['auth/rules', 'auth/browser', 'auth/versions', 'auth/address-text', 'auth/expo', 'i18n'] as const
 
 const run = (cmd: string[], cwd: string) => {
   const result = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' })
@@ -32,12 +33,15 @@ try {
   run(['bun', 'add', '-d', 'typescript@6.0.3'], dir)
 
   const installed = run(['bun', 'pm', 'ls'], dir)
-  for (const peer of ['better-auth', '@better-auth/passkey', '@orpc/server', 'react', 'react-dom'])
+  for (const peer of ['better-auth', '@better-auth/passkey', '@orpc/server', 'react', 'react-dom', 'effect'])
     if (installed.includes(`${peer}@`)) throw new Error(`${peer} was installed, but it should be optional`)
 
-  const imports = STANDALONE.map((sub, i) => `import * as m${i} from '@jgb-solutions/kit/${sub}'`).join('\n')
-  const uses = STANDALONE.map((sub, i) => `if (Object.keys(m${i}).length === 0) throw new Error('${sub} exports nothing')`).join('\n')
-  writeFileSync(join(dir, 'check.ts'), `${imports}\n${uses}\nconsole.log('loaded')\n`)
+  const writeCheck = (subs: readonly string[]) => {
+    const imports = subs.map((sub, i) => `import * as m${i} from '@jgb-solutions/kit/${sub}'`).join('\n')
+    const uses = subs.map((sub, i) => `if (Object.keys(m${i}).length === 0) throw new Error('${sub} exports nothing')`).join('\n')
+    writeFileSync(join(dir, 'check.ts'), `${imports}\n${uses}\nconsole.log('loaded')\n`)
+  }
+  writeCheck(STANDALONE)
   writeFileSync(
     join(dir, 'tsconfig.json'),
     JSON.stringify({
@@ -56,7 +60,14 @@ try {
   )
   run(['bun', 'check.ts'], dir)
   run(['bunx', 'tsc', '-p', 'tsconfig.json'], dir)
-  console.log(`✓ ${STANDALONE.map((sub) => `kit/${sub}`).join(', ')} load and type-check without Better Auth, oRPC or React installed`)
+  console.log(
+    `✓ ${STANDALONE.map((sub) => `kit/${sub}`).join(', ')} load and type-check without Better Auth, oRPC, React or Effect installed`,
+  )
+  run(['bun', 'add', `effect@${pkg.peerDependencies.effect}`], dir)
+  writeCheck(['access'])
+  run(['bun', 'check.ts'], dir)
+  run(['bunx', 'tsc', '-p', 'tsconfig.json'], dir)
+  console.log('✓ kit/access loads and type-checks with Effect alone')
 
   // 2. Tree-shaking: a bundle of an app that uses kit/access and kit/auth/rules.
   writeFileSync(

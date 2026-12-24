@@ -25,6 +25,7 @@ result.email // the signed-in person (null for a service token)
 
 - **Fails closed.** Missing settings, no token, a bad signature, the wrong issuer or audience, an expired token or keys that can't be fetched all return `{ ok: false, reason }`. It never throws.
 - **RS256 only.** The issuer must be `https://<team>.cloudflareaccess.com`, and the token must carry `exp`, `iat`, `iss` and `aud`. The default clock tolerance is 30 seconds.
+- **It needs `effect`,** exactly 4.2.2 (an optional peer dependency), since 0.9.0-beta.25: `bun add effect@4.2.2`. An app that writes no Effect sees nothing of it.
 - **Keys:** Access's public keys for the team, fetched from its `cdn-cgi/access/certs` endpoint and cached (5-second timeout).
 - **Tests sign their own tokens.** A test server makes a throwaway key pair and passes the public key set in `ACCESS_TEST_JWKS`. `accessTestKeys(env, { enabled })` returns those keys only when the caller says it is a test server:
 
@@ -41,6 +42,16 @@ result.email // the signed-in person (null for a service token)
   ```
 
 Keep the app's own role check after this one: Access decides who may reach the app, and the app decides what they may do.
+
+#### `@jgb-solutions/kit/access/effect`: the same check, for a server written with Effect
+
+```ts
+import { checkAccess } from '@jgb-solutions/kit/access/effect'
+
+const person = checkAccess(request.headers, settings) // { email, subject }, or a typed error
+```
+
+Three errors, for three different answers: `AccessDenied` (the visitor's token, with its `reason`), `AccessKeysUnavailable` (Cloudflare's keys can't be read right now) and `AccessNotConfigured` (the app's settings). None of them holds the token or what was in it. Settings and test keys are those of `kit/access`.
 
 ### `@jgb-solutions/kit/auth`: Better Auth, the same in every app
 

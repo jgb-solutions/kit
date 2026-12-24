@@ -14,101 +14,26 @@
  *   const result = await verifyAccess(request.headers, { teamDomain, aud })
  *   if (!result.ok) return new Response('Forbidden', { status: 403 })
  */
-import { createLocalJWKSet, createRemoteJWKSet, errors, jwtVerify, type JSONWebKeySet, type JWTVerifyGetKey } from 'jose'
+import { Effect } from 'effect'
+import { createLocalJWKSet, type JSONWebKeySet, type JWTVerifyGetKey } from 'jose'
+import { checkAccess } from './access/effect'
+import type { AccessFailure, AccessResult, AccessSettings } from './access/token'
 
-export type AccessSettings = {
-  /** The Zero Trust team domain: `<team>.cloudflareaccess.com`. */
-  teamDomain: string
-  /** The Access application's audience (AUD) tag. */
-  aud: string
-  /**
-   * The keys that sign the tokens. Leave it out in production: Access's public keys for the team are
-   * fetched from `https://<team>/cdn-cgi/access/certs` and cached. Tests pass `accessTestKeys(…)`.
-   */
-  keys?: JWTVerifyGetKey
-  /** Allowed clock difference with Cloudflare, in seconds (30 by default). */
-  clockToleranceSeconds?: number
-}
+export { accessToken, type AccessFailure, type AccessResult, type AccessSettings } from './access/token'
 
-export type AccessFailure =
-  'not-configured' | 'no-token' | 'bad-signature' | 'wrong-issuer' | 'wrong-audience' | 'expired' | 'keys-unavailable' | 'invalid'
+const refused = (reason: AccessFailure): AccessResult => ({ ok: false, reason })
 
-export type AccessResult =
-  | {
-      ok: true
-      /** The signed-in person's email, when the token carries one (service tokens don't). */
-      email: string | null
-      /** The token's subject: the Access user ID, or the service token's client ID. */
-      subject: string | null
-    }
-  | { ok: false; reason: AccessFailure }
-
-/** The token Access sent: its header first, then its cookie (server functions only carry the cookie). */
-export function accessToken(headers: Headers): string | null {
-  const header = headers.get('cf-access-jwt-assertion')?.trim()
-  if (header) return header
-  for (const part of (headers.get('cookie') ?? '').split(';')) {
-    const [name, ...rest] = part.trim().split('=')
-    if (name === 'CF_Authorization') return rest.join('=') || null
-  }
-  return null
-}
-
-const TEAM_DOMAIN = /^[a-z0-9-]+\.cloudflareaccess\.com$/
-
-/** Keys per team, made once: jose caches them and fetches again only for an unknown key ID. */
-const remoteKeys = new Map<string, JWTVerifyGetKey>()
-
-function keysFor(teamDomain: string): JWTVerifyGetKey {
-  let keys = remoteKeys.get(teamDomain)
-  if (!keys) {
-    keys = createRemoteJWKSet(new URL(`https://${teamDomain}/cdn-cgi/access/certs`), { timeoutDuration: 5000 })
-    remoteKeys.set(teamDomain, keys)
-  }
-  return keys
-}
-
-/** Checks the request's Access token against the team and application. Never throws. */
-export async function verifyAccess(headers: Headers, settings: AccessSettings | null | undefined): Promise<AccessResult> {
-  // Checked at run time too: JavaScript callers and settings read from the environment can pass anything.
-  if (
-    typeof settings?.aud !== 'string' ||
-    !settings.aud.trim() ||
-    typeof settings.teamDomain !== 'string' ||
-    !TEAM_DOMAIN.test(settings.teamDomain)
+/** Checks the request's Access token against the team and application. Never throws. The check itself is in kit/access/effect. */
+export function verifyAccess(headers: Headers, settings: AccessSettings | null | undefined): Promise<AccessResult> {
+  return checkAccess(headers, settings).pipe(
+    Effect.map((person): AccessResult => ({ ok: true, ...person })),
+    Effect.catchTags({
+      AccessNotConfigured: () => Effect.succeed(refused('not-configured')),
+      AccessKeysUnavailable: () => Effect.succeed(refused('keys-unavailable')),
+      AccessDenied: ({ reason }) => Effect.succeed(refused(reason)),
+    }),
+    Effect.runPromise,
   )
-    return { ok: false, reason: 'not-configured' }
-  const token = accessToken(headers)
-  if (!token) return { ok: false, reason: 'no-token' }
-  try {
-    const { payload } = await jwtVerify(token, settings.keys ?? keysFor(settings.teamDomain), {
-      issuer: `https://${settings.teamDomain}`,
-      audience: settings.aud,
-      algorithms: ['RS256'],
-      // Access tokens always carry these; a token without them isn't one.
-      requiredClaims: ['exp', 'iat', 'iss', 'aud'],
-      clockTolerance: settings.clockToleranceSeconds ?? 30,
-    })
-    return {
-      ok: true,
-      email: typeof payload.email === 'string' ? payload.email : null,
-      subject: typeof payload.sub === 'string' ? payload.sub : null,
-    }
-  } catch (error) {
-    return { ok: false, reason: failureOf(error) }
-  }
-}
-
-function failureOf(error: unknown): AccessFailure {
-  if (error instanceof errors.JWTExpired) return 'expired'
-  if (error instanceof errors.JWTClaimValidationFailed) {
-    if (error.claim === 'iss') return 'wrong-issuer'
-    if (error.claim === 'aud') return 'wrong-audience'
-    return 'invalid'
-  }
-  if (error instanceof errors.JWSSignatureVerificationFailed || error instanceof errors.JWKSNoMatchingKey) return 'bad-signature'
-  if (error instanceof errors.JWKSTimeout || error instanceof errors.JWKSInvalid || error instanceof TypeError) return 'keys-unavailable'
-  return 'invalid'
 }
 
 /** The environment variables that only an app's test server may set (see `accessTestKeys`). */

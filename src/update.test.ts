@@ -58,6 +58,34 @@ test('a full load that was cancelled holds nothing back for good', async () => {
   expect(await settled(data)).toBe(true)
 })
 
+test('a browser without AbortSignal.timeout changes pages and still looks for a new version', async () => {
+  const has = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout')
+  if (!has) throw new Error('nothing to take away')
+  Reflect.deleteProperty(AbortSignal, 'timeout')
+  try {
+    const site = updates({ version: 'a' })
+    expect(site.opening('https://radio.test/one')).toBeNull()
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(site.state().note || site.opening('https://radio.test/two') !== null).toBe(true)
+  } finally {
+    Object.defineProperty(AbortSignal, 'timeout', has)
+  }
+})
+
+test('a version file that never answers is given up on after 10 seconds', async () => {
+  let given: AbortSignal | null | undefined
+  spyOn(globalThis, 'fetch').mockImplementation(((_: string, init?: RequestInit) => {
+    given = init?.signal
+    return new Promise((_answer, refuse) => given?.addEventListener('abort', () => refuse(new Error('stopped'))))
+  }) as unknown as typeof fetch)
+  const site = updates({ version: 'a' })
+  site.opening('https://radio.test/one')
+  jest.advanceTimersByTime(9999)
+  expect(given?.aborted).toBe(false)
+  jest.advanceTimersByTime(1)
+  expect(given?.aborted).toBe(true)
+})
+
 test('the answer to a POST is never held back', async () => {
   const site = updates({ version: 'a' })
   site.opening('https://radio.test/one')

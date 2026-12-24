@@ -14,3 +14,5 @@ What building the kit taught us, so that it isn't learned twice.
 ## Sizes
 
 - **If the search box grows again, load less of it at first** (an idea, not built). On every page an app now loads the keyboard, recent-search and answer logic (`src/search/box.ts`): 3.6 kB for React, 4.0 kB for Svelte. Only the pop-up waits for the first use. The recent searches and the answers could move there too. Letters typed before that code arrives must still be kept.
+
+- **What runs inside a page change must not throw in a browser older than ours** (2026-12-24). `kit/update` called `AbortSignal.timeout`, which a television's browser didn't have: the error came out of the router's hook, so the page change failed for a feature nobody had asked for. Our browser floor allows losing polish, never a link that does nothing. In code every page change goes through, use what old browsers have (a controller and a timer), or catch.

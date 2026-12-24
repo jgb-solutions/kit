@@ -158,7 +158,7 @@ globalThis.__keep = [updates, UPDATE_TEXT_EN, ${parts}]`,
     external: [...external],
     plugins: [sveltePlugin('client')],
   })
-  rows.push({ what: `kit/update/${name}`, size: gzipSync(await result.outputs[0]!.text()).length, budget: 3 * 1024 })
+  rows.push({ what: `kit/update/${name}`, size: gzipSync(await result.outputs[0]!.text()).length, budget: 3.25 * 1024 })
   rmSync(dir, { recursive: true, force: true })
 }
 

@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.24
+
+- **`kit/update`:** browsers without `AbortSignal.timeout` (Chrome before 103, Safari before 16, many TVs) change pages again. The look at the version file threw there, inside the page change. Those that have it see no difference.
+
 ## 0.9.0-beta.23
 
 - **New, `kit/products/effect`: the products feed for apps and build scripts written with Effect.** `readProductsFeed()` checks the feed with the same code as `kit/products`, gives each failure its own type, and tries again when the network or the server fails for a moment. It needs `effect` 4.2.2, a new optional peer dependency; the other modules don't. `kit/products` works as before.

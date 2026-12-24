@@ -149,6 +149,55 @@ for (const [name, site] of Object.entries(SITES))
       await expect(tab.heading).toHaveText('Home')
     })
 
+    // Only SvelteKit's pages come drawn by the server here.
+    if (name === 'SvelteKit')
+      test('Back, pressed while the new version is on screen but its code is still loading, and once more', async ({ tab }) => {
+        for (const id of ['one', 'two']) {
+          await tab.song(id).click()
+          await expect(tab.heading).toHaveText(`Song ${id}, from a`)
+        }
+        await tab.deploy('b')
+        // Its code under a new address for each load: WebKit takes a reloaded page's from memory, which nothing here can hold.
+        let load = 0
+        await tab.page.route(
+          (url) => /^\/song\/\w+$/.test(url.pathname),
+          async (route) => {
+            const answer = await route.fetch()
+            await route.fulfill({ response: answer, body: (await answer.text()).replaceAll(/entry\/start\.[\w-]+\.js/g, `$&?${++load}`) })
+          },
+        )
+        /** Lets the code of the page on screen through. */
+        let start = () => {}
+        let held = 0
+        await tab.page.route(/\/immutable\/entry\/start/, async (route) => {
+          held++
+          await new Promise<void>((resolve) => (start = resolve))
+          await route.fallback()
+        })
+        await tab.song('three').click()
+        let back = 0
+        for (const [shown, before] of [
+          ['three', 'two'],
+          ['two', 'one'],
+        ]) {
+          await expect(tab.heading).toHaveText(`Song ${shown}, from b`)
+          const count = ++back
+          await expect.poll(() => held).toBe(count)
+          await tab.page.evaluate(() => history.back())
+          await expect(tab.page).toHaveURL(`${tab.site}/song/${before}`)
+          start()
+        }
+        await expect(tab.heading).toHaveText('Song one, from b')
+        expect(tab.loads).toBe(3)
+        await expect.poll(() => held).toBe(3)
+        start()
+        await expect.poll(() => tab.views()).toEqual(['/song/one'])
+        // From here SvelteKit hears it, and nothing loads in full any more.
+        await tab.page.goBack()
+        await expect(tab.heading).toHaveText('Home')
+        expect(tab.loads).toBe(3)
+      })
+
     test('it looks at most once a minute', async ({ tab }) => {
       let looks = 0
       tab.page.on('request', (request) => void (request.url().includes('/version.json?') && looks++))

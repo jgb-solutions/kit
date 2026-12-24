@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.30
+
+- **`kit/auth`:** a live site no longer trusts pages on the visitor's own computer (`localhost`, `127.0.0.1`). `standardAuthOptions` trusts them only when the request itself came to a local address, so development and browser tests work as before, on any port. Nothing to set. Phone apps aren't touched: they send the site's origin, and a scheme in `trustedOrigins` still counts.
+
 ## 0.9.0-beta.28
 
 - **`kit/auth`:** the rules for a passkey that stands in for a forgotten password run on Effect inside. Same endpoints, codes and rules.

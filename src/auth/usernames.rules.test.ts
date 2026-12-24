@@ -281,6 +281,41 @@ describe('changes that fail on purpose', () => {
   })
 })
 
+describe('a name whose hold is over', () => {
+  test.each([
+    { holdDays: 30, changeEveryDays: 30 },
+    { holdDays: 7, changeEveryDays: 30 },
+    { holdDays: 0, changeEveryDays: 30 },
+  ])('two people want it at once: one gets it, the other hears that it is taken: %o', async (days) => {
+    const { begin, edit, slow } = await site(days)
+    await slow()
+    for (let i = 0; i < 25; i++) {
+      begin()
+      expect(await edit('ana', { username: 'dora' })).toBe(200)
+      setSystemTime(new Date(START + (days.holdDays + 1) * DAY))
+      const answers = await Promise.all([edit('bob', { username: 'ana' }), edit('cleo', { username: 'ana' })])
+      expect(answers.sort()).toEqual([200, 400])
+    }
+  })
+
+  test.each([
+    { holdDays: 30, changeEveryDays: 30, day: 31 },
+    { holdDays: 7, changeEveryDays: 30, day: 8 },
+  ])('whoever leaves it has it held like any other: %o', async ({ day, ...days }) => {
+    const { begin, db, edit, ids, rename, wrong } = await site(days)
+    begin()
+    expect(await edit('ana', { username: 'dora' })).toBe(200)
+    setSystemTime(new Date(START + day * DAY))
+    // As a sign-up does: the old row stays
+    rename('bob', 'ana')
+    db.run('DELETE FROM wrong')
+    expect(await edit('bob', { username: 'elif' })).toBe(200)
+    expect(wrong()).toEqual([])
+    expect(db.query("SELECT userId FROM usernameHold WHERE username = 'ana'").all()).toEqual([{ userId: ids.get('bob') }])
+    expect(await edit('cleo', { username: 'ana' })).toBe(400)
+  })
+})
+
 test('a change that takes more than a minute still holds the name and counts', async () => {
   const { begin, db, edit, ids } = await site()
   begin()

@@ -60,6 +60,8 @@ export * from './update/text'
 export const VERSION_HEADER = 'x-app-version'
 
 const MINUTE = 60_000
+/** How long to wait for the version file. */
+const PATIENCE = 10_000
 /** A page still here this long after asking for a full load isn't being replaced: the load was cancelled. */
 const CANCELLED = 20_000
 /** Where the tab is in its history, where the browser says. */
@@ -106,7 +108,10 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     if (!always && Date.now() - lookedAt < MINUTE) return Promise.resolve()
     lookedAt = Date.now()
     // A new address each time: an edge or a browser that kept the file anyway, such as after a rollback, isn't asked.
-    looking = fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+    // A plain controller and timer: older phones and TVs have no AbortSignal.timeout, and an error here stops the page change.
+    const stop = new AbortController()
+    const timer = setTimeout(() => stop.abort(), PATIENCE)
+    looking = fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store', signal: stop.signal })
       .then(async (answer) => {
         const found = answer.ok ? ((await answer.json()) as { version?: unknown } | null)?.version : null
         if (typeof found !== 'string' || !found) return
@@ -115,7 +120,10 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
       })
       // Offline, or not a version file: the next look may do better.
       .catch(() => {})
-      .finally(() => (looking = null))
+      .finally(() => {
+        clearTimeout(timer)
+        looking = null
+      })
     return looking
   }
 

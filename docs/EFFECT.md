@@ -35,7 +35,7 @@ That has a price: an app that uses `kit/auth/server` needs `effect` installed, e
 
 ## What each module gets
 
-- **Typed errors:** `Schema.TaggedError` classes, one per thing that can go wrong. No `catch (error: unknown)` that guesses.
+- **Typed errors:** `Data.TaggedError` classes, one per thing that can go wrong. `Schema.TaggedError` only for an error that is sent or stored: it brings `Schema` with it. No `catch (error: unknown)` that guesses.
 - **Time limits and retries** with `Effect.timeoutOrElse` and `Schedule`. A call that isn't retried today isn't retried after: Speed's push, for one, could be sent twice.
 - **`Schema` for what comes from outside:** Speed's answers, sign-in keys, database rows, cookies.
 - **`Redacted` for secrets:** tokens and keys can't be printed or logged by mistake.
@@ -70,7 +70,7 @@ Each pull request shows, before and after: speed, a Worker's size and start-up t
 
 1. **The checks** above, and the counts of today. No module moves.
 2. **`products/feed`**, first: the smallest, and an app on Effect can use it at once in its build script.
-3. **`access`**
+3. **`access`**: done in 0.9.0-beta.25. Without `Schema`: `jose` checks the token, and only two of its fields are read.
 4. **`speed`**: errors and circuit breaker, then the two clients.
 5. **`auth/usernames`**
 6. **`auth/recent-passkey`**

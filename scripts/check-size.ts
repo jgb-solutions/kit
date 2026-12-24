@@ -101,6 +101,12 @@ await cost(
   `import { readProductsFeed } from ${JSON.stringify(resolve('dist/products/effect.js'))}; globalThis.__keep = readProductsFeed`,
   22 * 1024,
 )
+// kit/access: for servers alone, jose and Effect included.
+await cost(
+  'kit/access: the check, with jose and Effect',
+  `import { verifyAccess } from ${JSON.stringify(resolve('dist/access.js'))}; globalThis.__keep = verifyAccess`,
+  30 * 1024,
+)
 await cost('kit/ui: every core component', `import * as all from ${ui}; globalThis.__keep = Object.values(all)`, 9 * 1024)
 await cost(
   'kit/tokens: nativeTheme + a theme',

@@ -1,7 +1,7 @@
 /**
  * Checks what would be published, before every publish (prepublishOnly) and in CI:
  * - every subpath export's JavaScript and types exist, and each module loads with its named exports;
- * - each module imports only what it may (IMPORTS below): `access` jose alone, `auth/rules`, `auth/browser`, `auth/versions`,
+ * - each module imports only what it may (IMPORTS below): `access` jose and Effect, `auth/rules`, `auth/browser`, `auth/versions`,
  *   `auth/cache`, `auth/redis` and `auth/expo` nothing, so an app using only those never needs Better Auth or oRPC installed;
  * - kit/account imports React alone, kit/account/native React, React Native and react-native-svg; its
  *   stylesheet stays scoped to .jac-…;
@@ -31,7 +31,8 @@ const FILES: Record<string, readonly string[]> = { './search/react': ['../../sea
 
 /** What each module may import (package names, subpaths included). Anything else fails. */
 const IMPORTS: Record<string, readonly string[]> = {
-  './access': ['jose'],
+  './access': ['jose', 'effect'],
+  './access/effect': ['jose', 'effect'],
   './auth': ['better-auth', '@better-auth/passkey'],
   './auth/bun': [],
   './auth/server': ['better-auth', '@better-auth/passkey'],
@@ -78,9 +79,11 @@ const IMPORTS: Record<string, readonly string[]> = {
  * The only entries that may import Effect, all for servers (docs/EFFECT.md). It would add 8 to 24 KB to a page, so an entry is
  * added here on purpose, never by the way.
  */
-const EFFECT: readonly string[] = ['./products/effect']
-/** Effect itself, or one of this package's own Effect entries by its path. */
-const isEffect = (specifier: string) => /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier)
+const EFFECT: readonly string[] = ['./access', './access/effect', './products/effect']
+/** Effect itself, or one of this package's own Effect entries, by its path or its name. */
+const isEffect = (specifier: string) =>
+  /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier) ||
+  EFFECT.some((entry) => /^(\.|@jgb-solutions\/kit\/)/.test(specifier) && specifier.replace(/\.[jt]s$/, '').endsWith(entry.slice(1)))
 const OPTIONAL_PEERS = [
   'better-auth',
   '@better-auth/passkey',

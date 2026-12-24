@@ -60,7 +60,7 @@ Sign-in set up once for every app: a username or email with a password, passkeys
 It needs `better-auth`, `@better-auth/passkey` and, since 0.9.0-beta.27, `effect` 4.2.2 (and `@orpc/server` for `kit/auth/orpc`). They are **optional peer dependencies**: install them in the apps that use auth, and an app that only uses `kit/access` never gets them.
 
 ```bash
-bun add @jgb-solutions/kit better-auth @better-auth/passkey
+bun add @jgb-solutions/kit better-auth @better-auth/passkey effect@4.2.2
 ```
 
 ```ts

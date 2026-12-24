@@ -4,7 +4,7 @@ import type { Updates, UpdateText } from '../../update'
 /** The parts of TanStack Router this uses. */
 interface Router {
   load: (...args: never[]) => Promise<void>
-  history: { readonly location: { readonly href: string }; replace: (href: string) => void }
+  history: { readonly location: { readonly href: string }; replace: (href: string) => void; flush: () => void }
 }
 
 const withoutPart = (href: string) => href.split('#')[0]!
@@ -20,6 +20,8 @@ export function connectRouter(router: Router, updates: Updates): void {
   let shown = history.location.href
   let last = 0
   let opening = false
+  /** The page being opened, without its query: a page may write its own while it opens. */
+  let target = ''
   updates.opened()
   // Vite's code for a page is gone after a deploy. The router would load the page in full, over a player too: without the
   // file's own error it draws its error component, and UpdateError decides.
@@ -31,12 +33,28 @@ export function connectRouter(router: Router, updates: Updates): void {
     const mine = ++last
     // Not the first page, a refresh of the page on screen, or a move inside it.
     if (withoutPart(shown) !== withoutPart(href)) {
-      opening = true
-      const from = shown
-      replaces.set(updates, () => history.replace(from))
+      const page = href.split(/[?#]/)[0]!
+      // A page that changes its own address or state as it opens (`history.replaceState`) calls this again: one page change.
+      if (!opening || target !== page) {
+        opening = true
+        target = page
+        const from = shown
+        replaces.set(updates, () => history.replace(from))
+        updates.asked()
+      }
+      // The router writes the address a moment later. Written now, a full load doesn't add it to the history a second time,
+      // and the site's `busy` sees the new address.
+      history.flush()
+      // Only when there is something to wait for: the router expects to start at once.
+      const waiting = updates.opening(href)
+      if (waiting) {
+        await waiting
+        if (mine !== last) return
+      }
+    } else if (opening) {
+      // Back to the page on screen before the other one opened: nothing loads that one any more.
+      opening = false
       updates.asked()
-      await updates.opening(href)
-      if (mine !== last) return
     }
     try {
       await load(...args)

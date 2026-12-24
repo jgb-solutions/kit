@@ -819,7 +819,7 @@ import { updates } from '@jgb-solutions/kit/update'
 export const site = updates({ version: BUILD_ID, busy: () => player.playing })
 ```
 
-**The version file:** `/version.json`, `{ "version": "<build id>" }`, written by the build next to the static files, with the id that is built into the code. An id is the same for everyone and says nothing private: a short commit hash. Serve it as a file, not from your code, with `cache-control: no-store`. SvelteKit writes its own: `url: '/_app/version.json'` and `version` from `$app/env`.
+**The version file:** `/version.json`, `{ "version": "<build id>" }`, written by the build next to the static files, with the id that is built into the code. An id is the same for everyone and says nothing private: a short commit hash. Serve it as a file, not from your code, with `cache-control: no-store`. SvelteKit writes its own: `url: '/_app/version.json'` and `version` from `$app/env`. Each look adds a new query to the address, so serve it whatever its query, and leave it out of a service worker's cache.
 
 **SvelteKit:**
 

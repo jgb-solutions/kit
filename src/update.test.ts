@@ -27,7 +27,7 @@ beforeEach(() => {
     setItem: (key: string, value: string) => void kept.set(key, value),
   })
   spyOn(globalThis, 'fetch').mockImplementation((async (input: string) =>
-    input === '/version.json'
+    input.startsWith('/version.json?')
       ? Response.json({ version: latest })
       : new Response('data', { headers: { [VERSION_HEADER]: latest } })) as unknown as typeof fetch)
 })
@@ -87,8 +87,10 @@ test('data an edge kept from an older build loads nothing in full, and is asked 
   const site = updates({ version: 'b' })
   let looks = 0
   spyOn(globalThis, 'fetch').mockImplementation((async (input: string) => {
-    if (input === '/version.json') looks++
-    return input === '/version.json' ? Response.json({ version: 'b' }) : new Response('data', { headers: { [VERSION_HEADER]: 'a' } })
+    if (input.startsWith('/version.json?')) looks++
+    return input.startsWith('/version.json?')
+      ? Response.json({ version: 'b' })
+      : new Response('data', { headers: { [VERSION_HEADER]: 'a' } })
   }) as unknown as typeof fetch)
   for (const page of ['one', 'two', 'three']) {
     site.asked()

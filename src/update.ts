@@ -105,7 +105,8 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     if (looking) return looking
     if (!always && Date.now() - lookedAt < MINUTE) return Promise.resolve()
     lookedAt = Date.now()
-    looking = fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+    // A new address each time: an edge or a browser that kept the file anyway, such as after a rollback, isn't asked.
+    looking = fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
       .then(async (answer) => {
         const found = answer.ok ? ((await answer.json()) as { version?: unknown } | null)?.version : null
         if (typeof found !== 'string' || !found) return

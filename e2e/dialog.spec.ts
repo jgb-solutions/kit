@@ -6,14 +6,17 @@ import { expectAccessible, expectFitsScreen } from './helpers'
  * loading step, focus starts where the dialog says and comes back to the button, a press outside
  * and Escape close it, the page behind can't be used, and a menu inside closes before the dialog does.
  */
-const settled = (page: Page) =>
-  page.evaluate(() =>
+const settled = async (page: Page) => {
+  // A menu's first frame is invisible, and its fade isn't an animation yet: measured there, its colours would be too pale.
+  await expect(page.locator('[data-starting-style]')).toHaveCount(0)
+  await page.evaluate(() =>
     Promise.race([
       // allSettled: a transition that is cancelled (a hover that ends) rejects its promise.
       Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
       new Promise((resolve) => setTimeout(resolve, 1200)),
     ]).then(() => undefined),
   )
+}
 const open = async (page: Page, query = 'theme=neutral&scheme=light') => {
   await page.goto(`/overlays?${query}`)
   await page.getByRole('heading', { level: 1 }).waitFor()

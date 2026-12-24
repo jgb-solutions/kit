@@ -4,7 +4,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## 0.9.0-beta.34
 
-- **`kit/update/svelte`:** Back or Forward pressed while the new version was on screen but its code was still loading changed the address and left the old page there. The right page now opens.
+- **`kit/update/svelte`:** Back pressed while the new version was on screen but its code was still loading changed the address and left the old page there. The right page now opens.
 
 ## 0.9.0-beta.33
 

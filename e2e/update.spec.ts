@@ -151,25 +151,44 @@ for (const [name, site] of Object.entries(SITES))
 
     // Only SvelteKit's pages come drawn by the server here.
     if (name === 'SvelteKit')
-      test('Back, pressed while the new version is on screen but its code is still loading', async ({ tab }) => {
-        await tab.song('two').click()
-        await expect(tab.heading).toHaveText('Song two, from a')
+      test('Back, pressed while the new version is on screen but its code is still loading, and once more', async ({ tab }) => {
+        for (const id of ['one', 'two']) {
+          await tab.song(id).click()
+          await expect(tab.heading).toHaveText(`Song ${id}, from a`)
+        }
         await tab.deploy('b')
-        let letGo = () => {}
-        const held = new Promise<void>((resolve) => (letGo = resolve))
+        // Its code under a new address for each load: WebKit takes a reloaded page's from memory, which nothing here can hold.
+        let load = 0
+        await tab.page.route(
+          (url) => /^\/song\/\w+$/.test(url.pathname),
+          async (route) => {
+            const answer = await route.fetch()
+            await route.fulfill({ response: answer, body: (await answer.text()).replaceAll(/entry\/start\.[\w-]+\.js/g, `$&?${++load}`) })
+          },
+        )
+        /** Lets the code of the page on screen through. */
+        let start = () => {}
         await tab.page.route(/\/immutable\/entry\/start/, async (route) => {
-          await held
+          await new Promise<void>((resolve) => (start = resolve))
           await route.fallback()
         })
-        await tab.song('one').click()
+        await tab.song('three').click()
+        for (const [shown, before] of [
+          ['three', 'two'],
+          ['two', 'one'],
+        ]) {
+          await expect(tab.heading).toHaveText(`Song ${shown}, from b`)
+          await tab.page.evaluate(() => history.back())
+          await expect(tab.page).toHaveURL(`${tab.site}/song/${before}`)
+          start()
+        }
         await expect(tab.heading).toHaveText('Song one, from b')
-        await tab.page.evaluate(() => history.back())
-        await expect(tab.page).toHaveURL(`${tab.site}/song/two`)
-        letGo()
-        await expect(tab.heading).toHaveText('Song two, from b')
-        await expect.poll(() => tab.views()).toEqual(['/song/two'])
+        expect(tab.loads).toBe(3)
+        await expect.poll(async () => (start(), await tab.views())).toEqual(['/song/one'])
+        // From here SvelteKit hears it, and nothing loads in full any more.
         await tab.page.goBack()
         await expect(tab.heading).toHaveText('Home')
+        expect(tab.loads).toBe(3)
       })
 
     test('it looks at most once a minute', async ({ tab }) => {

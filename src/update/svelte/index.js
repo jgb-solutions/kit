@@ -3,24 +3,26 @@ export { default as UpdateNote } from './UpdateNote.svelte'
 /** What connectNavigation knows about a site's page changes, for pageBroke. */
 const sites = new WeakMap()
 
-const MISSED = 'kit-update:missed'
+/** Where update.ts notes the step in the tab's history that it loads in full. */
+const STEP = 'kit-update:step'
+
 /**
- * A step back or forward taken between a full load and SvelteKit's start: the browser changes the address, but nobody hears
- * it, and the page before it stays on screen. So the page is loaded again, at the new address.
+ * Back, pressed after that load and before SvelteKit started: the browser changes the address, but nobody hears it, and the
+ * page before it stays on screen. So the page at that address is loaded in full too.
  */
 function catchUp(site) {
-  const loaded = performance.getEntriesByType('navigation')[0]?.name
-  if (!loaded || site.asked) return
+  const now = window.navigation?.currentEntry?.index
   try {
-    if (new URL(loaded).pathname === location.pathname) sessionStorage.removeItem(MISSED)
-    // Once: a site that writes another path itself as it starts would do so again.
-    else if (!sessionStorage.getItem(MISSED)) {
-      sessionStorage.setItem(MISSED, '1')
-      location.reload()
-    }
+    const loaded = sessionStorage.getItem(STEP)
+    sessionStorage.removeItem(STEP)
+    // A page that changes its own address stays at this step, or adds one.
+    if (loaded === null || now === undefined || now >= Number(loaded) || site.asked || !navigator.onLine) return
+    // Back again before that one has started
+    sessionStorage.setItem(STEP, now)
   } catch {
-    // Without storage there is no telling the two apart.
+    return
   }
+  location.reload()
 }
 
 /** For the root layout's script. Does nothing on the server. */
@@ -53,7 +55,7 @@ export function connectNavigation(updates, { beforeNavigate, onNavigate, afterNa
     if (updated.current) await updates.answered('another')
   })
   afterNavigate(({ from, to }) => {
-    // After this, SvelteKit starts to listen for steps back and forward.
+    // By then SvelteKit listens for steps back itself.
     if (first && !from) setTimeout(() => catchUp(site), 0)
     site.shown = to && to.url
     updates.opened()

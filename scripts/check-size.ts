@@ -242,7 +242,7 @@ await cost(
 await cost(
   'kit/speed/client: the HTTP client',
   `import { createSpeedClient } from ${JSON.stringify(resolve('dist/speed/client.js'))}; globalThis.__keep = [createSpeedClient]`,
-  8 * 1024,
+  24 * 1024,
 )
 
 // kit/i18n/names: the four languages' tables come together with countryName (pages that show names only).

@@ -1055,7 +1055,7 @@ function AccountButton() {
 
 ### `@jgb-solutions/kit/speed`: the clients for Speed (server-side)
 
-Typed clients for Speed, the service that does heavy work (drawing images) for an app's server, one per feature, over gRPC-Web on `fetch` (Connect-ES 2, protobuf-es 2): Cloudflare Workers, Bun and Node. Needs `@connectrpc/connect`, `@connectrpc/connect-web` and `@bufbuild/protobuf` (optional peers). The first feature is social cards, the share images for pages without one of their own:
+Typed clients for Speed, the service that does heavy work (drawing images) for an app's server, one per feature, over gRPC-Web on `fetch` (Connect-ES 2, protobuf-es 2): Cloudflare Workers, Bun and Node. Needs `@connectrpc/connect`, `@connectrpc/connect-web`, `@bufbuild/protobuf` and `effect` (optional peers). For a server written with Effect: `kit/speed/effect` and `kit/speed/client/effect`. The first feature is social cards, the share images for pages without one of their own:
 
 ```ts
 import { createSocialCardsClient } from '@jgb-solutions/kit/speed'
@@ -1073,7 +1073,7 @@ const image = await cards.getCardOr(
 - `getCard` is the call without the failover: `{ url, width, height, contentType, created, key }`, or a `SpeedError` with a `code`.
 - `SPEED_TOKEN` is the app's key: server-side only. Mobile apps never call Speed; they ask their site, through its oRPC procedures.
 
-Speed's HTTP features (push notifications first) come from `@jgb-solutions/kit/speed/client` (needs `openapi-fetch`), typed from Speed's OpenAPI spec, with the same failover: every call answers `{ ok: true, data }` or `{ ok: false, reason }`, never throws and never waits past its deadline:
+Speed's HTTP features (push notifications first) come from `@jgb-solutions/kit/speed/client` (needs `openapi-fetch` and `effect`), typed from Speed's OpenAPI spec, with the same failover: every call answers `{ ok: true, data }` or `{ ok: false, reason }`, never throws and never waits past its deadline:
 
 ```ts
 import { createSpeedClient } from '@jgb-solutions/kit/speed/client'

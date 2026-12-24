@@ -4,14 +4,15 @@
  */
 import type { Effect, Redacted } from 'effect'
 import type { SpeedProblem } from '../guard'
-import { type Answer, makeHttp, type NewPush, type Queued, type SpeedApi, type SpeedClientOptions } from '../http'
+import type { Answer, NewPush, Queued, SpeedApi, SpeedClientOptions } from '../api'
+import { makeHttp } from '../http'
 import { checked, type SpeedSettings } from '../settings-effect'
 
 export { SpeedError, type SpeedErrorCode } from '../errors'
 export { CircuitBreaker } from '../fallback'
 export { SpeedFailed, SpeedNotConfigured, type SpeedProblem, SpeedSkipped, SpeedTimedOut } from '../guard'
 export { SpeedMisconfigured } from '../settings-effect'
-export type { NewPush, Queued, SpeedApi } from '../http'
+export type { NewPush, Queued, SpeedApi } from '../api'
 
 export type SpeedOptions = Omit<SpeedClientOptions, 'token' | 'onFallback'> & {
   /** The app's key (`SPEED_TOKEN`). Unset, every call fails with SpeedNotConfigured at once. */

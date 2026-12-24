@@ -16,12 +16,13 @@
 import type { SpeedError } from './errors'
 import type { FallbackReason } from './fallback'
 import { outcomeOf, reasonOf } from './guard'
-import { type Answer, makeHttp, type NewPush, type Queued, type SpeedApi, type SpeedClientOptions } from './http'
+import { makeHttp } from './http'
+import type { Answer, NewPush, Queued, SpeedApi, SpeedClientOptions } from './api'
 
 export { SpeedError, type SpeedErrorCode } from './errors'
 export { CircuitBreaker, type CircuitBreakerOptions, type FallbackReason, type OnFallback } from './fallback'
 export { DEFAULT_TIMEOUT_MS } from './settings'
-export type { components, NewPush, paths, Queued, SpeedApi, SpeedClientOptions } from './http'
+export type { components, NewPush, paths, Queued, SpeedApi, SpeedClientOptions } from './api'
 
 /** A Speed call's answer: its data, or why there is none. Never thrown. */
 export type SpeedResult<T> = { ok: true; data: T } | { ok: false; reason: FallbackReason; error?: SpeedError }

@@ -164,16 +164,32 @@ for (const entry of entrypoints()) {
 
 // Effect: every file that is published, also the ones no list above names (Svelte's, and files loaded later).
 const effectFiles = new Set(entrypoints().flatMap((entry) => (EFFECT.includes(entry.subpath) ? [entry.js.replace('./', '')] : [])))
-const effectTypes = new Set(
-  entrypoints().flatMap((entry) =>
-    EFFECT.includes(entry.subpath) && entry.subpath.endsWith('/effect') ? [entry.types.replace('./', '')] : [],
-  ),
+/** What a file imports, its comments (which show imports as examples) left out. */
+const importsOf = (file: string) =>
+  [
+    ...readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .matchAll(/(?:\bfrom|\bimport|\bimport\(|\brequire\()\s*['"]([^'"]+)['"]/g),
+  ].flatMap(([, specifier]) => specifier ?? [])
+/** A declaration file and every one it leads to. */
+const declarations = (file: string, seen = new Set<string>()) => {
+  if (seen.has(file)) return seen
+  seen.add(file)
+  for (const specifier of importsOf(file).filter((one) => one.startsWith('.'))) {
+    const path = join(dirname(file), specifier.replace(/\.js$/, ''))
+    for (const next of [`${path}.d.ts`, `${path}/index.d.ts`]) if (existsSync(next)) declarations(next, seen)
+  }
+  return seen
+}
+// Every declaration an app without Effect can meet: what the other entries lead to, and Svelte's, which are no entries of ours.
+const plainTypes = new Set(
+  entrypoints()
+    .filter(({ subpath, types }) => !(EFFECT.includes(subpath) && subpath.endsWith('/effect')) && existsSync(types))
+    .flatMap(({ types }) => [...declarations(types.replace('./', ''))]),
 )
 for (const file of new Bun.Glob('dist/**/*.{js,ts,svelte}').scanSync()) {
-  if ((file.endsWith('.d.ts') ? effectTypes : effectFiles).has(file)) continue
-  const imported = [...readFileSync(file, 'utf8').matchAll(/(?:\bfrom|\bimport|\bimport\(|\brequire\()\s*['"]([^'"]+)['"]/g)]
-  if (imported.some(([, specifier]) => specifier && isEffect(specifier)))
-    problems.push(`${file}: imports Effect, which only server entries may`)
+  if (file.endsWith('.d.ts') ? !plainTypes.has(file) && !file.includes('/svelte/') : effectFiles.has(file)) continue
+  if (importsOf(file).some(isEffect)) problems.push(`${file}: imports Effect, which only server entries may`)
 }
 
 // kit/search/react: its two files, with the production JSX runtime.

@@ -28,7 +28,6 @@ const LEFT: Record<string, number> = {
   'src/auth/recent-passkey.ts': 2,
   'src/auth/server.ts': 1,
   'src/auth/usernames.ts': 9,
-  'src/products/feed.ts': 1,
   'src/search/box.ts': 1,
   'src/search/react/SearchBox.tsx': 1,
   'src/search/recent.ts': 2,

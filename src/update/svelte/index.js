@@ -16,8 +16,9 @@ function catchUp(site) {
     const loaded = sessionStorage.getItem(STEP)
     sessionStorage.removeItem(STEP)
     // A page that changes its own address stays at this step, or adds one.
-    // Anything but a reload: the browser opened the page before it by itself, and the note is an old one.
-    if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') return
+    // Anything but a reload, where the browser says: it opened the page before it by itself, and the note is an old one.
+    const type = performance.getEntriesByType('navigation')[0]?.type
+    if (type && type !== 'reload') return
     if (loaded === null || now === undefined || now >= Number(loaded) || site.asked || !navigator.onLine) return
     // Back again before that one has started
     sessionStorage.setItem(STEP, now)

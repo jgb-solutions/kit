@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.22
+
+- **`kit/update/react`:** a page change that loads the new version is one step in the history. It was two, so Back stayed on the same page once. `busy` now sees the address of the page being opened, so a site can let someone leave a game. A site whose `busy` only compares addresses should say busy once something is under way, not from the address alone.
+- **`kit/update/react`:** a page that changes its own state or query as it opens (`history.replaceState`) opens once. It opened twice, which could lose the focus or start its loader again.
+- **`kit/update/react`:** going back to the page on screen before another one opened stays there, also when that other one was about to load in full.
+- **`kit/update`:** each look at the version file uses a new address, so a kept copy can't hide a deploy or a rollback. Serve the file whatever its query.
+
 ## 0.9.0-beta.21
 
 - **New, `kit/theme`, `kit/theme/svelte` and `kit/theme/react`: light, dark, or the device's own setting.** Three buttons with icons, in English, French and Spanish. The choice is kept on the device, and a short script in the page's head applies it before the first paint, also on pages a cache keeps. A Content-Security-Policy can allow it by its hash.

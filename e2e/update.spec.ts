@@ -144,11 +144,14 @@ for (const [name, site] of Object.entries(SITES))
       await tab.song('one').click()
       await expect(tab.heading).toHaveText('Song one, from b')
       expect(tab.loads).toBe(1)
+      // The full load is one step in the history, like any page change.
+      await page.goBack()
+      await expect(tab.heading).toHaveText('Home')
     })
 
     test('it looks at most once a minute', async ({ tab }) => {
       let looks = 0
-      tab.page.on('request', (request) => void (request.url().endsWith('/version.json') && looks++))
+      tab.page.on('request', (request) => void (request.url().includes('/version.json?') && looks++))
       for (let i = 0; i < 4; i++) await tab.leaveAndReturn()
       await tab.song('one').click()
       await expect(tab.heading).toHaveText('Song one, from a')
@@ -349,7 +352,7 @@ for (const [name, site] of Object.entries(SITES))
     })
 
     test('a version file that fails, or says nothing, changes nothing', async ({ tab }) => {
-      await tab.page.route('**/version.json', (route) =>
+      await tab.page.route('**/version.json?*', (route) =>
         route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Not found</h1>' }),
       )
       await tab.leaveAndReturn()

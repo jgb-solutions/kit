@@ -31,7 +31,7 @@ import {
 import { addressInUse, noEmailAtSignUp } from './auth/address-in-use'
 import { onlyOpenPaths } from './auth/open-paths'
 import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
-import { siteOriginsOnly } from './auth/site-origins'
+import { LOCAL_HOSTS, siteOriginsOnly } from './auth/site-origins'
 import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
 type Env = Record<string, string | undefined>
@@ -109,7 +109,7 @@ export function roleForNewUser<R extends string>(
  * address in a callback. Better Auth trusts these hosts as origins too: on a live site,
  * `standardAuthOptions` leaves the local ones out (auth/site-origins.ts).
  */
-export function trustedBaseUrl(siteUrl: string, localHosts: readonly string[] = ['localhost:*', '127.0.0.1:*']) {
+export function trustedBaseUrl(siteUrl: string, localHosts: readonly string[] = LOCAL_HOSTS) {
   return { allowedHosts: [new URL(siteUrl).host, ...localHosts], protocol: 'auto' as const, fallback: siteUrl }
 }
 

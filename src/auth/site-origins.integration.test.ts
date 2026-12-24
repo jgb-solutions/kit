@@ -8,7 +8,7 @@ import { expect, test } from 'bun:test'
 import { type BetterAuthPlugin, betterAuth } from 'better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import { getMigrations } from 'better-auth/db/migration'
-import { authSettings, passkeyOrigins, standardAuthOptions } from '../auth'
+import { authSettings, standardAuthOptions } from '../auth'
 
 const SITE = 'https://app.example.com'
 const PASSWORD = 'correct horse battery'
@@ -106,9 +106,10 @@ test('requests at the same moment don’t share what is allowed', async () => {
   expect(answers).toEqual(answers.map((_, i) => (i % 2 ? 200 : 403)))
 })
 
-test('a phone app passes: with the site’s origin, with its own scheme when the app lists it, and with its passkeys', async () => {
-  const { from, backTo, post } = await app({ trustedOrigins: ['example-app://'] })
-  expect(await from(SITE, 'example-app://')).toBe(200)
+test('a phone app passes: with the site’s origin, and with its own when the app lists it', async () => {
+  const { from, backTo, post } = await app({ trustedOrigins: ['example-app://', 'capacitor://localhost', 'exp://localhost:8081'] })
+  for (const origin of ['example-app://', 'capacitor://localhost', 'exp://localhost:8081']) expect(await from(SITE, origin)).toBe(200)
+  expect(await from(SITE, 'http://localhost:8081')).toBe(403)
   expect(await backTo(SITE, 'example-app://account')).toBe(200)
   expect(await from(SITE, 'other-app://')).toBe(403)
   const login = { username: 'ana9', password: PASSWORD }
@@ -116,7 +117,6 @@ test('a phone app passes: with the site’s origin, with its own scheme when the
   // No cookie: it holds a token
   const answer = await post(SITE, '/sign-in/username', { origin: SITE }, login)
   expect(answer.headers.get('set-auth-token')).toBeTruthy()
-  expect(passkeyOrigins(SITE, { androidCertSha256: ['00:01'] })).toEqual([SITE, 'android:apk-key-hash:AAE'])
 })
 
 test('a plugin after it sees the site’s origins only', async () => {

@@ -881,6 +881,62 @@ createStart(() => ({ serverFns: { fetch: site.fetch } }))
 - **Its look:** `update`, `update-note`, `update-icon`, `update-text`, `update-button` and `update-close` are `data-slot` parts. `--update-bottom` is the height of what the site keeps at the bottom of the screen, such as a player.
 - **Tabs already open** when a site first gets this don't have it yet.
 
+### `@jgb-solutions/kit/theme`: light, dark or the device (Svelte 5, React 19)
+
+Three buttons with icons. The choice is kept on the device; without one, the site follows the device.
+
+```ts
+// lib/theme.ts
+import { siteTheme } from '@jgb-solutions/kit/theme'
+
+export const theme = siteTheme({ key: 'my-site:theme' })
+```
+
+**In the page's `<head>`, before the stylesheets,** the script that applies the choice before the first paint. A page can then come from a cache, the same for everyone, and nothing flashes:
+
+```tsx
+// React
+const head = <script dangerouslySetInnerHTML={{ __html: theme.script }} />
+```
+
+```ts
+// SvelteKit, hooks.server.ts, with <script>%theme%</script> in app.html
+export const handle = ({ event, resolve }) =>
+  resolve(event, { transformPageChunk: ({ html }) => html.replace('%theme%', () => theme.script) })
+```
+
+It is the same for everyone. A Content-Security-Policy without `'unsafe-inline'` allows it by its hash, `'sha256-…'` of exactly `theme.script`: compute it in the build, because a new version of the kit can change the text.
+
+**Where the buttons go:**
+
+```tsx
+import { THEME_TEXT } from '@jgb-solutions/kit/theme'
+import { ThemeSwitch } from '@jgb-solutions/kit/theme/react' // or /svelte
+import '@jgb-solutions/kit/theme.css' // on kit/tokens; or style the data-slot parts yourself
+
+export const Colours = () => <ThemeSwitch theme={theme} text={THEME_TEXT[language]} />
+```
+
+**The site's CSS** reads `data-theme` on `<html>`, as `kit/tokens` does already. A site with colours of its own needs both rules, because the attribute is there only after a choice:
+
+```css
+:root[data-theme='dark'] {
+  /* dark */
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    /* the same */
+  }
+}
+```
+
+- **Set `color-scheme` in both,** so form fields and scrollbars follow.
+- **Everything else that asks the device** has to follow too: Tailwind's `dark:` (`@custom-variant dark`), `<picture>` sources, scripts that call `matchMedia`. `theme.get()` and `theme.subscribe()` are for those scripts.
+- **`<meta name="theme-color" media="(prefers-color-scheme: …)">`,** the colour of the browser's bar, follows the choice once the switch is on the page. Tags that a page change replaces ask the device again until the next choice: keep them the same on every page.
+- **With cascade layers** (Tailwind), import the stylesheet into one, `@import '@jgb-solutions/kit/theme.css' layer(components)`, or your utilities can't change it.
+- **Its look:** `theme-switch` and `theme-option` (with `data-option`) are `data-slot` parts. Style the raised button from `html[data-theme]`, not from `aria-pressed`: it is right before the site's code runs.
+- **React:** the script changes `<html>` before React starts, so give `<html>` `suppressHydrationWarning`.
+
 ### `@jgb-solutions/kit/testing`: checks for an app's browser tests
 
 Self-contained functions a test runner sends into the page, so every app holds the same line. No dependency.

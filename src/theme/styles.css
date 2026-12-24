@@ -1,0 +1,58 @@
+/*
+ * @jgb-solutions/kit/theme.css: the light, dark and device switch. As in kit/search.css, every selector targets a
+ * `data-slot` inside `:where()` (any rule of the app wins) and reads kit/tokens.
+ *
+ * The raised button follows <html>, not the button's own state: on a page from a cache it is right before any script of
+ * the site has run.
+ */
+:where([data-slot='theme-switch']) {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--muted);
+}
+:where([data-slot='theme-option']) {
+  display: grid;
+  place-items: center;
+  width: var(--hit-min);
+  height: calc(var(--hit-min) - 4px);
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+:where([data-slot='theme-option']:hover) {
+  color: var(--foreground);
+}
+:where(html[data-theme='light'] [data-slot='theme-option'][data-option='light']),
+:where(html[data-theme='dark'] [data-slot='theme-option'][data-option='dark']),
+:where(html:not([data-theme='light'], [data-theme='dark']) [data-slot='theme-option'][data-option='system']) {
+  border-color: var(--input);
+  background: var(--background);
+  color: var(--foreground);
+}
+:where([data-slot='theme-option']:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* High contrast mode draws its own colours over these. */
+@media (forced-colors: active) {
+  :where(html[data-theme='light'] [data-slot='theme-option'][data-option='light']),
+  :where(html[data-theme='dark'] [data-slot='theme-option'][data-option='dark']),
+  :where(html:not([data-theme='light'], [data-theme='dark']) [data-slot='theme-option'][data-option='system']) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+/* The buttons need the site's script. */
+@media (scripting: none) {
+  :where([data-slot='theme-switch']) {
+    display: none;
+  }
+}

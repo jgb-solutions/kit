@@ -54,6 +54,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   './search/react': ['react'],
   './update': [],
   './update/react': ['react'],
+  './theme': [],
+  './theme/react': ['react'],
   './products/native': ['react', 'react-native', 'react-native-svg'],
   './tokens': [],
   './ui': ['react'],
@@ -197,10 +199,11 @@ for (const [module, prefix] of [
       if (part && !scoped.test(part)) problems.push(`${module}/styles.css: "${part}" isn't scoped to ${module} (.${prefix}-…)`)
 }
 
-// kit/search/svelte and kit/update/svelte: published as written. Every import names a file that is there, or Svelte.
+// kit/search/svelte, kit/update/svelte and kit/theme/svelte: published as written. Every import names a file that is there, or Svelte.
 for (const path of [
   ...['index.js', 'index.d.ts', 'props.d.ts', 'SearchBox.svelte', 'SearchPanel.svelte'].map((name) => `dist/search/svelte/${name}`),
   ...['index.js', 'index.d.ts', 'props.d.ts', 'UpdateNote.svelte'].map((name) => `dist/update/svelte/${name}`),
+  ...['index.js', 'index.d.ts', 'props.d.ts', 'ThemeSwitch.svelte'].map((name) => `dist/theme/svelte/${name}`),
 ]) {
   if (!existsSync(path)) {
     problems.push(`${path} is missing (bun run build)`)
@@ -245,6 +248,7 @@ for (const sheet of [
   'dist/admin/list.css',
   'dist/search.css',
   'dist/update.css',
+  'dist/theme.css',
 ]) {
   if (!existsSync(sheet)) {
     problems.push(`${sheet} is missing (bun run build)`)
@@ -340,7 +344,7 @@ if (pack.exitCode !== 0) problems.push(`bun pm pack failed: ${pack.stderr.toStri
 const files = [...pack.stdout.toString().matchAll(/^packed\s+\S+\s+(\S+)$/gm)].map((match) => match[1]!)
 if (files.length === 0) problems.push('bun pm pack listed no files')
 const publishable =
-  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/admin\/(frame|list)\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|dist\/search\.css|dist\/search\/svelte\/Search(Box|Panel)\.svelte|dist\/update\.css|dist\/update\/svelte\/UpdateNote\.svelte|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+  /^(dist\/([\w-]+\/)*[\w.-]+\.(js|d\.ts)|dist\/(admin|account)\/styles\.css|dist\/admin\/(frame|list)\.css|dist\/tokens\.css|dist\/tokens\/(tailwind|themes\/(neutral|admin))\.css|dist\/ui\/(core|overlays|patterns)\.css|dist\/ui\/share-icons\.svg|dist\/search\.css|dist\/search\/svelte\/Search(Box|Panel)\.svelte|dist\/update\.css|dist\/update\/svelte\/UpdateNote\.svelte|dist\/theme\.css|dist\/theme\/svelte\/ThemeSwitch\.svelte|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
 for (const file of files) if (!publishable.test(file)) problems.push(`the tarball would include ${file}`)
 
 const forbidden: [RegExp, string][] = [

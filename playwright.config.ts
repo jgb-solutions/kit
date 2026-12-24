@@ -29,7 +29,7 @@ export default defineConfig({
     {
       name: 'iphone',
       use: { ...devices['iPhone 15'] },
-      testMatch: [OVERLAY_TESTS, /(search|update)\.spec\.ts$/],
+      testMatch: [OVERLAY_TESTS, /(search|update|theme)\.spec\.ts$/],
       grepInvert: /@screenshots/,
     },
   ],

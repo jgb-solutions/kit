@@ -89,9 +89,13 @@ await Bun.write('dist/tokens/themes/neutral.css', themeCss(neutralTheme))
 await Bun.write('dist/tokens/themes/admin.css', themeCss(adminTheme, { scope: ADMIN_THEME_SCOPE }))
 await Bun.write('dist/tokens/tailwind.css', await Bun.file('src/tokens/tailwind.css').text())
 
-// kit/search and kit/update: their stylesheets, and the Svelte components as written, which the app's own Svelte
+// kit/search, kit/update and kit/theme: their stylesheets, and the Svelte components as written, which the app's own Svelte
 // compiles. Their imports name the built files: `../../search.ts` in here is `../../search.js` there, one module for app and box.
-const svelteFiles = { search: ['SearchBox.svelte', 'SearchPanel.svelte', 'index.js'], update: ['UpdateNote.svelte', 'index.js'] }
+const svelteFiles = {
+  search: ['SearchBox.svelte', 'SearchPanel.svelte', 'index.js'],
+  update: ['UpdateNote.svelte', 'index.js'],
+  theme: ['ThemeSwitch.svelte', 'index.js'],
+}
 for (const [module, names] of Object.entries(svelteFiles)) {
   await Bun.write(`dist/${module}.css`, Bun.file(`src/${module}/styles.css`))
   for (const name of names) {

@@ -84,6 +84,42 @@ describe('checkAccess', () => {
   })
 })
 
+describe('settings', () => {
+  test('a token that expires while the keys are on their way is refused', async () => {
+    const token = await sign()
+    const program = Effect.gen(function* () {
+      yield* TestClock.setTime(627_000)
+      const context = yield* Effect.context<never>()
+      const slow: typeof settings.keys = Object.assign(
+        async (...asked: Parameters<typeof settings.keys>) => {
+          await Effect.runPromiseWith(context)(TestClock.adjust('5 seconds'))
+          return settings.keys(...asked)
+        },
+        { jwks: settings.keys.jwks },
+      )
+      return yield* Effect.flip(checkAccess(withToken(token), { ...settings, keys: slow }))
+    })
+    expect(await Effect.runPromise(program.pipe(Effect.provide(TestClock.layer())))).toMatchObject({ reason: 'expired' })
+  })
+
+  test('from JavaScript: null is as left out, and one that throws lets nobody in', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const headers = withToken(await sign({ iat: now, exp: now + 600 }))
+    // What the types refuse, and JavaScript can still pass
+    const loose: (headers: Headers, settings: never) => ReturnType<typeof verifyAccess> = verifyAccess
+    const pass = (changed: object) => loose(headers, { ...settings, ...changed } as never)
+    expect(await pass({ clockToleranceSeconds: null })).toMatchObject({ ok: true })
+    expect(await pass({ keys: pair.publicKey })).toMatchObject({ ok: true })
+    const broken = Object.defineProperty({ ...settings }, 'keys', {
+      get() {
+        throw new Error('no settings')
+      },
+    })
+    expect(await verifyAccess(headers, broken)).toEqual({ ok: false, reason: 'invalid' })
+    expect(await verifyAccess(new Headers(), broken)).toEqual({ ok: false, reason: 'no-token' })
+  })
+})
+
 describe('the keys', () => {
   const real = globalThis.fetch
   afterEach(() => {
@@ -122,6 +158,14 @@ describe('the keys', () => {
     const error = await errorAt(60, checkAccess(headers, settings))
     expect(error).toBeInstanceOf(AccessKeysUnavailable)
     expect(await verifyAccess(headers, settings)).toEqual({ ok: false, reason: 'keys-unavailable' })
+  })
+
+  test('that fail with the token in their error: ours says only its name', async () => {
+    const token = await sign()
+    const keys = () => Promise.reject(new RangeError(`no key for ${token}`))
+    const error = await errorAt(60, checkAccess(withToken(token), { ...settings, keys }))
+    expect(error).toMatchObject({ _tag: 'AccessKeysUnavailable', why: 'RangeError' })
+    expect(Bun.inspect(error)).not.toContain(token)
   })
 
   test('that came back are used, without starting the server again', async () => {

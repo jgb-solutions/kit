@@ -80,8 +80,10 @@ const IMPORTS: Record<string, readonly string[]> = {
  * added here on purpose, never by the way.
  */
 const EFFECT: readonly string[] = ['./access', './access/effect', './products/effect']
-/** Effect itself, or one of this package's own Effect entries by its path. */
-const isEffect = (specifier: string) => /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier)
+/** Effect itself, or one of this package's own Effect entries, by its path or its name. */
+const isEffect = (specifier: string) =>
+  /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier) ||
+  EFFECT.some((entry) => /^(\.|@jgb-solutions\/kit\/)/.test(specifier) && specifier.replace(/\.[jt]s$/, '').endsWith(entry.slice(1)))
 const OPTIONAL_PEERS = [
   'better-auth',
   '@better-auth/passkey',

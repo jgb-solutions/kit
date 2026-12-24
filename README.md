@@ -1100,7 +1100,7 @@ More in [docs/speed.md](docs/speed.md): the failover, Workers and Bun, caching, 
 - **Infrastructure details:** hosts, IP addresses, server names, internal URLs, deploy setup.
 - **Personal data, or real addresses outside `example.com`.**
 
-`bun run check:package` scans every file that would be published, before each publish and in CI. It fails on an Access team domain other than the examples, on a 32- or 64-character hex ID, on an address outside `example.com`, on any file besides `dist/`, the README, the changelog, the license and `package.json`, and on a module importing more than it may (`kit/access` jose alone; `kit/auth/rules`, `kit/auth/browser`, `kit/auth/cache`, `kit/auth/redis`, `kit/auth/expo` and `kit/auth/bun` nothing). `bun run check:install` installs the packed package without the optional peers and checks that `kit/access`, `kit/auth/rules` and `kit/auth/expo` load and type-check there.
+`bun run check:package` scans every file that would be published, before each publish and in CI. It fails on an Access team domain other than the examples, on a 32- or 64-character hex ID, on an address outside `example.com`, on any file besides `dist/`, the README, the changelog, the license and `package.json`, and on a module importing more than it may (`kit/access` jose and Effect; `kit/auth/rules`, `kit/auth/browser`, `kit/auth/cache`, `kit/auth/redis`, `kit/auth/expo` and `kit/auth/bun` nothing). `bun run check:install` installs the packed package without the optional peers and checks that `kit/auth/rules` and `kit/auth/expo` load and type-check there, and `kit/access` with Effect alone.
 
 ## Developing
 

@@ -4,7 +4,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## 0.9.0-beta.25
 
-- **`kit/access` runs on Effect inside, and needs `effect` 4.2.2** (an optional peer dependency): add it before you take this version. Its functions, types and answers are the same, with one correction: when Cloudflare answers for its keys with an error or something unreadable, the reason is now `keys-unavailable`. It was `invalid`, as if the token were wrong. Nobody gets in either way.
+- **`kit/access` runs on Effect inside, and needs `effect` 4.2.2** (an optional peer dependency): add it before you take this version. Its functions, types and answers are the same, with one correction: when the keys can't be read, whatever went wrong, the reason is now `keys-unavailable`. For some failures, such as an error page from Cloudflare, it was `invalid`, as if the token were wrong. Nobody gets in either way.
 - **New, `kit/access/effect`:** the same check for a server written with Effect, with a type for each kind of failure.
 
 ## 0.9.0-beta.24

@@ -13,7 +13,8 @@ export class AccessNotConfigured extends Data.TaggedError('AccessNotConfigured')
 /** Access's public keys can't be had right now, so no token can be checked: nobody gets in, and it may pass. */
 export class AccessKeysUnavailable extends Data.TaggedError('AccessKeysUnavailable')<{
   readonly message: string
-  readonly cause: unknown
+  /** The failure's code or name, never the failure itself: an app's own `keys` sees the token, and what it throws could quote it. */
+  readonly why: string
 }> {}
 /** The request has no token, or one that isn't good. Says why, and never holds the token or what was in it. */
 export class AccessDenied extends Data.TaggedError('AccessDenied')<{
@@ -45,7 +46,10 @@ function keysFor(teamDomain: string): JWTVerifyGetKey {
 }
 
 const denied = (reason: AccessDenied['reason']) => new AccessDenied({ message: `access: ${reason}`, reason })
-const noKeys = (cause: unknown) => new AccessKeysUnavailable({ message: 'access: the keys could not be read', cause })
+const noKeys = (cause: unknown) => {
+  const why = cause instanceof errors.JOSEError ? cause.code : cause instanceof Error ? cause.name : typeof cause
+  return new AccessKeysUnavailable({ message: `access: the keys could not be read (${why})`, why })
+}
 
 /** Told apart where they happen: the keys that can't be had, and a token that no key matches. */
 const orUnavailable =
@@ -74,8 +78,8 @@ function errorOf(cause: unknown): AccessDenied | AccessKeysUnavailable {
 }
 
 /**
- * Checks the request's Access token against the team and application, by Effect's clock. Nothing is tried again: jose keeps the keys,
- * and asks Access for them at most every 30 seconds.
+ * Checks the request's Access token against the team and application, by Effect's clock. Nothing is tried again here. jose keeps the
+ * keys it got; until it has some, each check asks Access for them.
  */
 export const checkAccess = Effect.fnUntraced(function* (
   headers: Headers,
@@ -89,21 +93,27 @@ export const checkAccess = Effect.fnUntraced(function* (
     !TEAM_DOMAIN.test(settings.teamDomain)
   )
     return yield* new AccessNotConfigured({ message: 'access: no team domain or audience' })
-  const { teamDomain, aud, keys = keysFor(teamDomain), clockToleranceSeconds = 30 } = settings
+  const { teamDomain, aud } = settings
   const token = accessToken(headers)
   if (!token) return yield* denied('no-token')
-  const now = yield* Clock.currentTimeMillis
+  const clock = yield* Clock.Clock
   const { payload } = yield* Effect.tryPromise({
-    try: () =>
-      jwtVerify(token, orUnavailable(keys), {
+    try: async () => {
+      const keys = settings.keys ?? keysFor(teamDomain)
+      // jose also takes a key itself, which JavaScript callers may pass
+      return jwtVerify(token, typeof keys === 'function' ? orUnavailable(keys) : keys, {
         issuer: `https://${teamDomain}`,
         audience: aud,
         algorithms: ['RS256'],
         // Access tokens always carry these; a token without them isn't one.
         requiredClaims: ['exp', 'iat', 'iss', 'aud'],
-        clockTolerance: clockToleranceSeconds,
-        currentDate: new Date(now),
-      }),
+        clockTolerance: settings.clockToleranceSeconds ?? 30,
+        // Read when jose asks, after the keys came: a token can expire while they are on their way.
+        get currentDate() {
+          return new Date(clock.currentTimeMillisUnsafe())
+        },
+      })
+    },
     catch: errorOf,
   })
   return {

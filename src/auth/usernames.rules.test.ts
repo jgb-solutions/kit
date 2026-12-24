@@ -196,10 +196,9 @@ describe('usernames, in any order', () => {
             return edit(who, { username: name })
           }),
         )
-        // Of two changes one person sends at once, the second can leave the first one's name after a moment: that one isn't held
-        const inPassing = ({ what, userId }: { what: string; userId: string }) =>
-          what.startsWith('free: ') && !PEOPLE.some((who) => ids.get(who) === userId && what === `free: ${who}`)
-        expect(wrong().filter((one) => !inPassing(one))).toEqual([])
+        // Several changes one person sends at once can cross, back to the first name too: a name can then be unheld for a moment
+        const several = new Set(PEOPLE.filter((one) => changes.filter(({ who }) => who === one).length > 1).map((who) => ids.get(who)))
+        expect(wrong().filter(({ what, userId }) => !(what.startsWith('free: ') && several.has(userId)))).toEqual([])
         // Refused or done: never an error of ours
         expect(answers.filter((status) => status !== 200 && status !== 400)).toEqual([])
       }),

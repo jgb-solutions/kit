@@ -9,6 +9,10 @@
     "src/update/**/*.ts",
     "src/update/**/*.svelte",
     "src/update.ts",
+    "src/theme/**/*.ts",
+    "src/theme/**/*.svelte",
+    "src/theme.ts",
+    "playground/theme/**/*",
     "playground/search/**/*"
   ]
 }

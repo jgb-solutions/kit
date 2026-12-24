@@ -13,6 +13,7 @@ import ui from './ui.html'
 import adminNext from './admin-next.html'
 import overlays from './overlays.html'
 import { searchPage } from './search/page'
+import { themePage } from './theme/page'
 
 const reactNativeWeb: BunPlugin = {
   name: 'react-native-web',
@@ -49,6 +50,7 @@ const nativeHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 <body><div id="root"></div><script type="module" src="/account-native.js"></script></body></html>`
 
 const search = await searchPage()
+const theme = await themePage()
 const port = Number(process.env.PORT ?? 4400)
 Bun.serve({
   port,
@@ -64,11 +66,15 @@ Bun.serve({
     '/search-react': search,
     '/search-react-js/*': search,
     '/api/suggest': search,
+    '/theme': theme,
+    '/theme.js': theme,
+    '/theme-react': theme,
+    '/theme-react.js': theme,
     '/account-native': () => new Response(nativeHtml, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
     '/account-native.js': () => new Response(nativeJs, { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
   },
   development: process.env.NODE_ENV !== 'production',
 })
 console.log(
-  `Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui, /overlays; new admin: /admin-next; kit/search: /search, /search-react)`,
+  `Playground on http://127.0.0.1:${port}/ (kit/account: /account, /account-native; kit/ui: /ui, /overlays; new admin: /admin-next; kit/search: /search, /search-react; kit/theme: /theme, /theme-react)`,
 )

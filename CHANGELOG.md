@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.21
+
+- **New, `kit/theme`, `kit/theme/svelte` and `kit/theme/react`: light, dark, or the device's own setting.** Three buttons with icons, in English, French and Spanish. The choice is kept on the device, and a short script in the page's head applies it before the first paint, also on pages a cache keeps. A Content-Security-Policy can allow it by its hash.
+
 ## 0.9.0-beta.20
 
 - **`kit/update/react`:** on a page the server drew (TanStack Start), the first page change counts too. It was taken for the first load, so right after a deploy it opened with the old code, and a page that broke then showed its error instead of going back.

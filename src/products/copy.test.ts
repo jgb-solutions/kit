@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { Effect, Fiber } from 'effect'
 import { TestClock } from 'effect/testing'
-import { parseApps, parseCategoryNames, parseProductsFeed } from './feed'
+import { otherProducts, parseApps, parseCategoryNames, parseProductsFeed } from './feed'
 import { type CopiedProducts, copyProducts, type CopyProductsOptions, type Fetch } from './effect'
 
 const root = await mkdtemp(`${tmpdir()}/kit-products-`)
@@ -85,7 +85,23 @@ test('saves the list and its icons; an icon an app shares with its website is as
   expect(parseProductsFeed(saved).map(({ id }) => id)).toEqual(['one', 'two', 'three', 'app-two'])
   expect(parseApps(saved)).toHaveLength(3)
   expect(parseCategoryNames(saved)).toEqual({ Tools: { fr: 'Outils' } })
+  // Leaving itself out, an app keeps the icons
+  expect(otherProducts(list?.products ?? [], 'one').map(({ iconFile }) => iconFile)).toEqual(['two.svg', 'three.svg', 'app-two.svg'])
 })
+
+const ODD_SVGS = [
+  '<svg><SCRIPT>1</SCRIPT></svg>',
+  '<svg><a href="javascript:1"/></svg>',
+  '<svg><a href="java&#115;cript:1"/></svg>',
+  '<!DOCTYPE svg [<!ENTITY a "b">]><svg/>',
+  '<!DOCTYPE svg [<!ATTLIST svg onload CDATA "1">]><svg/>',
+  '<?xml-stylesheet href="a.xsl"?><svg/>',
+  '<x:svg xmlns:x="http://www.w3.org/2000/svg"/>',
+  '<svg xmlns:x="http://www.w3.org/2000/svg"><x:script>1</x:script></svg>',
+  '<svg><set attributeName="onload" to="1"/></svg>',
+  '<html><svg /></html>',
+  'words <!-- <svg > -->',
+]
 
 test('keeps the icon from last time when the new one is no good, and gives none that never came', async () => {
   await Bun.write(`${icons}/one.svg`, 'saved')
@@ -102,6 +118,7 @@ test('keeps the icon from last time when the new one is no good, and gives none 
     () => svg('<svg><script>1</script></svg>'),
     () => svg('<svg onload="1"/>'),
     () => svg('<svg/onload=1>'),
+    ...ODD_SVGS.map((text) => () => svg(text)),
     () => svg('<svg><foreignObject/></svg>'),
     () => Promise.reject(new TypeError('network down')),
     () => new Response(new ReadableStream({}), { headers: { 'content-type': 'image/svg+xml' } }),
@@ -112,6 +129,20 @@ test('keeps the icon from last time when the new one is no good, and gives none 
     expect(await read('one.svg')).toBe('saved')
     expect(warnings.splice(0)).toHaveLength(3)
   }
+})
+
+test('takes a plain picture, whatever stands before it', async () => {
+  const start = '\ufeff<?xml version="1.0"?>\n<!-- made - by -- hand -->\n<!DOCTYPE svg PUBLIC "a" "b.dtd">\n'
+  const good = `${start}<svg xmlns:x="a"><title>on = off</title><style>path{fill:red}</style></svg>`
+  await copy(one, () => svg(good))
+  expect(await read('one.svg')).toBe(good.slice(1)) // reading a file leaves the byte-order mark out
+})
+
+test('two builds at once leave whole files, and both say so', async () => {
+  const runs = await Promise.all(Array.from({ length: 8 }, () => copy(one)))
+  expect(runs.map(({ isNew }) => isNew)).toEqual(Array.from({ length: 8 }, () => true))
+  expect((await readdir(icons)).sort()).toEqual(['list.json', 'one.svg'])
+  expect(warnings).toEqual([])
 })
 
 test('an icon that is almost too large, and one that comes at the second try, are fine', async () => {
@@ -144,7 +175,7 @@ test('writes nothing when the feed is refused, unreadable or empty', async () =>
   }
 })
 
-test('all files are new, or none: one that cannot be written leaves the others from last time, and nothing half done', async () => {
+test('one file that cannot be written leaves the others from last time, and nothing half done', async () => {
   await Bun.write(`${icons}/a.json`, 'saved')
   await Bun.write(`${icons}/file`, '')
   const { isNew } = await copy(one, undefined, { files: () => ({ [`${icons}/a.json`]: 1, [`${icons}/file/b.json`]: 2 }) })
@@ -163,6 +194,7 @@ test('whatever an app throws is a warning on one line, not a failed build', asyn
     expect(warnings.splice(0)).toEqual([expect.stringMatching(/^JGB products: kept the saved list \([^\p{Cc}]*\)$/u)])
   }
   expect((await copy(one, undefined, { files: () => ({ [`${icons}/a.json`]: undefined }) })).isNew).toBe(false)
+  expect((await copy(one, undefined, { files: () => ({}) })).isNew).toBe(false)
   expect((await copy(one, undefined, { icons: 'a\0b' })).isNew).toBe(false)
 })
 
@@ -185,6 +217,7 @@ test('an app can change an icon; a change that fails, never ends or leaves nothi
 test('the names of categories: trimmed, short, in real languages, and none of them does harm', () => {
   const names = { fr: ' Jeux ', EN: 'no', x: 'no', es: 7, ht: '' }
   const odd: unknown = JSON.parse('{"categories":{"__proto__":{"names":{"fr":"P"}}}}')
+  expect(parseCategoryNames({ categories: { Games: { id: 'games', icon: 'games.svg' } } })).toEqual({})
   const read = parseCategoryNames({ categories: { ' Games ': { names }, '': { names }, None: { names: {} }, Bad: 3 } })
   expect(read).toEqual({ Games: { fr: 'Jeux' } })
   expect(parseCategoryNames(odd).fr).toBeUndefined()

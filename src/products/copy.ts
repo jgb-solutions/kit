@@ -47,11 +47,13 @@ export type CopyProductsOptions = {
   fetch?: Fetch
 }
 
-/** Files that take the old ones' place only once all of them are whole: a full disk or a stopped build leaves the old ones. */
+/** Files that take the old ones' place only once all of them are written: a full disk or a stopped build never leaves half a file. */
 const writeWhole = Effect.fnUntraced(function* (files: readonly (readonly [path: string, content: Uint8Array | string])[]) {
   const { rename, rm } = process.getBuiltinModule('node:fs/promises')
   const attempt = <A>(action: () => Promise<A>) => Effect.tryPromise({ try: action, catch: (error) => ({ message: messageOf(error) }) })
-  const fresh = (path: string) => `${path}.new`
+  // A name of its own for each run: two builds at once don't write in each other's files
+  const run = crypto.randomUUID()
+  const fresh = (path: string) => `${path}.${run}.new`
   const write = Effect.gen(function* () {
     for (const [path, content] of files) yield* attempt(() => Bun.write(fresh(path), content))
     for (const [path] of files) yield* attempt(() => rename(fresh(path), path))
@@ -65,12 +67,21 @@ const kindOf = (url: string): Kind | null => {
   return url.startsWith(ICONS_FROM) && (kind === 'svg' || kind === 'png') ? kind : null
 }
 
-/** What is wrong with these bytes as an icon, or null. An SVG is a page of its own when somebody opens it: it may not do anything. */
+/** Only declarations and comments may come before `<svg`. */
+const SVG_START = /^(?:\s|<\?[^>]*>|<!--(?:(?!-->)[\s\S])*-->|<!DOCTYPE[^>[]*>)*<svg[\s/>]/i
+/** Scripts, pages inside the picture, moving parts, and the ways to write them so that they don't look like it. */
+const MORE_THAN_DRAWING =
+  /<script|<foreignObject|<iframe|<set\b|<animate|<[\w.-]+:|[\s/"']on\w+\s*=|javascript:|&#|<!ENTITY|<!ATTLIST|<\?xml-stylesheet/i
+
+/**
+ * What is wrong with these bytes as an icon, or null. An SVG is a page of its own when somebody opens it, so one that isn't a plain
+ * picture is refused. No list like this one is complete: it comes on top of taking icons from our own site only.
+ */
 function wrongWith(bytes: Uint8Array, kind: Kind): string | null {
   if (kind === 'png') return [0x89, 0x50, 0x4e, 0x47].every((byte, at) => bytes[at] === byte) ? null : 'not a PNG'
   const text = new TextDecoder().decode(bytes)
-  if (!/<svg[\s/>]/i.test(text)) return 'not an SVG'
-  return /<script|<foreignObject|[\s/"']on\w+\s*=|javascript:|<!ENTITY/i.test(text) ? 'an SVG that does more than draw' : null
+  if (!SVG_START.test(text)) return 'not an SVG'
+  return MORE_THAN_DRAWING.test(text) ? 'an SVG that does more than draw' : null
 }
 
 function jsonOf(path: string, value: unknown): string {
@@ -111,7 +122,7 @@ export const copyProducts = Effect.fnUntraced(function* (options: CopyProductsOp
       try: async () => change(bytes, file),
       catch: (error) => ({ message: `${file} not copied: ${messageOf(error)}` }),
     }).pipe(Effect.timeoutOrElse({ duration: '30 seconds', orElse: () => refuse('changing it took too long') }))
-    if (changed.length === 0) return yield* refuse('nothing left of it')
+    if (!(changed instanceof Uint8Array) || changed.length === 0) return yield* refuse('nothing left of it')
     yield* writeWhole([[`${folder}/${file}`, changed]]).pipe(Effect.catch(({ message }) => refuse(message)))
   })
   /** The icon's file, new or from last time, or null. */
@@ -151,7 +162,9 @@ export const copyProducts = Effect.fnUntraced(function* (options: CopyProductsOp
       apps: apps.map((app) => ({ ...app, iconFile: fileOf(app.icon) ?? siteIcon.get(app.product) ?? null })),
       categories,
     }
-    yield* writeWhole(Object.entries(options.files(list)).map(([path, value]) => [path, jsonOf(path, value)] as const))
+    const written = Object.entries(options.files(list)).map(([path, value]) => [path, jsonOf(path, value)] as const)
+    if (written.length === 0) return yield* Effect.fail({ message: 'no files to write' })
+    yield* writeWhole(written)
     yield* Effect.sync(() => console.log(`JGB products: ${products.length} sites and ${apps.length} apps`))
     return true
   })

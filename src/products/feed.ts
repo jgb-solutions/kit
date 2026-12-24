@@ -219,6 +219,7 @@ export const APP_STORE_PREFIXES: Readonly<Record<JgbAppStore, readonly string[]>
 
 const MAX_APPS = 50
 const MAX_CATEGORIES = 50
+const LANGUAGE = /^[a-z]{2,3}$/
 
 const isStore = (value: unknown): value is JgbAppStore => typeof value === 'string' && Object.hasOwn(APP_STORE_PREFIXES, value)
 
@@ -277,7 +278,7 @@ export function parseApps(feed: unknown): JgbStoreApp[] {
 }
 
 /** Every app except the one belonging to the product showing the list. */
-export const otherApps = (apps: readonly JgbStoreApp[], currentProductId: string): JgbStoreApp[] =>
+export const otherApps = <App extends Pick<JgbStoreApp, 'product'>>(apps: readonly App[], currentProductId: string): App[] =>
   apps.filter((app) => app.product !== currentProductId)
 
 /** The categories' names in other languages, by the English name products carry: `{ Games: { fr: 'Jeux' } }`. */
@@ -292,11 +293,12 @@ export function parseCategoryNames(feed: unknown): JgbCategoryNames {
   const categories = Object.entries(feed.categories).slice(0, MAX_CATEGORIES)
   return Object.fromEntries(
     categories.flatMap(([category, entry]) => {
-      // The feed has them under `names`, a saved copy directly
-      const names = isRecord(entry) ? (isRecord(entry.names) ? entry.names : entry) : {}
+      // The feed has them under `names`; a saved copy has them directly, and nothing else beside them
+      const direct = isRecord(entry) && Object.keys(entry).every((code) => LANGUAGE.test(code)) ? entry : {}
+      const names = isRecord(entry) && isRecord(entry.names) ? entry.names : direct
       const good = Object.entries(names).flatMap(([code, name]) => {
         const text = optionalText(name, 40)
-        return text && /^[a-z]{2,3}$/.test(code) ? [[code, text] as const] : []
+        return text && LANGUAGE.test(code) ? [[code, text] as const] : []
       })
       const key = optionalText(category, 40)
       return key && good.length > 0 ? [[key, Object.fromEntries(good.slice(0, MAX_TAGLINES))] as const] : []
@@ -305,14 +307,16 @@ export function parseCategoryNames(feed: unknown): JgbCategoryNames {
 }
 
 /** Products grouped by category, in the order categories first appear in the feed. */
-export function byCategory(products: readonly JgbProduct[]): { category: string; products: JgbProduct[] }[] {
-  const groups = new Map<string, JgbProduct[]>()
+export function byCategory<Product extends Pick<JgbProduct, 'category'>>(
+  products: readonly Product[],
+): { category: string; products: Product[] }[] {
+  const groups = new Map<string, Product[]>()
   for (const product of products) groups.set(product.category, [...(groups.get(product.category) ?? []), product])
   return [...groups].map(([category, items]) => ({ category, products: items }))
 }
 
 /** Every product except the app showing the list. */
-export const otherProducts = (products: readonly JgbProduct[], currentId: string): JgbProduct[] =>
+export const otherProducts = <Product extends Pick<JgbProduct, 'id'>>(products: readonly Product[], currentId: string): Product[] =>
   products.filter((product) => product.id !== currentId)
 
 /** The part of `fetch` used here: the global one, or a test's own function without a cast. */

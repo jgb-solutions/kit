@@ -201,17 +201,19 @@ const claim = Effect.fnUntraced(function* (
     if ((yield* Effect.promise(() => adapter.updateMany({ model: HOLD, where: over, update: { until } }))) > 0) return 'borrowed'
   }
   const data = { username, userId, changedAt: CLAIMED_AT, until }
-  const failed = yield* Effect.promise(() =>
-    adapter.create({ model: HOLD, data }).then(
-      () => null,
-      (error: unknown) => ({ error }),
-    ),
-  )
-  if (!failed) return 'mine'
-  // Somebody was first, or the database is broken
-  const first = yield* findHold(adapter, username)
-  if (!first) return yield* Effect.die(failed.error)
-  return first.userId === userId ? 'mine' : first
+  for (let tries = 3; ; tries--) {
+    const failed = yield* Effect.promise(() =>
+      adapter.create({ model: HOLD, data }).then(
+        () => null,
+        (error: unknown) => ({ error }),
+      ),
+    )
+    if (!failed) return 'mine'
+    const first = yield* findHold(adapter, username)
+    if (first) return first.userId === userId ? 'mine' : first
+    // Somebody was first and is done by now, so the name can be claimed again; or the database is broken
+    if (tries === 1) return yield* Effect.die(failed.error)
+  }
 })
 
 /** When this account may change its username again, or null when it may now. */

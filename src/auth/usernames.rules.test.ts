@@ -67,7 +67,7 @@ async function site(usernameChanges: UsernameChangeOptions = {}) {
   db.run(`CREATE TRIGGER left_name AFTER UPDATE OF username ON user WHEN OLD.username <> NEW.username
     AND NOT EXISTS (SELECT 1 FROM usernameHold WHERE username = OLD.username)
     BEGIN INSERT INTO wrong VALUES ('free: ' || OLD.username, OLD.id); END`)
-  db.run(`CREATE TRIGGER took_name AFTER UPDATE OF username ON user WHEN EXISTS
+  db.run(`CREATE TRIGGER took_name AFTER UPDATE OF username ON user WHEN OLD.username <> NEW.username AND EXISTS
     (SELECT 1 FROM usernameHold WHERE username = NEW.username AND userId <> NEW.id AND until > '${new Date(START).toISOString()}')
     BEGIN INSERT INTO wrong VALUES ('held: ' || NEW.username, NEW.id); END`)
 

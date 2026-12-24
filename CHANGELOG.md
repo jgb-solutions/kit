@@ -9,7 +9,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - A change that fails at the last moment keeps both names for a minute, and doesn't count as the month's change.
   - With `holdDays` shorter than `changeEveryDays`, the wait between changes is kept after the hold is over, unless somebody else takes that name.
   - A name an admin gives to somebody else stays held for the person who left it. When that somebody changes it again, there is no room to note the day, so their next change doesn't have to wait.
-  - Changes that fail keep two wanted names at most from others, for a minute. Until then a third one answers that the username changed recently.
+  - Changes that fail keep two wanted names at most from others, for a minute (names whose hold is over while its change still counts are not limited). Until then a third one answers that the username changed recently.
   - `changeEveryDays` is 36,500 at most.
 - **`kit/speed`:** a cancelled call frees the circuit breaker's trial only when it is the trial.
 

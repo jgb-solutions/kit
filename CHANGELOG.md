@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.29
+
+- **`kit/auth`:** the question "An account already uses this address. Is it yours?" runs on Effect inside. Nothing changes for apps.
+
 ## 0.9.0-beta.28
 
 - **`kit/auth`:** the rules for a passkey that stands in for a forgotten password run on Effect inside. Same endpoints, codes and rules.

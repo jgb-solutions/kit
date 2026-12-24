@@ -579,7 +579,10 @@ export type StandardAuthInput<A extends AdminOptions> = {
   database: BetterAuthOptions['database']
   /** The admin plugin's access control and roles: `{ ac, roles, defaultRole: 'user', adminRoles: ['admin'] }`. */
   admin: A & { defaultRole: string; adminRoles: string[] }
-  /** Which of these usernames are used: one query, for a new Google account's username. */
+  /**
+   * Which of these usernames are used: one query, for a new Google account's username. Ask with the app's own database, not with
+   * Better Auth's adapter: a sign-up's transaction is open meanwhile.
+   */
   takenUsernames: (candidates: string[]) => Promise<ReadonlySet<string>>
   /** The word before a number when a name gives nothing to use ("listener", "member"…). */
   usernameFallback: string

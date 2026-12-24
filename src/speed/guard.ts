@@ -65,7 +65,7 @@ function tell(
   verdict: Guard['verdict'],
   trial: boolean,
 ): void {
-  // Only the trial call may leave its place to another
+  // Only the trial call may leave its place to another. One that outlasts the pause can still free a later trial: one call more, accepted.
   const cancel = () => (trial ? breaker.cancel() : undefined)
   if (Exit.isSuccess(exit)) return breaker.success()
   // Stopped by the caller: it says nothing about Speed's health

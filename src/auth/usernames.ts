@@ -143,20 +143,62 @@ export const heldByOthers = (adapter: Adapter, usernames: readonly string[], exc
 type Me = { id: string; username?: string | null }
 const findMe = (adapter: Adapter, id: string) =>
   Effect.promise(() => adapter.findOne<Me>({ model: 'user', where: [{ field: 'id', value: id }] }))
+const findOwner = (adapter: Adapter, username: string) =>
+  Effect.promise(() => adapter.findOne<Me>({ model: 'user', where: [{ field: 'username', value: username }] }))
+
+/**
+ * How a claim looks: a hold for the time one change takes. Its `changedAt` is no real time, so it never counts as a change, and one
+ * that is left behind by a change that failed is over in a minute.
+ */
+const CLAIMED_AT = new Date(0)
+const CLAIM_MS = 60_000
+const isClaim = (hold: UsernameHold) => new Date(hold.changedAt).getTime() === CLAIMED_AT.getTime()
+
+const findHold = (adapter: Adapter, username: string) =>
+  Effect.promise(() => adapter.findOne<UsernameHold>({ model: HOLD, where: [{ field: 'username', value: username }] }))
+
+/**
+ * Makes the hold on a name this account's, or answers the live one that somebody else has. A name has one row at most (it is unique in
+ * the table), so of two people who want a name at the same moment the database lets one through.
+ */
+const claim = Effect.fnUntraced(function* (adapter: Adapter, username: string, userId: string) {
+  const now = yield* Clock.currentTimeMillis
+  const found = yield* findHold(adapter, username)
+  if (found?.userId === userId && new Date(found.until).getTime() > now) return null
+  if (found) {
+    if (new Date(found.until).getTime() > now) return found
+    // Over: it goes, unless somebody renewed it meanwhile
+    const over = [
+      { field: 'username', value: username },
+      { field: 'until', operator: 'lte' as const, value: new Date(now) },
+    ]
+    yield* Effect.promise(() => adapter.deleteMany({ model: HOLD, where: over }))
+  }
+  const data = { username, userId, changedAt: CLAIMED_AT, until: new Date(now + CLAIM_MS) }
+  const failed = yield* Effect.promise(() =>
+    adapter.create({ model: HOLD, data }).then(
+      () => null,
+      (error: unknown) => ({ error }),
+    ),
+  )
+  if (!failed) return null
+  // Somebody was first, or the database is broken
+  const first = yield* findHold(adapter, username)
+  if (!first) return yield* Effect.die(failed.error)
+  return first.userId === userId ? null : first
+})
 
 /** When this account may change its username again, or null when it may now. */
-const nextChangeAt = Effect.fnUntraced(function* (adapter: Adapter, me: Me, everyDays: number) {
+const nextChangeAt = Effect.fnUntraced(function* (adapter: Adapter, userId: string, everyDays: number) {
   if (everyDays <= 0) return null
-  const holds = yield* Effect.promise(() =>
+  const [last] = yield* Effect.promise(() =>
     adapter.findMany<UsernameHold>({
       model: HOLD,
-      where: [{ field: 'userId', value: me.id }],
+      where: [{ field: 'userId', value: userId }],
       sortBy: { field: 'changedAt', direction: 'desc' },
-      limit: 2,
+      limit: 1,
     }),
   )
-  // A hold on the name they still have is from a change that didn't happen
-  const last = holds.find((hold) => hold.username !== me.username)
   if (!last) return null
   const next = new Date(last.changedAt).getTime() + everyDays * DAY_MS
   return next > (yield* Clock.currentTimeMillis) ? new Date(next) : null
@@ -211,7 +253,7 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
     if (typed === undefined || lower === me.username) return withBody(body, changes)
 
     if (isReservedUsername(lower, reserved)) return yield* refuse('taken')
-    const owner = yield* Effect.promise(() => adapter.findOne<Me>({ model: 'user', where: [{ field: 'username', value: lower }] }))
+    const owner = yield* findOwner(adapter, lower)
     if ((owner && owner.id !== me.id) || (yield* held(adapter, [lower], me.id)).size > 0) return yield* refuse('taken')
     const now = new Date(yield* Clock.currentTimeMillis)
     const ownHold = yield* Effect.promise(() =>
@@ -225,7 +267,7 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
       }),
     )
     // Taking one's own held name back is an undo: allowed whenever.
-    if (!ownHold && (yield* nextChangeAt(adapter, me, everyDays))) return yield* refuse('changed-recently')
+    if ((!ownHold || isClaim(ownHold)) && (yield* nextChangeAt(adapter, me.id, everyDays))) return yield* refuse('changed-recently')
     return withBody(body, changes)
   })
 
@@ -242,29 +284,61 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
       },
     },
     init({ adapter }) {
+      /** The changes under way, each with its own request. */
+      const leaving = new WeakMap<object, { userId: string; old: string }>()
+
       /**
-       * The name they leave is held before it is free, so nobody can take it in between. A change that then fails leaves a hold on a
-       * name they still have: it stops nobody, and `nextChangeAt` doesn't count it.
+       * Just before the change: the new name and the one they leave are claimed, so nobody can take either while it goes on. Gives the
+       * name they leave, or null when it stays the same.
        */
-      const hold = Effect.fnUntraced(function* (userId: string, next: string) {
+      const start = Effect.fnUntraced(function* (userId: string, next: string): Effect.fn.Return<string | null, Refused> {
         const me = yield* findMe(adapter, userId)
         const old = me?.username
-        if (!old || old === next) return
-        const now = yield* Clock.currentTimeMillis
-        yield* Effect.promise(() => adapter.deleteMany({ model: HOLD, where: [{ field: 'username', value: old }] }))
-        yield* Effect.promise(() =>
-          adapter.create({
+        if (!old || old === next) return null
+        /** Taken after all: the claim made here goes, and a real hold stays. */
+        const giveUp = Effect.promise(() =>
+          adapter.deleteMany({
             model: HOLD,
-            data: { username: old, userId, changedAt: new Date(now), until: new Date(now + holdDays * DAY_MS) },
+            where: [
+              { field: 'username', value: next },
+              { field: 'userId', value: userId },
+              { field: 'changedAt', operator: 'lte', value: CLAIMED_AT },
+            ],
+          }),
+        ).pipe(Effect.andThen(Effect.fail(refuse('taken'))))
+        if (yield* claim(adapter, next, userId)) return yield* refuse('taken')
+        // Asked again, now that nobody else can start on it
+        const owner = yield* findOwner(adapter, next)
+        if (owner && owner.id !== userId) return yield* giveUp
+        // Somebody else's claim: they were first. Their real hold on a name we have, such as an admin gave us: it stays theirs.
+        const other = yield* claim(adapter, old, userId)
+        if (other && isClaim(other)) return yield* giveUp
+        return old
+      })
+
+      /** The change is done: the name they have is no longer held, and the one they left is, for `holdDays`. */
+      const finish = Effect.fnUntraced(function* (userId: string, old: string, username: string) {
+        const now = yield* Clock.currentTimeMillis
+        const mine = (name: string) => [
+          { field: 'username', value: name },
+          { field: 'userId', value: userId },
+        ]
+        // Holds that are over go, once they no longer count for the next change either
+        const counted = new Date(now - (everyDays > 0 ? everyDays * DAY_MS : 0))
+        yield* Effect.promise(() =>
+          adapter.deleteMany({
+            model: HOLD,
+            where: [
+              { field: 'until', operator: 'lte', value: new Date(now) },
+              { field: 'changedAt', operator: 'lte', value: counted },
+            ],
           }),
         )
+        yield* Effect.promise(() => adapter.deleteMany({ model: HOLD, where: mine(username) }))
+        const update = { changedAt: new Date(now), until: new Date(now + holdDays * DAY_MS) }
+        yield* Effect.promise(() => adapter.updateMany({ model: HOLD, where: mine(old), update }))
       })
-      /** Expired holds go, and the name they have now is no longer held. */
-      const tidy = Effect.fnUntraced(function* (username: string) {
-        const now = new Date(yield* Clock.currentTimeMillis)
-        yield* Effect.promise(() => adapter.deleteMany({ model: HOLD, where: [{ field: 'until', operator: 'lte', value: now }] }))
-        yield* Effect.promise(() => adapter.deleteMany({ model: HOLD, where: [{ field: 'username', value: username }] }))
-      })
+
       return {
         options: {
           databaseHooks: {
@@ -273,11 +347,14 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
                 async before(user: Record<string, unknown>, context) {
                   const session = context?.context.session
                   if (context?.path !== '/update-user' || typeof user.username !== 'string' || !session) return
-                  await run(hold(session.user.id, user.username))
+                  const old = await run(start(session.user.id, user.username))
+                  if (old) leaving.set(context, { userId: session.user.id, old })
                 },
                 async after(user: Record<string, unknown>, context) {
-                  if (context?.path !== '/update-user' || typeof user.username !== 'string') return
-                  await run(tidy(user.username))
+                  const left = context && leaving.get(context)
+                  if (!left || typeof user.username !== 'string') return
+                  leaving.delete(context)
+                  await run(finish(left.userId, left.old, user.username))
                 },
               },
             },
@@ -291,9 +368,7 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
         const session = await getSessionFromCtx(ctx)
         if (!session) throw answerTo(refuse('not-signed-in'))
         const { adapter } = ctx.context
-        const next = await run(
-          Effect.flatMap(findMe(adapter, session.user.id), (me) => (me ? nextChangeAt(adapter, me, everyDays) : Effect.succeed(null))),
-        )
+        const next = await run(nextChangeAt(adapter, session.user.id, everyDays))
         return ctx.json({ nextChangeAt: next ? next.toISOString() : null })
       }),
     },

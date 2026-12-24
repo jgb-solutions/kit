@@ -3,13 +3,14 @@
  * A name someone holds is never given to someone else, also when two changes run at the same moment.
  */
 import { Database } from 'bun:sqlite'
-import { afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { adminAc, defaultStatements, userAc } from 'better-auth/plugins/admin/access'
 import * as fc from 'fast-check'
 import { authSettings, standardAuthOptions } from '../auth'
+import type { UsernameChangeOptions } from './usernames'
 
 const SITE = 'http://localhost:3000'
 const DAY = 86_400_000
@@ -21,56 +22,33 @@ type Name = (typeof NAMES)[number]
 
 const ac = createAccessControl({ ...defaultStatements })
 const roles = { user: ac.newRole({ ...userAc.statements }), admin: ac.newRole({ ...adminAc.statements }) }
-const db = new Database(':memory:')
-const options = standardAuthOptions({
-  openPaths: ['/is-username-available', '/update-user', '/username-change-status'],
-  appName: 'Example',
-  siteUrl: SITE,
-  settings: authSettings({ E2E: '1' }),
-  database: db,
-  admin: { ac, roles, defaultRole: 'user', adminRoles: ['admin'] },
-  takenUsernames: async () => new Set(),
-  usernameFallback: 'member',
-  usernameChanges: {},
-})
-const auth = betterAuth(options)
-const tokens = new Map<Person, string>()
-const ids = new Map<Person, string>()
 
-const post = (path: string, body: unknown, token?: string) =>
-  auth.handler(
-    new Request(`${SITE}/api/auth${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: SITE, ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify(body),
-    }),
-  )
-const change = async (who: Person, username: string) => (await post('/update-user', { username }, tokens.get(who))).status
-
-type Row = { username: string; userId: string; until: string }
-const holds = () => db.query<Row, []>('SELECT username, userId, until FROM usernameHold').all()
-const names = () => db.query<{ id: string; username: string }, []>('SELECT id, username FROM user').all()
-/** No name is used by one person while another holds it. */
-const nobodyTookAHeldName = (at: number) => {
-  const users = names()
-  for (const hold of holds())
-    if (Date.parse(hold.until) > at)
-      expect(
-        users.filter(({ id, username }) => username === hold.username && id !== hold.userId),
-        hold.username,
-      ).toEqual([])
-}
-
-function begin() {
-  setSystemTime(new Date(START))
-  db.run('DELETE FROM usernameHold')
-  // Two steps: names are unique
-  for (const who of PEOPLE) db.run('UPDATE user SET username = ? WHERE id = ?', [`${who}-0`, ids.get(who) ?? ''])
-  for (const who of PEOPLE) db.run('UPDATE user SET username = ?, displayUsername = ? WHERE id = ?', [who, who, ids.get(who) ?? ''])
-}
-
-beforeAll(async () => {
+/** A site of its own: three people signed in, and a database as slow as asked. */
+async function site(usernameChanges: UsernameChangeOptions = {}) {
+  const db = new Database(':memory:')
+  const options = standardAuthOptions({
+    openPaths: ['/is-username-available', '/update-user', '/username-change-status'],
+    appName: 'Example',
+    siteUrl: SITE,
+    settings: authSettings({ E2E: '1' }),
+    database: db,
+    admin: { ac, roles, defaultRole: 'user', adminRoles: ['admin'] },
+    takenUsernames: async () => new Set(),
+    usernameFallback: 'member',
+    usernameChanges,
+  })
   await (await getMigrations(options)).runMigrations()
+  const auth = betterAuth(options)
+  const post = (path: string, body: unknown, token?: string) =>
+    auth.handler(
+      new Request(`${SITE}/api/auth${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: SITE, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(body),
+      }),
+    )
+  const tokens = new Map<Person, string>()
+  const ids = new Map<Person, string>()
   for (const who of PEOPLE) {
     const answer = await post('/sign-up/email', {
       name: who,
@@ -83,7 +61,54 @@ beforeAll(async () => {
   }
   // The days go by, and they stay signed in
   db.run('UPDATE session SET expiresAt = ?', [new Date(START + 10_000 * DAY).toISOString()])
-})
+
+  // The database looks at the very moment a name changes: was it held for the one who leaves it, was it somebody else's
+  db.run('CREATE TABLE wrong (what TEXT, userId TEXT)')
+  db.run(`CREATE TRIGGER left_name AFTER UPDATE OF username ON user WHEN OLD.username <> NEW.username
+    AND NOT EXISTS (SELECT 1 FROM usernameHold WHERE username = OLD.username)
+    BEGIN INSERT INTO wrong VALUES ('free: ' || OLD.username, OLD.id); END`)
+  db.run(`CREATE TRIGGER took_name AFTER UPDATE OF username ON user WHEN EXISTS
+    (SELECT 1 FROM usernameHold WHERE username = NEW.username AND userId <> NEW.id AND until > '${new Date(START).toISOString()}')
+    BEGIN INSERT INTO wrong VALUES ('held: ' || NEW.username, NEW.id); END`)
+
+  return {
+    db,
+    ids,
+    /** Each question to the database takes a moment, another each time: requests come in between each other. */
+    async slow() {
+      const { adapter } = await auth.$context
+      const wait = () => Bun.sleep(Math.random() * 2)
+      for (const name of ['findOne', 'findMany', 'create', 'update', 'updateMany', 'deleteMany'] as const) {
+        const real: (...args: never[]) => Promise<unknown> = adapter[name]
+        Object.assign(adapter, {
+          [name]: async (...args: never[]) => {
+            await wait()
+            const answer = await real(...args)
+            await wait()
+            return answer
+          },
+        })
+      }
+    },
+    begin() {
+      setSystemTime(new Date(START))
+      // Two steps: names are unique
+      for (const who of PEOPLE) db.run('UPDATE user SET username = ? WHERE id = ?', [`${who}-0`, ids.get(who) ?? ''])
+      for (const who of PEOPLE) db.run('UPDATE user SET username = ?, displayUsername = ? WHERE id = ?', [who, who, ids.get(who) ?? ''])
+      db.run('DELETE FROM usernameHold')
+      db.run('DELETE FROM wrong')
+    },
+    edit: async (who: Person, body: Record<string, string>) => (await post('/update-user', body, tokens.get(who))).status,
+    signUp: async (username: string) =>
+      (await post('/sign-up/email', { name: 'x', username, email: `${username}-x@example.com`, password: 'correct horse battery' })).status,
+    nameOf: (who: Person) =>
+      db.query<{ username: string }, [string]>('SELECT username FROM user WHERE id = ?').get(ids.get(who) ?? '')?.username,
+    /** What an admin does, or another path than ours. */
+    rename: (who: Person, username: string) => db.run('UPDATE user SET username = ? WHERE id = ?', [username, ids.get(who) ?? '']),
+    wrong: () => db.query<{ what: string; userId: string }, []>('SELECT what, userId FROM wrong').all(),
+  }
+}
+
 afterEach(() => {
   setSystemTime()
 })
@@ -91,9 +116,13 @@ afterEach(() => {
 /** The rules in a few lines, to compare with. */
 class Rules {
   now = START
+  constructor(
+    readonly holdDays = 30,
+    readonly everyDays = 30,
+  ) {}
   readonly has = new Map<Person, Name>(PEOPLE.map((who) => [who, who]))
-  readonly held = new Map<Name, { by: Person; until: number }>()
-  readonly changed = new Map<Person, number>()
+  /** A name has one: once a hold is over, the next to take the name replaces it, and with it the day of that change. */
+  readonly held = new Map<Name, { by: Person; at: number; until: number }>()
 
   change(who: Person, name: Name): boolean {
     const old = this.has.get(who)
@@ -101,80 +130,119 @@ class Rules {
     const hold = this.held.get(name)
     const mine = hold !== undefined && hold.until > this.now && hold.by === who
     if ([...this.has.values()].includes(name) || (hold && hold.until > this.now && !mine)) return false
-    if (!mine && (this.changed.get(who) ?? -Infinity) + 30 * DAY > this.now) return false
+    if (!mine && [...this.held.values()].some(({ by, at }) => by === who && at + this.everyDays * DAY > this.now)) return false
     this.held.delete(name)
-    this.held.set(old, { by: who, until: this.now + 30 * DAY })
-    this.changed.set(who, this.now)
+    this.held.set(old, { by: who, at: this.now, until: this.now + this.holdDays * DAY })
     this.has.set(who, name)
     return true
   }
 }
 
 const step = fc.oneof(
-  { weight: 4, arbitrary: fc.record({ who: fc.constantFrom(...PEOPLE), name: fc.constantFrom(...NAMES) }) },
-  { weight: 1, arbitrary: fc.record({ days: fc.constantFrom(1, 15, 29, 30, 31) }) },
+  { weight: 5, arbitrary: fc.record({ who: fc.constantFrom(...PEOPLE), name: fc.constantFrom(...NAMES) }) },
+  // Their display name, which changes nothing about usernames
+  { weight: 2, arbitrary: fc.record({ who: fc.constantFrom(...PEOPLE), display: fc.constantFrom('Ana K', 'Bobby') }) },
+  { weight: 2, arbitrary: fc.record({ days: fc.constantFrom(1, 7, 15, 29, 30, 31) }) },
 )
 
 describe('usernames, in any order', () => {
-  test('a name is held before it is free, so nobody can come in between', async () => {
-    begin()
-    // The database looks at the very moment a name is left
-    db.run('CREATE TABLE unheld (username TEXT)')
-    db.run(`CREATE TRIGGER left_name AFTER UPDATE OF username ON user WHEN OLD.username <> NEW.username
-      AND NOT EXISTS (SELECT 1 FROM usernameHold WHERE username = OLD.username AND userId = OLD.id)
-      BEGIN INSERT INTO unheld VALUES (OLD.username); END`)
-    expect(await change('ana', 'dora')).toBe(200)
-    expect(db.query('SELECT * FROM unheld').all()).toEqual([])
-    db.run('DROP TRIGGER left_name')
-  })
-
-  test('a change that fails at the last moment leaves the person free to change', async () => {
-    begin()
-    db.run("CREATE TRIGGER broken BEFORE UPDATE OF username ON user BEGIN SELECT RAISE(ABORT, 'disk full'); END")
-    expect(await change('ana', 'dora')).not.toBe(200)
-    db.run('DROP TRIGGER broken')
-    expect(await change('ana', 'dora')).toBe(200)
-    expect(await change('ana', 'elif')).toBe(400)
-  })
-
-  test('each change is allowed or refused as the rules say, and a held name stays its owner’s', async () => {
-    await fc.assert(
-      fc.asyncProperty(fc.array(step, { maxLength: 14 }), async (steps) => {
-        begin()
-        const rules = new Rules()
-        for (const one of steps) {
-          if ('days' in one) {
-            rules.now += one.days * DAY
-            setSystemTime(new Date(rules.now))
-            continue
+  test.each([
+    { holdDays: 30, changeEveryDays: 30 },
+    { holdDays: 7, changeEveryDays: 30 },
+    { holdDays: 30, changeEveryDays: 7 },
+    { holdDays: 0, changeEveryDays: 30 },
+    { holdDays: 30, changeEveryDays: 0 },
+  ])(
+    'each change is allowed or refused as the rules say: %o',
+    async (days) => {
+      const { begin, edit, nameOf, wrong } = await site(days)
+      await fc.assert(
+        fc.asyncProperty(fc.array(step, { maxLength: 14 }), async (steps) => {
+          begin()
+          const rules = new Rules(days.holdDays, days.changeEveryDays)
+          for (const one of steps) {
+            if ('days' in one) {
+              rules.now += one.days * DAY
+              setSystemTime(new Date(rules.now))
+            } else if ('display' in one) expect(await edit(one.who, { name: one.display })).toBe(200)
+            else
+              expect((await edit(one.who, { username: one.name })) === 200, `${one.who} → ${one.name}`).toBe(
+                rules.change(one.who, one.name),
+              )
+            for (const who of PEOPLE) expect(nameOf(who)).toBe(rules.has.get(who) ?? '')
           }
-          expect((await change(one.who, one.name)) === 200, `${one.who} → ${one.name}`).toBe(rules.change(one.who, one.name))
-          for (const who of PEOPLE) expect(names().find(({ id }) => id === ids.get(who))?.username).toBe(rules.has.get(who) ?? '')
-          nobodyTookAHeldName(rules.now)
-        }
-      }),
-      { numRuns: 60 },
-    )
-  }, 60_000)
+          expect(wrong().filter(({ what }) => what.startsWith('free'))).toEqual([])
+        }),
+        { numRuns: 40 },
+      )
+    },
+    60_000,
+  )
 
-  test('changes at the same moment: a name that is being left is never someone else’s', async () => {
-    const together = fc.uniqueArray(fc.record({ who: fc.constantFrom(...PEOPLE), name: fc.constantFrom(...NAMES), wait: fc.nat(12) }), {
-      selector: ({ who }) => who,
+  test('changes at the same moment: a name is held before it is free, and a held one is never someone else’s', async () => {
+    // Without the monthly limit there are more ways to come in between
+    const { begin, edit, ids, slow, wrong } = await site({ changeEveryDays: 0 })
+    await slow()
+    const together = fc.array(fc.record({ who: fc.constantFrom(...PEOPLE), name: fc.constantFrom(...NAMES), wait: fc.nat(25) }), {
       minLength: 2,
+      maxLength: 6,
     })
     await fc.assert(
       fc.asyncProperty(together, async (changes) => {
         begin()
-        await Promise.all(
+        const answers = await Promise.all(
           changes.map(async ({ who, name, wait }) => {
-            for (let i = 0; i < wait; i++) await Promise.resolve()
-            await change(who, name)
+            await Bun.sleep(wait)
+            return edit(who, { username: name })
           }),
         )
-        nobodyTookAHeldName(START)
-        expect(new Set(names().map(({ username }) => username)).size).toBe(PEOPLE.length)
+        // Of two changes one person sends at once, the second can leave the first one's name after a moment: that one isn't held
+        const inPassing = ({ what, userId }: { what: string; userId: string }) =>
+          what.startsWith('free: ') && !PEOPLE.some((who) => ids.get(who) === userId && what === `free: ${who}`)
+        expect(wrong().filter((one) => !inPassing(one))).toEqual([])
+        // Refused or done: never an error of ours
+        expect(answers.filter((status) => status !== 200 && status !== 400)).toEqual([])
       }),
-      { numRuns: 150 },
+      { numRuns: 120, endOnFailure: true },
     )
-  }, 60_000)
+  }, 120_000)
+})
+
+describe('a change that fails at the last moment', () => {
+  const failed = async () => {
+    const all = await site()
+    all.begin()
+    all.db.run("CREATE TRIGGER broken BEFORE UPDATE OF username ON user BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+    expect(await all.edit('ana', { username: 'dora' })).toBe(500)
+    all.db.run('DROP TRIGGER broken')
+    return all
+  }
+
+  test('doesn’t count as the month’s change', async () => {
+    const { edit } = await failed()
+    expect(await edit('ana', { username: 'dora' })).toBe(200)
+    expect(await edit('ana', { username: 'elif' })).toBe(400)
+  })
+
+  test('keeps the two names for a minute, whatever happens to the account', async () => {
+    const { edit, rename } = await failed()
+    rename('ana', 'zed')
+    expect(await edit('bob', { username: 'ana' })).toBe(400)
+    setSystemTime(new Date(START + 61_000))
+    expect(await edit('bob', { username: 'ana' })).toBe(200)
+    expect(await edit('cleo', { username: 'dora' })).toBe(200)
+    expect(await edit('ana', { username: 'elif' })).toBe(200)
+  })
+})
+
+test('a name an admin gave to somebody else stays held for the one who left it', async () => {
+  const { begin, edit, rename, signUp } = await site()
+  begin()
+  expect(await edit('ana', { username: 'dora' })).toBe(200)
+  rename('bob', 'ana')
+  expect(await edit('bob', { name: 'Bobby' })).toBe(200)
+  expect(await edit('bob', { username: 'elif' })).toBe(200)
+  expect(await signUp('ana')).toBe(400)
+  expect(await edit('cleo', { username: 'ana' })).toBe(400)
+  expect(await edit('ana', { username: 'ana' })).toBe(200)
 })

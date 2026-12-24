@@ -3,10 +3,36 @@ export { default as UpdateNote } from './UpdateNote.svelte'
 /** What connectNavigation knows about a site's page changes, for pageBroke. */
 const sites = new WeakMap()
 
+/** Where update.ts notes the step in the tab's history that it loads in full. */
+const STEP = 'kit-update:step'
+
+/**
+ * Back, pressed after that load and before SvelteKit started: the browser changes the address, but nobody hears it, and the
+ * page before it stays on screen. So the page at that address is loaded in full too.
+ */
+function catchUp(site) {
+  const now = window.navigation?.currentEntry?.index
+  try {
+    const loaded = sessionStorage.getItem(STEP)
+    sessionStorage.removeItem(STEP)
+    // A page that changes its own address stays at this step, or adds one.
+    // Anything but a reload, where the browser says: it opened the page before it by itself, and the note is an old one.
+    const type = performance.getEntriesByType('navigation')[0]?.type
+    if (type && type !== 'reload') return
+    if (loaded === null || now === undefined || now >= Number(loaded) || site.asked || !navigator.onLine) return
+    // Back again before that one has started
+    sessionStorage.setItem(STEP, now)
+  } catch {
+    return
+  }
+  location.reload()
+}
+
 /** For the root layout's script. Does nothing on the server. */
 export function connectNavigation(updates, { beforeNavigate, onNavigate, afterNavigate, goto, navigating, updated }) {
   if (typeof window === 'undefined') return
-  if (!sites.has(updates)) {
+  const first = !sites.has(updates)
+  if (first) {
     // SvelteKit loads a page in full by itself when its data or code fails and a new version is out. Not over a player.
     const check = updated.check
     updated.check = async () => {
@@ -16,11 +42,12 @@ export function connectNavigation(updates, { beforeNavigate, onNavigate, afterNa
       return false
     }
   }
-  const site = { goto, navigating, shown: null, from: null }
+  const site = { goto, navigating, shown: null, from: null, asked: false }
   sites.set(updates, site)
 
   beforeNavigate(({ to, willUnload }) => {
     if (willUnload || !to) return
+    site.asked = true
     site.from = site.shown
     updates.asked()
   })
@@ -30,7 +57,9 @@ export function connectNavigation(updates, { beforeNavigate, onNavigate, afterNa
     await updates.opening(to.url.href)
     if (updated.current) await updates.answered('another')
   })
-  afterNavigate(({ to }) => {
+  afterNavigate(({ from, to }) => {
+    // By then SvelteKit listens for steps back itself.
+    if (first && !from) setTimeout(() => catchUp(site), 0)
     site.shown = to && to.url
     updates.opened()
   })

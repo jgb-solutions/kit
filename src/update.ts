@@ -148,8 +148,16 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
 
   function go(address: URL): Promise<void> {
     // Assigning an address that differs by its #part only, or not at all, wouldn't load anything.
-    if (address.href.split('#')[0] === location.href.split('#')[0]) location.reload()
-    else location.assign(address.href)
+    if (address.href.split('#')[0] === location.href.split('#')[0]) {
+      try {
+        // For kit/update/svelte: the browser takes a step back from a reloaded page without loading anything.
+        const now = step()
+        if (now !== undefined) sessionStorage.setItem('kit-update:step', String(now))
+      } catch {
+        // No storage
+      }
+      location.reload()
+    } else location.assign(address.href)
     return (leaving = new Promise((cancelled) =>
       setTimeout(() => {
         leaving = null

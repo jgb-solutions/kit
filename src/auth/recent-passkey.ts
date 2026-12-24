@@ -19,6 +19,7 @@
  */
 import type { AuthContext, BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
+import { deleteSessionCookie } from 'better-auth/cookies'
 import { bearer } from 'better-auth/plugins/bearer'
 import { Clock, Data, Effect } from 'effect'
 import { PASSKEY_CODES, PASSWORD, REAUTH_MINUTES } from './rules'
@@ -189,7 +190,7 @@ const setPassword = Effect.fnUntraced(function* (ctx: HookCtx, newPassword: stri
   if (!state.recent) return yield* refuse(state.code)
   // An account made with Google sets a first password instead (/set-password).
   if (!(yield* hasPassword(context, session.user.id))) return yield* refuse('CREDENTIAL_ACCOUNT_NOT_FOUND', 'BAD_REQUEST')
-  const hash = yield* Effect.promise(() => context.password.hash(newPassword))
+  const hash = yield* Effect.promise(async () => context.password.hash(newPassword))
   // Spent before the change: of two at the same time, one wins.
   const key = yield* noteKey(session.session.token)
   if (!(yield* Effect.promise(() => context.internalAdapter.consumeVerificationValue(key)))) return yield* refuse(PASSKEY_CODES.required)
@@ -242,13 +243,15 @@ const note = Effect.fnUntraced(function* (context: AuthContext, made: Session, r
   const sure = signIn && passkey && !copy && passkey.userId === made.user.id
   const value = sure ? worth(passkey, made.user, personChecked(response), now) : PASSKEY_CODES.tooNew
   const identifier = yield* noteKey(made.session.token)
-  yield* Effect.promise(() =>
+  const noted: unknown = yield* Effect.promise(() =>
     internalAdapter.createVerificationValue({
       identifier,
       value: value === 'ok' ? `ok:${made.user.id}` : value,
       expiresAt: new Date(now + REAUTH_MINUTES * MINUTE),
     }),
   )
+  // An app's own hook can refuse it without an error
+  if (!noted) return yield* Effect.die(new Error('the note was not stored'))
   // Better Auth removes an expired row only when it is read again: sweep them here.
   yield* Effect.promise(async () =>
     context.runInBackgroundOrAwait(
@@ -270,6 +273,8 @@ const noteSignIn = Effect.fnUntraced(function* (ctx: HookCtx): Effect.fn.Return<
         // A session without its note would count as any other sign-in: none, then. They try again.
         context.logger.error('recent passkey: sign-in not noted', error)
         yield* Effect.promise(() => context.internalAdapter.deleteSessions([made.session.token]))
+        // The cookies go too: one of them says who is signed in for some minutes without asking the database.
+        deleteSessionCookie(ctx)
         return yield* refuse('PASSKEY_NOT_NOTED', 'INTERNAL_SERVER_ERROR')
       }),
     ),

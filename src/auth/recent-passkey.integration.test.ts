@@ -549,6 +549,39 @@ describe('when the password is still asked for', () => {
     expect(await me.accounts.recentPasskey()).toEqual({ recent: true })
   })
 
+  test('a note an app’s own hook refuses is no sign-in either, and no cookie stays', async () => {
+    let kept = true
+    const { browser, ana, db, auth } = await setup({
+      databaseHooks: {
+        verification: {
+          create: {
+            before: async ({ identifier }: { identifier: string }) => (kept ? undefined : !identifier.startsWith('passkey-sign-in:')),
+          },
+        },
+      },
+    })
+    const phone = await ana()
+    const me = browser()
+    const { body } = await me.http('/passkey/generate-authenticate-options')
+    const response = await phone.sign(String(body?.challenge))
+    kept = false
+    const answer = await auth.handler(
+      new Request(`${SITE}/api/auth/passkey/verify-authentication`, {
+        method: 'POST',
+        headers: { origin: SITE, cookie: me.cookie(), 'content-type': 'application/json' },
+        body: JSON.stringify({ response }),
+      }),
+    )
+    expect(answer.status).toBe(500)
+    expect(db.query('select 1 from session').all()).toHaveLength(0)
+    // What a browser keeps: the last word on each cookie
+    const last = new Map(answer.headers.getSetCookie().map((cookie) => [cookie.split('=')[0], cookie]))
+    for (const [name, cookie] of last) if (name?.includes('session')) expect(cookie).toContain('Max-Age=0')
+    // Better Auth still names the token beside its error: it opens nothing
+    const token = answer.headers.get('set-auth-token') ?? 'none'
+    expect(await auth.api.getSession({ headers: new Headers({ origin: SITE, authorization: `Bearer ${token}` }) })).toBeNull()
+  })
+
   test('an account without a password, looked at by an admin (impersonation)', async () => {
     const { browser, ana, db, users } = await setup()
     await ana()

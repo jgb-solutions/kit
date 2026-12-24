@@ -2,6 +2,12 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.28
+
+- **`kit/auth`:** the rules for a passkey that stands in for a forgotten password run on Effect inside. Same endpoints, codes and rules.
+  - When a passkey sign-in can't be noted and is refused, its cookies are removed too. One of them said "signed in" for up to five minutes.
+  - It is also refused when an app's own hook doesn't let the note be stored.
+
 ## 0.9.0-beta.27
 
 - **`kit/auth` and `kit/auth/server` need `effect` 4.2.2** (an optional peer dependency): add it before you take this version. Username changes run on Effect inside. Same options, error codes and table. What changes:

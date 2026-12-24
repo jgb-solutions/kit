@@ -73,7 +73,7 @@ Each pull request shows, before and after: speed, a Worker's size and start-up t
 3. **`access`**: done in 0.9.0-beta.25. Without `Schema`: `jose` checks the token, and only two of its fields are read.
 4. **`speed`**: done in 0.9.0-beta.26, both clients. Without `Schema`: Connect and the OpenAPI types read the answers, and the few fields used are checked.
 5. **`auth/usernames`**: done in 0.9.0-beta.27, with fast-check rules, also for changes at the same moment on a slow database. Both names of a change are claimed before it starts. No entry of its own: it is a Better Auth plugin.
-6. **`auth/recent-passkey`**
+6. **`auth/recent-passkey`**: done in 0.9.0-beta.28, with a fast-check rule. No entry of its own either.
 7. **`auth/address-in-use`**
 8. **`auth/server`**
 9. **`auth`**

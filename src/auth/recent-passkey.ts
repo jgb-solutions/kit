@@ -21,9 +21,9 @@ import type { AuthContext, BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { deleteSessionCookie } from 'better-auth/cookies'
 import { bearer } from 'better-auth/plugins/bearer'
-import { Clock, Data, Effect } from 'effect'
+import { Clock, Effect } from 'effect'
 import { PASSKEY_CODES, PASSWORD, REAUTH_MINUTES } from './rules'
-import { runFor } from './run'
+import { answerTo, Refused, run } from './run'
 
 /** How old a passkey must be before it can stand in for the password. */
 export const PASSKEY_TRUST_DAYS = 7
@@ -42,14 +42,7 @@ type Session = {
 }
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
-/** Why a request is refused: the code its answer has, and Better Auth's name for the status. */
-class Refused extends Data.TaggedError('Refused')<{
-  readonly code: string
-  readonly status: 'BAD_REQUEST' | 'UNAUTHORIZED' | 'INTERNAL_SERVER_ERROR'
-}> {}
 const refuse = (code: string, status: Refused['status'] = 'UNAUTHORIZED') => new Refused({ code, status })
-const answerTo = ({ code, status }: Refused) => APIError.from(status, { code, message: code })
-const run = runFor(answerTo)
 
 /** In milliseconds; NaN for a missing or broken date, which no comparison below lets through. */
 const time = (value: Date | string | null | undefined) => (value ? new Date(value).getTime() : Number.NaN)

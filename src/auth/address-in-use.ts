@@ -16,11 +16,13 @@
  * Only an address that was never confirmed is ever moved. Everything is kept in Better Auth's verification
  * table: no new table.
  */
-import type { BetterAuthPlugin, BetterAuthRateLimitStorage } from 'better-auth'
-import { APIError, createAuthEndpoint, createAuthMiddleware, getOAuthState, getSessionFromCtx, isAPIError } from 'better-auth/api'
+import type { AuthContext, BetterAuthPlugin, BetterAuthRateLimitStorage } from 'better-auth'
+import { createAuthEndpoint, createAuthMiddleware, getOAuthState, getSessionFromCtx, isAPIError } from 'better-auth/api'
 import { deleteSessionCookie, setSessionCookie } from 'better-auth/cookies'
 import { handleOAuthUserInfo } from 'better-auth/oauth2'
+import { Clock, Effect } from 'effect'
 import { ADDRESS_CODES, ADDRESS_IN_USE_ERROR, isPlaceholderEmail, PASSWORD, placeholderEmail, safeRedirect } from './rules'
+import { Refused, run } from './run'
 
 /** How long the question waits for an answer. */
 export const ADDRESS_QUESTION_MINUTES = 10
@@ -57,13 +59,19 @@ function readQuestion(value: string): Question | null {
   }
 }
 
+type Connect = { password?: string }
+type ConnectSchema = {
+  readonly version: 1
+  readonly vendor: string
+  readonly types?: { readonly input: Connect; readonly output: Connect } | undefined
+  readonly validate: (value: unknown) => { value: Connect } | { issues: { message: string }[] }
+}
 /** What /google-address/connect takes, as a Standard Schema (Better Auth's endpoints read any), so the kit needs no validator. */
-const CONNECT_BODY = {
+const CONNECT_BODY: { readonly '~standard': ConnectSchema } = {
   '~standard': {
-    version: 1 as const,
+    version: 1,
     vendor: 'kit',
-    types: undefined as { input: { password?: string }; output: { password?: string } } | undefined,
-    validate(value: unknown): { value: { password?: string } } | { issues: { message: string }[] } {
+    validate(value) {
       const password = isRecord(value) ? value.password : undefined
       if (password === undefined) return { value: {} }
       // As long as the longest password: a huge one is never hashed.
@@ -73,13 +81,13 @@ const CONNECT_BODY = {
   },
 }
 
-async function hash(text: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+const hash = Effect.fnUntraced(function* (text: string) {
+  const digest = yield* Effect.promise(() => globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
+})
 
-const questionKey = async (token: string) => `google-address:${await hash(token)}`
-const movedKey = async (email: string) => `moved-address:${await hash(email.toLowerCase())}`
+const questionKey = (token: string) => Effect.map(hash(token), (hashed) => `google-address:${hashed}`)
+const movedKey = (email: string) => Effect.map(hash(email.toLowerCase()), (hashed) => `moved-address:${hashed}`)
 const noticeKey = (userId: string) => `address-notice:${userId}`
 
 type User = {
@@ -91,41 +99,21 @@ type User = {
   banExpires?: Date | string | null | undefined
 }
 type Account = { providerId: string; password?: string | null | undefined }
-type Verification = { value: string; expiresAt: Date | string }
-/** The parts of Better Auth's context this plugin uses. */
-type Context = {
-  secret: string
-  internalAdapter: {
-    findUserByEmail(email: string, options: { includeAccounts: boolean }): Promise<{ user: User; accounts: Account[] } | null>
-    findUserById(id: string): Promise<User | null>
-    findAccountByKey(key: { providerId: string; accountId: string }): Promise<unknown>
-    updateUser(id: string, data: Record<string, unknown>): Promise<unknown>
-    deleteUserSessions(userId: string): Promise<unknown>
-    deleteSession(token: string): Promise<unknown>
-    createVerificationValue(data: { identifier: string; value: string; expiresAt: Date }): Promise<unknown>
-    findVerificationValue(identifier: string): Promise<Verification | null>
-    consumeVerificationValue(identifier: string): Promise<Verification | null>
-    deleteVerificationByIdentifier(identifier: string): Promise<unknown>
-  }
-  adapter: {
-    update(input: { model: string; where: { field: string; value: unknown }[]; update: Record<string, unknown> }): Promise<unknown>
-    deleteMany(input: { model: string; where: { field: string; value: unknown }[] }): Promise<unknown>
-  }
-  password: { verify(input: { hash: string; password: string }): Promise<boolean>; hash(password: string): Promise<string> }
-  createAuthCookie(name: string, options: { maxAge: number }): { name: string; attributes: Record<string, unknown> }
-}
-type Ctx = {
-  context: unknown
-  getSignedCookie(name: string, secret: string): Promise<string | null | false | undefined>
-  setCookie(name: string, value: string, options: Record<string, unknown>): unknown
-}
-const contextOf = (ctx: { context: unknown }) => ctx.context as Context
+type Holder = { user: User; accounts: readonly Account[] }
+type Ctx = Parameters<typeof getSessionFromCtx>[0]
 
-const refuse = (code: string, status: 'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'TOO_MANY_REQUESTS' = 'BAD_REQUEST') =>
-  APIError.from(status, { code, message: code })
+const refuse = (code: string, status: Refused['status'] = 'BAD_REQUEST') => new Refused({ code, status })
+
+/** A note in Better Auth's verification table that isn't over, or null. */
+const noteAt = Effect.fnUntraced(function* ({ internalAdapter }: AuthContext, identifier: string) {
+  const row = yield* Effect.promise(() => internalAdapter.findVerificationValue(identifier))
+  return row && new Date(row.expiresAt).getTime() > (yield* Clock.currentTimeMillis) ? row : null
+})
+const removeNote = ({ internalAdapter }: AuthContext, identifier: string) =>
+  Effect.promise(() => internalAdapter.deleteVerificationByIdentifier(identifier))
 
 /** Suspended now, as the admin plugin counts it: an expired suspension is over. */
-const suspended = (user: User) => Boolean(user.banned) && !(user.banExpires && new Date(user.banExpires).getTime() < Date.now())
+const suspended = (user: User, now: number) => Boolean(user.banned) && !(user.banExpires && new Date(user.banExpires).getTime() < now)
 
 const passwordOf = (accounts: readonly Account[]) => accounts.find((account) => account.providerId === 'credential')?.password ?? null
 
@@ -136,6 +124,90 @@ export type AddressInUseOptions = {
   countSignIn?: ((login: string, storage: BetterAuthRateLimitStorage) => Promise<boolean>) | undefined
   storage: BetterAuthRateLimitStorage
 }
+
+/** The question waiting in this browser, or null. `token` finds it again to spend it. */
+const waiting = Effect.fnUntraced(function* (ctx: Ctx) {
+  const { context } = ctx
+  const { name } = context.createAuthCookie(COOKIE, { maxAge: 0 })
+  const token = yield* Effect.promise(() => ctx.getSignedCookie(name, context.secret).catch(() => null))
+  if (typeof token !== 'string' || !token) return null
+  const row = yield* noteAt(context, yield* questionKey(token))
+  const question = row && readQuestion(row.value)
+  return question ? { token, question } : null
+})
+
+/**
+ * The account that has the address, only while it is still the one the question was about and still unconfirmed,
+ * and while that Google account is still connected to none (another tab may have connected it since).
+ */
+const holderOf = Effect.fnUntraced(function* ({ internalAdapter }: AuthContext, question: Question): Effect.fn.Return<Holder | null> {
+  if (yield* Effect.promise(() => internalAdapter.findAccountByKey({ providerId: 'google', accountId: question.sub }))) return null
+  const found = yield* Effect.promise(() => internalAdapter.findUserByEmail(question.email, { includeAccounts: true }))
+  return found && found.user.id === question.userId && !found.user.emailVerified ? found : null
+})
+
+/** The question and the account it is about, or refused: there is nothing left to answer. */
+const asked = Effect.fnUntraced(function* (ctx: Ctx) {
+  const found = yield* waiting(ctx)
+  const holder = found && (yield* holderOf(ctx.context, found.question))
+  if (!found || !holder) return yield* refuse(ADDRESS_CODES.expired)
+  return { ...found, holder }
+})
+
+/** Changes that account in one statement, only if it is still as the question found it. */
+const change = Effect.fnUntraced(function* ({ adapter }: AuthContext, holder: User, update: Record<string, unknown>) {
+  const changed: unknown = yield* Effect.promise(() =>
+    adapter.update({
+      model: 'user',
+      where: [
+        { field: 'id', value: holder.id },
+        { field: 'email', value: holder.email },
+        { field: 'emailVerified', value: false },
+      ],
+      update,
+    }),
+  )
+  if (!changed) return yield* refuse(ADDRESS_CODES.expired)
+})
+
+/** Spends the question: only one answer can, whatever arrives at the same time. */
+const spend = Effect.fnUntraced(function* (ctx: Ctx, token: string) {
+  const key = yield* questionKey(token)
+  const spent = yield* Effect.promise(() => ctx.context.internalAdapter.consumeVerificationValue(key))
+  if (!spent) return yield* refuse(ADDRESS_CODES.expired)
+  const cookie = ctx.context.createAuthCookie(COOKIE, { maxAge: 0 })
+  ctx.setCookie(cookie.name, '', { ...cookie.attributes, maxAge: 0 })
+})
+
+/** "Yes" with a password: that account's. */
+const provenByPassword = Effect.fnUntraced(function* (
+  { password: passwords }: AuthContext,
+  { question, holder }: { question: Question; holder: Holder },
+  password: string,
+  { countSignIn, storage }: AddressInUseOptions,
+) {
+  if (countSignIn && !(yield* Effect.promise(async () => countSignIn(question.email, storage))))
+    return yield* refuse('TOO_MANY_REQUESTS', 'TOO_MANY_REQUESTS')
+  const stored = passwordOf(holder.accounts)
+  // An account without a password takes as long to refuse as one with another password.
+  if (!stored) yield* Effect.promise(async () => passwords.hash(password))
+  if (!stored || !(yield* Effect.promise(async () => passwords.verify({ hash: stored, password }))))
+    return yield* refuse('INVALID_PASSWORD', 'UNAUTHORIZED')
+})
+
+/**
+ * "Yes" with a sign-in to that account, made after the question. Never an older session: someone could have signed
+ * this browser in to their own account beforehand.
+ */
+const provenBySession = Effect.fnUntraced(function* (ctx: Ctx, { question, holder }: { question: Question; holder: Holder }) {
+  const session = yield* Effect.promise(() => getSessionFromCtx(ctx, { disableCookieCache: true }))
+  const since = Math.floor(question.askedAt / 1000) * 1000
+  if (!session || new Date(session.session.createdAt).getTime() < since) return yield* refuse(ADDRESS_CODES.proof, 'UNAUTHORIZED')
+  if (session.user.id === holder.user.id) return
+  yield* Effect.promise(() => ctx.context.internalAdapter.deleteSession(session.session.token))
+  deleteSessionCookie(ctx)
+  return yield* refuse(ADDRESS_CODES.otherAccount, 'UNAUTHORIZED')
+})
 
 /** The plugin, and what Google's provider needs (`mapProfileToUser`) so the profile can wait for the answer. */
 export function addressInUse(options: AddressInUseOptions) {
@@ -149,71 +221,154 @@ export function addressInUse(options: AddressInUseOptions) {
     return {}
   }
 
-  /** The question waiting in this browser, or null. `token` finds it again to spend it. */
-  async function waiting(ctx: Ctx): Promise<{ token: string; question: Question } | null> {
-    const context = contextOf(ctx)
-    const token = await ctx.getSignedCookie(context.createAuthCookie(COOKIE, { maxAge: 0 }).name, context.secret).catch(() => null)
-    if (typeof token !== 'string' || !token) return null
-    const row = await context.internalAdapter.findVerificationValue(await questionKey(token))
-    if (!row || new Date(row.expiresAt).getTime() <= Date.now()) return null
-    const question = readQuestion(row.value)
-    return question ? { token, question } : null
-  }
-
-  /**
-   * The account that has the address, only while it is still the one the question was about and still unconfirmed,
-   * and while that Google account is still connected to none (another tab may have connected it since).
-   */
-  async function holderOf(context: Context, question: Question) {
-    if (await context.internalAdapter.findAccountByKey({ providerId: 'google', accountId: question.sub })) return null
-    const found = await context.internalAdapter.findUserByEmail(question.email, { includeAccounts: true })
-    return found && found.user.id === question.userId && !found.user.emailVerified ? found : null
-  }
-
-  /** Changes that account in one statement, only if it is still as the question found it. */
-  async function change(context: Context, holder: User, update: Record<string, unknown>) {
-    const changed = await context.adapter.update({
-      model: 'user',
-      where: [
-        { field: 'id', value: holder.id },
-        { field: 'email', value: holder.email },
-        { field: 'emailVerified', value: false },
-      ],
-      update,
-    })
-    if (!changed) throw refuse(ADDRESS_CODES.expired)
-  }
-
-  function forget(ctx: Ctx) {
-    const cookie = contextOf(ctx).createAuthCookie(COOKIE, { maxAge: 0 })
-    ctx.setCookie(cookie.name, '', { ...cookie.attributes, maxAge: 0 })
-  }
-
-  /** Spends the question: only one answer can, whatever arrives at the same time. */
-  async function spend(ctx: Ctx, token: string) {
-    const spent = await contextOf(ctx).internalAdapter.consumeVerificationValue(await questionKey(token))
-    if (!spent) throw refuse(ADDRESS_CODES.expired)
-    forget(ctx)
-  }
-
   /** Better Auth's own Google sign-in, with the profile that waited: every hook of a normal one runs. */
-  async function finish(ctx: Parameters<typeof handleOAuthUserInfo>[0], question: Question) {
-    const result = await handleOAuthUserInfo(ctx, {
-      userInfo: {
-        id: question.sub,
-        email: question.email,
-        emailVerified: true,
-        name: question.name,
-        ...(question.picture ? { image: question.picture } : {}),
-      },
-      account: { providerId: 'google', accountId: question.sub },
-      callbackURL: question.callbackURL,
-      disableSignUp: !options.signUp,
-      source: { method: 'oauth', oauth: { providerId: 'google' } },
+  const finish = Effect.fnUntraced(function* (ctx: Ctx, question: Question) {
+    const result = yield* Effect.promise(() =>
+      handleOAuthUserInfo(ctx, {
+        userInfo: {
+          id: question.sub,
+          email: question.email,
+          emailVerified: true,
+          name: question.name,
+          ...(question.picture ? { image: question.picture } : {}),
+        },
+        account: { providerId: 'google', accountId: question.sub },
+        callbackURL: question.callbackURL,
+        disableSignUp: !options.signUp,
+        source: { method: 'oauth', oauth: { providerId: 'google' } },
+      }),
+    )
+    if (result.error || !result.data) return yield* refuse((result.error || 'unable to sign in').replaceAll(' ', '_'), 'UNAUTHORIZED')
+    const { data } = result
+    yield* Effect.promise(() => setSessionCookie(ctx, data))
+  })
+
+  const connect = Effect.fnUntraced(function* (ctx: Ctx, password: string | undefined): Effect.fn.Return<string, Refused> {
+    const { context } = ctx
+    const answer = yield* asked(ctx)
+    const { question, holder } = answer
+    yield* password === undefined ? provenBySession(ctx, answer) : provenByPassword(context, answer, password, options)
+    if (suspended(holder.user, yield* Clock.currentTimeMillis)) return yield* refuse('BANNED_USER', 'FORBIDDEN')
+    // One Google account each. Said only after the proof, and the question still waits: "no" is left.
+    if (holder.accounts.some((account) => account.providerId === 'google')) return yield* refuse('GOOGLE_ALREADY_CONNECTED')
+    yield* spend(ctx, answer.token)
+    // The other devices first: once the address is confirmed, Google opens the account without asking, and nothing would end them.
+    yield* Effect.promise(() => context.internalAdapter.deleteUserSessions(holder.user.id))
+    yield* change(context, holder.user, {
+      emailVerified: true,
+      ...(!holder.user.image && question.picture ? { image: question.picture } : {}),
     })
-    if (result.error || !result.data) throw refuse((result.error || 'unable to sign in').replaceAll(' ', '_'), 'UNAUTHORIZED')
-    await setSessionCookie(ctx, result.data)
-  }
+    yield* finish(ctx, question)
+    return question.callbackURL
+  })
+
+  const makeNew = Effect.fnUntraced(function* (ctx: Ctx): Effect.fn.Return<string, Refused> {
+    if (!options.signUp) return yield* refuse('signup_disabled', 'FORBIDDEN')
+    const { context } = ctx
+    const { internalAdapter, adapter } = context
+    const { question, token, holder } = yield* asked(ctx)
+    yield* spend(ctx, token)
+    const { id } = holder.user
+    const placeholder = placeholderEmail()
+    const now = yield* Clock.currentTimeMillis
+    const notes = [
+      { identifier: yield* movedKey(question.email), value: `moved:${id}`, expiresAt: new Date(now + MOVED_ADDRESS_DAYS * DAY) },
+      { identifier: noticeKey(id), value: `moved:${id}`, expiresAt: new Date(now + NOTICE_DAYS * DAY) },
+    ]
+    // Written first: if the server stops halfway, the first account's owner still gets in and is told. Until the
+    // address really moves they have no effect, so nothing below removes them: another browser's "no" may have
+    // won in the meantime, and they are its notes too. Nor does anything clear older ones: the newest counts.
+    for (const note of notes) yield* Effect.promise(() => internalAdapter.createVerificationValue(note))
+    yield* change(context, holder.user, { email: placeholder })
+    /** The address goes back where it was, unless the new account was made after all and has it. */
+    const giveBack = Effect.promise(async () => {
+      if (await internalAdapter.findUserByEmail(question.email, { includeAccounts: false })) return
+      await adapter.update({
+        model: 'user',
+        where: [
+          { field: 'id', value: id },
+          { field: 'email', value: placeholder },
+        ],
+        update: { email: holder.user.email },
+      })
+    })
+    // When that fails too, its owner keeps the note and the 30 days; what went wrong first is what gets answered.
+    yield* finish(ctx, question).pipe(Effect.onError(() => Effect.catchCause(giveBack, () => Effect.void)))
+    return question.callbackURL
+  })
+
+  /** Whether the signed-in person still has to be told that their address was removed. */
+  const mustBeTold = Effect.fnUntraced(function* (ctx: Ctx) {
+    const session = yield* Effect.promise(() => getSessionFromCtx(ctx))
+    if (!session || !(yield* noteAt(ctx.context, noticeKey(session.user.id)))) return false
+    const user = yield* Effect.promise(() => ctx.context.internalAdapter.findUserById(session.user.id))
+    return user !== null && isPlaceholderEmail(user.email)
+  })
+
+  const noticeSeen = Effect.fnUntraced(function* (ctx: Ctx): Effect.fn.Return<void, Refused> {
+    const session = yield* Effect.promise(() => getSessionFromCtx(ctx))
+    if (!session) return yield* refuse('UNAUTHORIZED', 'UNAUTHORIZED')
+    yield* removeNote(ctx.context, noticeKey(session.user.id))
+  })
+
+  /** Sign-in with an address that was moved: the hidden address of the account it was taken off, when that is the one to try. */
+  const movedAddress = Effect.fnUntraced(function* ({ context }: Ctx, email: string, password: string) {
+    const { internalAdapter } = context
+    const row = yield* noteAt(context, yield* movedKey(email))
+    if (!row?.value.startsWith('moved:')) return null
+    // The account that has it now goes first.
+    const current = yield* Effect.promise(() => internalAdapter.findUserByEmail(email.toLowerCase(), { includeAccounts: true }))
+    const stored = current && passwordOf(current.accounts)
+    if (stored && (yield* Effect.promise(async () => context.password.verify({ hash: stored, password })))) return null
+    const old = yield* Effect.promise(() => internalAdapter.findUserById(row.value.slice('moved:'.length)))
+    return old && isPlaceholderEmail(old.email) ? old.email : null
+  })
+
+  /** Turns the refusal in Better Auth's redirect into the question. Gives where to go instead, or null to leave it. */
+  const ask = Effect.fnUntraced(function* (ctx: Ctx, returned: unknown) {
+    const { context } = ctx
+    const location = isAPIError(returned) ? new Headers(returned.headers).get('location') : null
+    // Better Auth lets "/.//evil.example" through as "//evil.example", which leaves the site: no question there.
+    if (!location || (!/^https?:\/\//.test(location) && !safeRedirect(location))) return null
+    const base = 'https://this-site.invalid'
+    const target = new URL(location, base)
+    if (target.searchParams.get('error') !== 'account_not_linked') return null
+    const state: unknown = yield* Effect.promise(() => getOAuthState().catch(() => null))
+    const profile = isRecord(state) ? profiles.get(state) : undefined
+    if (!isRecord(state) || !profile || state.link) return null
+    const holder = yield* Effect.promise(() => context.internalAdapter.findUserByEmail(profile.email, { includeAccounts: false }))
+    // A confirmed address is never up for the question: the refusal stays.
+    if (!holder || holder.user.emailVerified) return null
+    const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll('-', '')
+    const now = yield* Clock.currentTimeMillis
+    const question: Question = {
+      ...profile,
+      userId: holder.user.id,
+      askedAt: now,
+      callbackURL: safeRedirect(state.callbackURL) ?? '/',
+    }
+    const identifier = yield* questionKey(token)
+    yield* Effect.promise(() =>
+      context.internalAdapter.createVerificationValue({
+        identifier,
+        value: JSON.stringify(question),
+        expiresAt: new Date(now + ADDRESS_QUESTION_MINUTES * MINUTE),
+      }),
+    )
+    const cookie = context.createAuthCookie(COOKIE, { maxAge: ADDRESS_QUESTION_MINUTES * 60 })
+    yield* Effect.promise(async () => ctx.setSignedCookie(cookie.name, token, context.secret, cookie.attributes))
+    target.searchParams.set('error', ADDRESS_IN_USE_ERROR)
+    return target.origin === base ? `${target.pathname}${target.search}${target.hash}` : target.href
+  })
+
+  /** Nothing about an address outlives either account. */
+  const forgetUser = Effect.fnUntraced(function* (context: AuthContext, user: { id: string; email: string }) {
+    yield* removeNote(context, noticeKey(user.id))
+    yield* Effect.promise(() =>
+      context.adapter.deleteMany({ model: 'verification', where: [{ field: 'value', value: `moved:${user.id}` }] }),
+    )
+    if (!isPlaceholderEmail(user.email)) yield* removeNote(context, yield* movedKey(user.email))
+  })
 
   const plugin = {
     id: 'address-in-use',
@@ -222,13 +377,8 @@ export function addressInUse(options: AddressInUseOptions) {
         databaseHooks: {
           user: {
             delete: {
-              // Nothing about an address outlives either account.
-              async after(user: { id: string; email: string }, ctx: { context: unknown } | null) {
-                if (!ctx) return
-                const { adapter, internalAdapter } = contextOf(ctx)
-                await internalAdapter.deleteVerificationByIdentifier(noticeKey(user.id))
-                await adapter.deleteMany({ model: 'verification', where: [{ field: 'value', value: `moved:${user.id}` }] })
-                if (!isPlaceholderEmail(user.email)) await internalAdapter.deleteVerificationByIdentifier(await movedKey(user.email))
+              async after(user: { id: string; email: string }, ctx: { context: AuthContext } | null) {
+                if (ctx) await run(forgetUser(ctx.context, user))
               },
             },
           },
@@ -239,135 +389,45 @@ export function addressInUse(options: AddressInUseOptions) {
       /** The question waiting in this browser: the address (theirs, Google says) and whether a new account can be made. */
       googleAddress: createAuthEndpoint('/google-address', { method: 'GET' }, async (ctx) => {
         ctx.setHeader('cache-control', 'no-store')
-        const found = await waiting(ctx)
-        if (!found || !(await holderOf(contextOf(ctx), found.question))) return ctx.json(null)
-        return ctx.json({ email: found.question.email, canCreate: options.signUp })
+        const answer = asked(ctx).pipe(
+          Effect.map(({ question }) => ({ email: question.email, canCreate: options.signUp })),
+          Effect.catchTag('Refused', () => Effect.succeed(null)),
+        )
+        return ctx.json(await run(answer))
       }),
 
       /** "Yes, it's mine": the account's password, or a sign-in to it made after the question (a passkey). */
-      googleAddressConnect: createAuthEndpoint('/google-address/connect', { method: 'POST', body: CONNECT_BODY }, async (ctx) => {
-        const context = contextOf(ctx)
-        const found = await waiting(ctx)
-        const holder = found && (await holderOf(context, found.question))
-        if (!found || !holder) throw refuse(ADDRESS_CODES.expired)
-        const { question, token } = found
-        const { password } = ctx.body
-        if (password !== undefined) {
-          if (options.countSignIn && !(await options.countSignIn(question.email, options.storage)))
-            throw refuse('TOO_MANY_REQUESTS', 'TOO_MANY_REQUESTS')
-          const stored = passwordOf(holder.accounts)
-          // An account without a password takes as long to refuse as one with another password.
-          if (!stored) await context.password.hash(password)
-          if (!stored || !(await context.password.verify({ hash: stored, password }))) throw refuse('INVALID_PASSWORD', 'UNAUTHORIZED')
-        } else {
-          // Never an older session: someone could have signed this browser in to their own account beforehand.
-          const session = await getSessionFromCtx(ctx, { disableCookieCache: true })
-          const since = Math.floor(question.askedAt / 1000) * 1000
-          if (!session || new Date(session.session.createdAt).getTime() < since) throw refuse(ADDRESS_CODES.proof, 'UNAUTHORIZED')
-          if (session.user.id !== holder.user.id) {
-            await context.internalAdapter.deleteSession(session.session.token)
-            deleteSessionCookie(ctx)
-            throw refuse(ADDRESS_CODES.otherAccount, 'UNAUTHORIZED')
-          }
-        }
-        if (suspended(holder.user)) throw refuse('BANNED_USER', 'FORBIDDEN')
-        // One Google account each. Said only after the proof, and the question still waits: "no" is left.
-        if (holder.accounts.some((account) => account.providerId === 'google')) throw refuse('GOOGLE_ALREADY_CONNECTED')
-        await spend(ctx, token)
-        await change(context, holder.user, {
-          emailVerified: true,
-          ...(!holder.user.image && question.picture ? { image: question.picture } : {}),
-        })
-        await context.internalAdapter.deleteUserSessions(holder.user.id)
-        await finish(ctx, question)
-        return ctx.json({ redirect: question.callbackURL })
-      }),
+      googleAddressConnect: createAuthEndpoint('/google-address/connect', { method: 'POST', body: CONNECT_BODY }, async (ctx) =>
+        ctx.json({ redirect: await run(connect(ctx, ctx.body.password)) }),
+      ),
 
       /** "No, or I can't get into it": a new account gets the address, the other one keeps everything else. */
-      googleAddressNew: createAuthEndpoint('/google-address/new', { method: 'POST' }, async (ctx) => {
-        const context = contextOf(ctx)
-        if (!options.signUp) throw refuse('signup_disabled', 'FORBIDDEN')
-        const found = await waiting(ctx)
-        const holder = found && (await holderOf(context, found.question))
-        if (!found || !holder) throw refuse(ADDRESS_CODES.expired)
-        const { question, token } = found
-        await spend(ctx, token)
-        const { id } = holder.user
-        const { internalAdapter } = context
-        const placeholder = placeholderEmail()
-        const now = Date.now()
-        const key = await movedKey(question.email)
-        const notes = [
-          { identifier: key, value: `moved:${id}`, expiresAt: new Date(now + MOVED_ADDRESS_DAYS * DAY) },
-          { identifier: noticeKey(id), value: `moved:${id}`, expiresAt: new Date(now + NOTICE_DAYS * DAY) },
-        ]
-        // Written first: if the server stops halfway, the first account's owner still gets in and is told. Until the
-        // address really moves they have no effect, so nothing below removes them: another browser's "no" may have
-        // won in the meantime, and they are its notes too.
-        for (const { identifier } of notes) await internalAdapter.deleteVerificationByIdentifier(identifier)
-        for (const note of notes) await internalAdapter.createVerificationValue(note)
-        await change(context, holder.user, { email: placeholder })
-        try {
-          await finish(ctx, question)
-        } catch (error) {
-          // The address goes back where it was, unless the new account was made after all and has it.
-          try {
-            if (!(await internalAdapter.findUserByEmail(question.email, { includeAccounts: false }))) {
-              await context.adapter.update({
-                model: 'user',
-                where: [
-                  { field: 'id', value: id },
-                  { field: 'email', value: placeholder },
-                ],
-                update: { email: holder.user.email },
-              })
-            }
-          } catch {
-            // Its owner keeps the note and the 30 days; what went wrong first is what gets answered.
-          }
-          throw error
-        }
-        return ctx.json({ redirect: question.callbackURL })
-      }),
+      googleAddressNew: createAuthEndpoint('/google-address/new', { method: 'POST' }, async (ctx) =>
+        ctx.json({ redirect: await run(makeNew(ctx)) }),
+      ),
 
       /** Whether the signed-in person still has to be told that their address was removed. */
       addressNotice: createAuthEndpoint('/address-notice', { method: 'GET' }, async (ctx) => {
         ctx.setHeader('cache-control', 'no-store')
-        const session = await getSessionFromCtx(ctx)
-        if (!session) return ctx.json({ removed: false })
-        const { internalAdapter } = contextOf(ctx)
-        const row = await internalAdapter.findVerificationValue(noticeKey(session.user.id))
-        if (!row || new Date(row.expiresAt).getTime() <= Date.now()) return ctx.json({ removed: false })
-        const user = await internalAdapter.findUserById(session.user.id)
-        return ctx.json({ removed: user !== null && isPlaceholderEmail(user.email) })
+        return ctx.json({ removed: await run(mustBeTold(ctx)) })
       }),
 
       /** They read it: never shown again. */
       addressNoticeSeen: createAuthEndpoint('/address-notice/seen', { method: 'POST' }, async (ctx) => {
-        const session = await getSessionFromCtx(ctx)
-        if (!session) throw refuse('UNAUTHORIZED', 'UNAUTHORIZED')
-        await contextOf(ctx).internalAdapter.deleteVerificationByIdentifier(noticeKey(session.user.id))
+        await run(noticeSeen(ctx))
         return ctx.json({ removed: false })
       }),
     },
     hooks: {
       before: [
         {
-          // Sign-in with an address that was moved: the account that has it now goes first, then the one it was taken off.
           matcher: (ctx) => ctx.path === '/sign-in/email',
           handler: createAuthMiddleware(async (ctx) => {
             const body: unknown = ctx.body
             if (!isRecord(body) || typeof body.email !== 'string' || typeof body.password !== 'string') return
-            const context = contextOf(ctx)
-            const row = await context.internalAdapter.findVerificationValue(await movedKey(body.email))
-            if (!row || new Date(row.expiresAt).getTime() <= Date.now() || !row.value.startsWith('moved:')) return
-            const current = await context.internalAdapter.findUserByEmail(body.email.toLowerCase(), { includeAccounts: true })
-            const stored = current && passwordOf(current.accounts)
-            if (stored && (await context.password.verify({ hash: stored, password: body.password }))) return
-            const old = await context.internalAdapter.findUserById(row.value.slice('moved:'.length))
+            const email = await run(movedAddress(ctx, body.email, body.password))
             // Better Auth checks the password itself, on the account's own (hidden) address.
-            if (old && isPlaceholderEmail(old.email)) return { context: { body: { ...body, email: old.email } } }
-            return
+            return email === null ? undefined : { context: { body: { ...body, email } } }
           }),
         },
       ],
@@ -375,36 +435,8 @@ export function addressInUse(options: AddressInUseOptions) {
         {
           matcher: (ctx) => ctx.path === '/callback/:id',
           handler: createAuthMiddleware(async (ctx) => {
-            const returned: unknown = (ctx.context as { returned?: unknown }).returned
-            const location = isAPIError(returned) ? new Headers(returned.headers as HeadersInit).get('location') : null
-            // Better Auth lets "/.//evil.example" through as "//evil.example", which leaves the site: no question there.
-            if (!location || (!/^https?:\/\//.test(location) && !safeRedirect(location))) return
-            const base = 'https://this-site.invalid'
-            const target = new URL(location, base)
-            if (target.searchParams.get('error') !== 'account_not_linked') return
-            const state: unknown = await getOAuthState().catch(() => null)
-            const profile = isRecord(state) ? profiles.get(state) : undefined
-            if (!isRecord(state) || !profile || state.link) return
-            const context = contextOf(ctx)
-            const holder = await context.internalAdapter.findUserByEmail(profile.email, { includeAccounts: false })
-            // A confirmed address is never up for the question: the refusal stays.
-            if (!holder || holder.user.emailVerified) return
-            const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll('-', '')
-            const question: Question = {
-              ...profile,
-              userId: holder.user.id,
-              askedAt: Date.now(),
-              callbackURL: safeRedirect(state.callbackURL) ?? '/',
-            }
-            await context.internalAdapter.createVerificationValue({
-              identifier: await questionKey(token),
-              value: JSON.stringify(question),
-              expiresAt: new Date(Date.now() + ADDRESS_QUESTION_MINUTES * MINUTE),
-            })
-            const cookie = context.createAuthCookie(COOKIE, { maxAge: ADDRESS_QUESTION_MINUTES * 60 })
-            await ctx.setSignedCookie(cookie.name, token, context.secret, cookie.attributes)
-            target.searchParams.set('error', ADDRESS_IN_USE_ERROR)
-            throw ctx.redirect(target.origin === base ? `${target.pathname}${target.search}${target.hash}` : target.href)
+            const to = await run(ask(ctx, ctx.context.returned))
+            if (to !== null) throw ctx.redirect(to)
           }),
         },
       ],

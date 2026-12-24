@@ -6,6 +6,12 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 - **`kit/auth`:** a live site no longer trusts pages on the visitor's own computer (`localhost`, `127.0.0.1`). `standardAuthOptions` trusts them only when the request itself came to a local address, so development and browser tests on `localhost` and `127.0.0.1` work as before, on any port. Nothing to set. Phone apps aren't touched: they send the site's origin, and what an app lists in `trustedOrigins` still counts. A local page that talks to a server under another name (the live site through a proxy, `host.docker.internal`) is now refused.
 
+## 0.9.0-beta.29
+
+- **`kit/auth`:** the question "An account already uses this address. Is it yours?" runs on Effect inside. Same endpoints, codes and rules.
+  - "No" from two browsers at once, with a database error in one of them, could leave the first account's owner untold, or its old address closed. Not any more.
+  - "Yes" ends the account's other sessions before it confirms the address. An error in between left them open.
+
 ## 0.9.0-beta.28
 
 - **`kit/auth`:** the rules for a passkey that stands in for a forgotten password run on Effect inside. Same endpoints, codes and rules.

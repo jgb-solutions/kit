@@ -50,21 +50,30 @@ export const guarded = <A>(
   breaker
     ? Effect.acquireUseRelease(
         Effect.suspend(() =>
-          breaker.allow() ? Effect.void : Effect.fail(new SpeedSkipped({ message: 'Speed: skipped, it failed too often lately' })),
+          breaker.allow()
+            ? Effect.succeed({ trial: breaker.state === 'half-open' })
+            : Effect.fail(new SpeedSkipped({ message: 'Speed: skipped, it failed too often lately' })),
         ),
         () => attempt(send, timeoutMs),
-        (_, exit) => Effect.sync(() => tell(breaker, exit, verdict)),
+        ({ trial }, exit) => Effect.sync(() => tell(breaker, exit, verdict, trial)),
       )
     : attempt(send, timeoutMs)
 
-function tell(breaker: CircuitBreaker, exit: Exit.Exit<unknown, SpeedTimedOut | SpeedFailed>, verdict: Guard['verdict']): void {
+function tell(
+  breaker: CircuitBreaker,
+  exit: Exit.Exit<unknown, SpeedTimedOut | SpeedFailed>,
+  verdict: Guard['verdict'],
+  trial: boolean,
+): void {
+  // Only the trial call may leave its place to another
+  const cancel = () => (trial ? breaker.cancel() : undefined)
   if (Exit.isSuccess(exit)) return breaker.success()
   // Stopped by the caller: it says nothing about Speed's health
-  if (Cause.hasInterruptsOnly(exit.cause)) return breaker.cancel()
+  if (Cause.hasInterruptsOnly(exit.cause)) return cancel()
   const problem = Cause.findErrorOption(exit.cause)
   if (problem._tag === 'Some' && problem.value._tag === 'SpeedFailed') {
     const speed = verdict(problem.value.error)
-    if (speed === 'unknown') return breaker.cancel()
+    if (speed === 'unknown') return cancel()
     if (speed === 'up') return breaker.success()
   }
   breaker.failure()

@@ -360,6 +360,7 @@
     "@ui-sdk/react": "0.1.0-beta.23",
     "better-auth": "1.7.29",
     "effect": "4.2.2",
+    "fast-check": "5.0.1",
     "openapi-fetch": "0.17.0",
     "openapi-typescript": "7.13.0",
     "react": "19.3.1",

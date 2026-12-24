@@ -103,6 +103,20 @@ describe('a trial call that is stopped', () => {
     expect(breaker.state).toBe('closed')
   })
 
+  test('an older call that is stopped meanwhile lets no second one go', async () => {
+    let now = 0
+    const breaker = new CircuitBreaker({ now: () => now })
+    const speed = createSpeedClient({ url, token: TOKEN, breaker, fetch: speaking(silent).fetch })
+    const stop = new AbortController()
+    const older = speed.sendPush(PUSH, { signal: stop.signal })
+    for (let i = 0; i < 3; i++) breaker.failure()
+    now = 31_000
+    expect(breaker.allow()).toBe(true)
+    stop.abort()
+    await older
+    expect(breaker.allow()).toBe(false)
+  })
+
   test('the same with Effect', async () => {
     const breaker = waiting()
     await Effect.runPromise(

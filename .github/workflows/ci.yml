@@ -23,6 +23,7 @@ jobs:
       - run: bun audit --audit-level=high
       - run: bun run format:check
       - run: bun run typecheck
+      - run: bun run check:casts
       # The Svelte components, which bun check can't read.
       - run: bun run check:svelte
       # kit/speed: the copied proto passes buf lint, and the generated code matches it.

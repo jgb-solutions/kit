@@ -11,6 +11,8 @@
  * - kit/tokens imports nothing, and its stylesheets hold the tokens and nothing else; kit/ui imports React alone
  *   (no behaviour library: it must stay out of an app's first load), and its stylesheet styles `data-slot`
  *   parts only, inside `:where()`, so it never restyles an app;
+ * - Effect reaches server entries only (EFFECT below): never a browser or a phone. Its types show in the …/effect entries alone, so
+ *   an app that writes no Effect never meets them;
  * - only jose is a dependency; Better Auth, its passkey plugin, oRPC and React are optional peer dependencies;
  * - the tarball holds only dist/, README.md, CHANGELOG.md, LICENSE and package.json (no sources, tests or secrets);
  * - repository.url names this repo (npm's provenance and trusted publishing require it);
@@ -71,6 +73,12 @@ const IMPORTS: Record<string, readonly string[]> = {
   // Speed's HTTP API: openapi-fetch over the runtime's fetch.
   './speed/client': ['openapi-fetch'],
 }
+/**
+ * The only entries that may import Effect, all for servers (docs/EFFECT.md). It would add 8 to 24 KB to a page, so an entry is
+ * added here on purpose, never by the way.
+ */
+const EFFECT: readonly string[] = []
+const isEffect = (specifier: string) => packageOf(specifier) === 'effect' || specifier.startsWith('@effect/')
 const OPTIONAL_PEERS = [
   'better-auth',
   '@better-auth/passkey',
@@ -136,6 +144,20 @@ for (const entry of entrypoints()) {
   }
   const module = (await import(`../${entry.js}`)) as Record<string, unknown>
   if (Object.keys(module).length === 0) problems.push(`${entry.subpath}: ${entry.js} exports nothing`)
+}
+
+// Effect: every file that is published, also the ones no list above names (Svelte's, and files loaded later).
+const effectFiles = new Set(entrypoints().flatMap((entry) => (EFFECT.includes(entry.subpath) ? [entry.js.replace('./', '')] : [])))
+const effectTypes = new Set(
+  entrypoints().flatMap((entry) =>
+    EFFECT.includes(entry.subpath) && entry.subpath.endsWith('/effect') ? [entry.types.replace('./', '')] : [],
+  ),
+)
+for (const file of new Bun.Glob('dist/**/*.{js,ts,svelte}').scanSync()) {
+  if ((file.endsWith('.d.ts') ? effectTypes : effectFiles).has(file)) continue
+  const imported = [...readFileSync(file, 'utf8').matchAll(/(?:\bfrom|\bimport|\bimport\(|\brequire\()\s*['"]([^'"]+)['"]/g)]
+  if (imported.some(([, specifier]) => specifier && isEffect(specifier)))
+    problems.push(`${file}: imports Effect, which only server entries may`)
 }
 
 // kit/search/react: its two files, with the production JSX runtime.

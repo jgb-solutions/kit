@@ -31,7 +31,7 @@ For the modules that run on servers only, the Effect version is the only impleme
 
 That has a price: an app that uses `kit/auth/server` needs `effect` installed, even when it writes no Effect itself.
 
-`effect` is an optional peer, pinned to exactly `4.2.1`, the way the other optional parts of this package are. As a peer, an app and the kit share one copy.
+`effect` is an optional peer, pinned to exactly `4.2.2`, the way the other optional parts of this package are. As a peer, an app and the kit share one copy.
 
 ## What each module gets
 
@@ -44,17 +44,17 @@ That has a price: an app that uses `kit/auth/server` needs `effect` installed, e
 
 ## Checks that fail the build
 
-1. **No Effect in a browser or on a phone.** Every entry is bundled and searched for `effect`. Only entries on a short list of server entries may have it, so a new entry is refused until someone adds it on purpose.
-2. **No `any`, no casts, no `!`** in a module once it has moved, by lint. A cast that can't be avoided sits in one place, with its reason.
+1. **No Effect in a browser or on a phone** (`scripts/check-package.ts`). Every published file is searched for it. Only the server entries on a short list may import it, so a new one is refused until someone adds it on purpose. Its types show in the `…/effect` entries alone.
+2. **No new `any`, cast or `!`** (`scripts/check-casts.ts`). Each file has a number that can only go down, and a module that has moved is at zero. A cast that can't be avoided keeps its place on the list, with its reason beside it.
 3. The strict settings are on already: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`.
 
-## What it costs (measured 2026-12-24, `effect` 4.2.1, minified and gzipped)
+## What it costs (measured 2026-12-24, `effect` 4.2.2, minified and gzipped)
 
 | Program                                   | Rolldown (Vite) | Bun's bundler |
 | ----------------------------------------- | --------------- | ------------- |
-| The smallest one                          | 7.5 KB          | 9.4 KB        |
-| Errors, a time limit, retries, `Redacted` | 14.4 KB         | 15.4 KB       |
-| The same with `Schema`                    | 23.7 KB         | **105.6 KB**  |
+| The smallest one                          | 8.0 KB          | 10.3 KB       |
+| Errors, a time limit, retries, `Redacted` | 14.6 KB         | 15.8 KB       |
+| The same with `Schema`                    | 23.9 KB         | **106.7 KB**  |
 
 - On a Worker this is small. On a page it isn't: `kit/theme` is 1.3 KB. Hence check 1.
 - Bun's bundler keeps far more of `Schema` than Vite does. A Worker or server built with Bun should be measured before it takes a module with `Schema`.
@@ -86,4 +86,4 @@ One beta per module, and each app takes it with its own pull request. Sign-in mo
 2. **`auth` itself moves too**, after `auth/server`.
 3. **`effect` stays at one exact version for every app.** If two apps ever need different ones, the work stops until that is decided.
 
-Sources: Effect's own documentation (effect.website, and `AGENTS.md` and `ai-docs` in the 4.2.1 package), and this repository's code.
+Sources: Effect's own documentation (effect.website, and `AGENTS.md` and `ai-docs` in the package), and this repository's code.

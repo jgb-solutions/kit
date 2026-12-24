@@ -8,6 +8,13 @@ export class Refused extends Data.TaggedError('Refused')<{
 }> {}
 export const answerTo = ({ code, status }: Refused) => APIError.from(status, { code, message: code })
 
+/** Runs an Effect whose refusals are answers by now. What broke, such as the database, is thrown as it came. */
+export async function settle<A>(effect: Effect.Effect<A>): Promise<A> {
+  const exit = await Effect.runPromiseExit(effect)
+  if (Exit.isSuccess(exit)) return exit.value
+  throw Cause.squash(exit.cause)
+}
+
 /**
  * Runs an Effect for Better Auth, whose hooks and endpoints take promises: a refusal is thrown as the answer it stands for, and what
  * broke, such as the database, as it came.

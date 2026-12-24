@@ -75,7 +75,7 @@ Each pull request shows, before and after: speed, a Worker's size and start-up t
 5. **`auth/usernames`**: done in 0.9.0-beta.27, with fast-check rules, also for changes at the same moment on a slow database. Both names of a change are claimed before it starts. No entry of its own: it is a Better Auth plugin.
 6. **`auth/recent-passkey`**: done in 0.9.0-beta.28, with a fast-check rule. No entry of its own either.
 7. **`auth/address-in-use`**: done in 0.9.0-beta.29. No entry of its own either.
-8. **`auth/server`**
+8. **`auth/server`**: done in 0.9.0-beta.31, with a fast-check rule. Same functions, types and codes.
 9. **`auth`**
 
 One beta per module, and each app takes it with its own pull request. Sign-in modules go to one app that isn't public yet first, then to the others one by one.

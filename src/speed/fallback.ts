@@ -4,6 +4,7 @@
  * Speed that keeps failing, so a down Speed adds no time to page views.
  */
 import { SpeedError } from './errors'
+import { count, guarded, notConfigured, outcomeOf } from './guard'
 
 /** An image Speed made, or the fallback that stands in for it. */
 export type SpeedImage = {
@@ -52,7 +53,7 @@ function isSize(value: number): boolean {
 }
 
 /** The fallback as an image. Never throws: a colour or size that isn't valid gives a grey 1200×630. */
-function fallbackImage(fallback: Fallback): SpeedImage {
+export function fallbackImage(fallback: Fallback): SpeedImage {
   const { width, height } = fallback
   if (!('color' in fallback)) return { url: fallback.url, width, height, fromSpeed: false }
   try {
@@ -115,6 +116,11 @@ export class CircuitBreaker {
     this.#trial = false
   }
 
+  /** The call was stopped before it said anything about Speed: another one may be the trial. */
+  cancel(): void {
+    this.#trial = false
+  }
+
   failure(): void {
     const now = this.#now()
     if (this.#trial || this.#openUntil !== 0) {
@@ -149,49 +155,17 @@ export async function withFallback(
   fallback: Fallback,
   options: WithFallbackOptions,
 ): Promise<SpeedImage> {
-  const fallBack = (reason: FallbackReason, error?: SpeedError): SpeedImage => {
-    try {
-      options.onFallback?.(reason, error)
-    } catch {
-      // A counter that throws must not break the page.
-    }
+  const { timeoutMs, breaker, onFallback } = options
+  const outcome = call
+    ? await outcomeOf(guarded(call, { timeoutMs, breaker, stillUp: refusedInput }))
+    : { ok: false as const, problem: notConfigured() }
+  if (!outcome.ok) {
+    count(onFallback, outcome.problem)
     return fallbackImage(fallback)
   }
-  if (!call) return fallBack('not-configured')
-  const { breaker } = options
-  if (breaker && !breaker.allow()) return fallBack('breaker-open')
-
-  const controller = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<'timeout'>((resolve) => {
-    timer = setTimeout(() => {
-      controller.abort(new SpeedError('timeout', 'Speed: no answer in time'))
-      resolve('timeout')
-    }, options.timeoutMs)
-  })
-  try {
-    const outcome = await Promise.race([
-      deadline,
-      call(controller.signal).then(
-        (image) => ({ image }),
-        (error: unknown) => ({
-          error: error instanceof SpeedError ? error : new SpeedError('failed', 'Speed: the call failed', { cause: error }),
-        }),
-      ),
-    ])
-    if (outcome === 'timeout') {
-      breaker?.failure()
-      return fallBack('timeout', new SpeedError('timeout', 'Speed: no answer in time'))
-    }
-    if ('error' in outcome) {
-      if (outcome.error.code === 'invalid_input') breaker?.success()
-      else breaker?.failure()
-      return fallBack(outcome.error.code === 'timeout' ? 'timeout' : 'error', outcome.error)
-    }
-    breaker?.success()
-    const { url, width, height } = outcome.image
-    return { url, width, height, fromSpeed: true }
-  } finally {
-    clearTimeout(timer)
-  }
+  const { url, width, height } = outcome.value
+  return { url, width, height, fromSpeed: true }
 }
+
+/** Speed is up: it is our input that is wrong. */
+export const refusedInput = (error: SpeedError): boolean => error.code === 'invalid_input'

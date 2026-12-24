@@ -2,6 +2,14 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.26
+
+- **`kit/speed` and `kit/speed/client` run on Effect inside, and need `effect` 4.2.2** (an optional peer dependency): add it before you take this version. Same functions and types. Three corrections:
+  - A trial call that the caller cancelled left the circuit breaker waiting for it, so Speed was never called again until the server restarted. The next call is now the trial. `CircuitBreaker` has a new `cancel()` for it.
+  - Push answers without a job id now count as failures every time, so three in a row open the breaker.
+  - A cancelled call ends at once, also when the `fetch` it uses ignores the signal.
+- **New, `kit/speed/effect` and `kit/speed/client/effect`:** the same calls for a server written with Effect, with a type for each kind of failure.
+
 ## 0.9.0-beta.25
 
 - **`kit/access` runs on Effect inside, and needs `effect` 4.2.2** (an optional peer dependency): add it before you take this version. Its functions, types and answers are the same, with one correction: when the keys can't be read, whatever went wrong, the reason is now `keys-unavailable`. For some failures, such as an error page from Cloudflare, it was `invalid`, as if the token were wrong. Nobody gets in either way.

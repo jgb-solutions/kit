@@ -213,6 +213,21 @@ else console.warn('push not queued', sent.reason, sent.error?.code)
 - **An endpoint without a helper yet:** `speed.call((api, signal) => api.POST('/api/v1/…', { body, signal }))`
   runs any typed call with the same deadline, breaker and error mapping.
 
+## For a server written with Effect
+
+`kit/speed/effect` has the social cards and `kit/speed/client/effect` the HTTP API: the same calls, with typed errors. They need `effect`, and so do `kit/speed` and `kit/speed/client`, which run on them.
+
+```ts
+import { makeSpeed } from '@jgb-solutions/kit/speed/client/effect'
+
+const speed = yield * makeSpeed({ url, token: Redacted.make(env.SPEED_TOKEN) }) // once, or fails with SpeedMisconfigured
+yield * speed.sendPush({ tokens, title: 'New episode', body: 'Listen now' })
+```
+
+- Four errors: `SpeedNotConfigured`, `SpeedSkipped` (the breaker is open), `SpeedTimedOut` and `SpeedFailed`, whose `error.code` says more. After `SpeedTimedOut` a push may be queued all the same, so don't send it again unless a duplicate is harmless.
+- `makeSocialCards(…)` gives `getCard`, which can fail and goes through the breaker, and `getCardOr`, which can't fail.
+- Stopping the Effect stops the request.
+
 ## Updating the API
 
 The `.proto` files in `proto/` are copies of Speed's own (see `proto/README.md`). After copying a new

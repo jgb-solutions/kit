@@ -71,15 +71,25 @@ const IMPORTS: Record<string, readonly string[]> = {
   './images': [],
   './testing/images': ['@playwright/test'],
   // Speed's clients: Connect-ES over gRPC-Web, and the messages protobuf-es generates.
-  './speed': ['@connectrpc/connect', '@connectrpc/connect-web', '@bufbuild/protobuf'],
+  './speed': ['@connectrpc/connect', '@connectrpc/connect-web', '@bufbuild/protobuf', 'effect'],
+  './speed/effect': ['@connectrpc/connect', '@connectrpc/connect-web', '@bufbuild/protobuf', 'effect'],
   // Speed's HTTP API: openapi-fetch over the runtime's fetch.
-  './speed/client': ['openapi-fetch'],
+  './speed/client': ['openapi-fetch', 'effect'],
+  './speed/client/effect': ['openapi-fetch', 'effect'],
 }
 /**
  * The only entries that may import Effect, all for servers (docs/EFFECT.md). It would add 8 to 24 KB to a page, so an entry is
  * added here on purpose, never by the way.
  */
-const EFFECT: readonly string[] = ['./access', './access/effect', './products/effect']
+const EFFECT: readonly string[] = [
+  './access',
+  './access/effect',
+  './products/effect',
+  './speed',
+  './speed/effect',
+  './speed/client',
+  './speed/client/effect',
+]
 /** Effect itself, or one of this package's own Effect entries, by its path or its name. */
 const isEffect = (specifier: string) =>
   /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier) ||

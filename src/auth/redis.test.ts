@@ -44,50 +44,63 @@ describe('redisCounterStore', () => {
   })
 })
 
-/** A client that runs the script itself, as Redis would, the way Bun's or ioredis's takes it. */
-function scripted(shape: 'send' | 'call') {
-  const redis = fakeRedis()
-  const sent: string[][] = []
-  const evaluate = async (args: string[]) => {
-    sent.push(args)
-    const [, , key = '', seconds = ''] = args
-    const count = await redis.incr(key)
-    if (!redis.expiries.has(key)) await redis.expire(key, Number(seconds))
-    return count
+const SCRIPT = `local count = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return count`
+
+/** Clients the way Bun's and ioredis's are: classes, whose methods need their `this`. They answer `answer`, whatever they're sent. */
+class Sends {
+  sent: unknown[] = []
+  constructor(readonly answer: unknown) {}
+  incr = () => Promise.reject(new Error('two steps'))
+  expire = () => Promise.reject(new Error('two steps'))
+  async send(command: string, args: string[]) {
+    this.sent.push([command, ...args])
+    return this.answer
   }
-  const two = { incr: () => Promise.reject(new Error('two steps')), expire: () => Promise.reject(new Error('two steps')) }
-  const client =
-    shape === 'send'
-      ? { ...two, send: (_command: string, args: string[]) => evaluate(args) }
-      : { ...two, call: (_command: string, ...args: string[]) => evaluate(args) }
-  return { client, sent, expiries: redis.expiries }
+}
+class Calls {
+  sent: unknown[] = []
+  constructor(readonly answer: unknown) {}
+  incr = () => Promise.reject(new Error('two steps'))
+  expire = () => Promise.reject(new Error('two steps'))
+  async call(command: string, ...args: string[]) {
+    this.sent.push([command, ...args])
+    return this.answer
+  }
 }
 
+/** The script itself was tried on Redis 8 and Dragonfly 2.2 (0.9.0-beta.36): try it there again when it changes. */
 describe('redisCounterStore, in one step', () => {
-  test.each(['send', 'call'] as const)('with a client that has %s', async (shape) => {
-    const { client, sent, expiries } = scripted(shape)
-    const store = redisCounterStore(client, 'app:')
-    expect([await store.incr('a', 60), await store.incr('a', 60)]).toEqual([1, 2])
-    expect(sent[0]).toEqual([expect.stringContaining("redis.call('INCR', KEYS[1])"), '1', 'app:a', '60'])
-    expect(expiries.get('app:a')).toBe(60)
+  test.each([Sends, Calls])('%p gets the script, the key and the expiry, and its answer is the count', async (Client) => {
+    const client = new Client(7)
+    expect(await redisCounterStore(client, 'app:').incr('a', 60)).toBe(7)
+    expect(client.sent).toEqual([['eval', SCRIPT, '1', 'app:a', '60']])
   })
 
-  test('an expiry is whole seconds, one at least', async () => {
-    const { client, sent } = scripted('send')
+  test('an expiry is whole seconds, between one and a year of them; without a number, nothing is counted', async () => {
+    const client = new Sends(1)
     const store = redisCounterStore(client)
-    for (const seconds of [0.2, 0, 59.1]) await store.incr('a', seconds)
-    expect(sent.map((args) => args[3])).toEqual(['1', '1', '60'])
+    for (const seconds of [0.2, 0, -5, 59.1, 1e21, Infinity]) await store.incr('a', seconds)
+    expect(client.sent.map((sent) => (Array.isArray(sent) ? sent[4] : sent))).toEqual(['1', '1', '1', '60', '31536000', '31536000'])
+    await expect(store.incr('a', NaN)).rejects.toThrow(RangeError)
+    expect(client.sent).toHaveLength(6)
+    const redis = fakeRedis()
+    await redisCounterStore(redis).incr('a', 59.1)
+    expect(redis.expiries.get('a')).toBe(60)
   })
 
-  test('an answer that is no count is an error', async () => {
-    const store = redisCounterStore({ ...fakeRedis(), send: async () => null })
-    await expect(store.incr('a', 60)).rejects.toThrow(/not a count/)
+  test('a count given as text or a bigint is one; anything else is an error', async () => {
+    for (const answer of ['12', 12n]) expect(await redisCounterStore(new Calls(answer)).incr('a', 60)).toBe(12)
+    for (const answer of [null, undefined, '', 'OK', [1]])
+      await expect(redisCounterStore(new Calls(answer)).incr('a', 60)).rejects.toThrow(/not a count/)
   })
 })
 
 describe('a store that fails', () => {
   const never = () => new Promise<never>(() => {})
-  const down = new Error('down')
+  /** As ioredis makes them: the failed command is on the error. */
+  const down = Object.assign(new Error('down'), { code: 'NOAUTH', command: { name: 'auth', args: ['a password'] } })
   const thrown = () => {
     throw down
   }
@@ -104,7 +117,7 @@ describe('a store that fails', () => {
     const [one, two] = [await evalWithFallback(thrown, 'my limit'), await evalWithFallback(thrown)]
     expect(one).toEqual([1, 0, 0])
     expect(one).not.toBe(two)
-    expect(warn.mock.calls[0]).toEqual(['my limit: store unavailable, letting the call through', down])
+    expect(warn.mock.calls[0]).toEqual(['my limit: store unavailable, letting the call through', 'Error (NOAUTH): down'])
     warn.mockRestore()
   })
 
@@ -123,8 +136,8 @@ describe('a store that fails', () => {
     ])
     const took = performance.now() - start
     expect(answers).toEqual([new Error('no answer in time'), new Error('no answer in time'), [1, 0, 0]])
-    expect(took).toBeGreaterThan(1900)
-    expect(took).toBeLessThan(3000)
+    expect(took).toBeGreaterThan(1990)
+    expect(took).toBeLessThan(2400)
     await Bun.sleep(300)
     warn.mockRestore()
   })

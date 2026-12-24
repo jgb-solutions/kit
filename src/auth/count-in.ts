@@ -1,6 +1,7 @@
 import type { BetterAuthRateLimitStorage } from 'better-auth'
 import { Duration, Effect } from 'effect'
 import type { CounterStore } from '../auth'
+import { why } from './why'
 
 /** How long a sign-in waits for the counter store. */
 const STORE_TIMEOUT = Duration.seconds(2)
@@ -22,7 +23,7 @@ export function countIn(store: () => CounterStore, now: () => number, fallback: 
         return { allowed: false, retryAfter: Math.max(1, Math.ceil(((slot + 1) * windowMs - now()) / 1000)) }
       }),
       Effect.catch(({ error }) => {
-        console.warn('auth rate limit: store unavailable, counting in memory', error)
+        console.warn('auth rate limit: store unavailable, counting in memory', why(error))
         return Effect.promise(async () => fallback.consume(key, rule))
       }),
     )

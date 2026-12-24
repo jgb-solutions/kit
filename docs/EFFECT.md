@@ -80,20 +80,21 @@ Each pull request shows, before and after: speed, a Worker's size and start-up t
 9. **`auth`**: done in 0.9.0-beta.32. What only builds settings or reads text stays plain.
 10. **`auth/redis`**: done in 0.9.0-beta.36. With it, the move is finished.
 
+One beta per module, and each app takes it with its own pull request. Sign-in modules go to one app that isn't public yet first, then to the others one by one.
+
 ## What stays plain, and why
 
 Looked through on 2026-12-24, file by file. Nothing here is waiting for its turn.
 
-| Server code                                                            | Why it stays                                                                                                        |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `auth/bun` (passwords, with a queue)                                   | Short and tested. A hash that is running can't be cancelled, and nothing is retried                                 |
-| `auth/orpc`                                                            | A few checks inside oRPC's own middleware, whose errors are typed already. Effect would only be wrapped around them |
-| `auth/cache`, `auth/open-paths`, `auth/site-origins`                   | They read or change a request or an answer. Nothing waits, fails or is retried                                      |
-| `speed`, `speed/client`, `social-cards`, `transport`, `speed/fallback` | The calls run on Effect already. This is the layer for apps without it, the settings and the errors' names          |
+| Server code                                                            | Why it stays                                                                                                                                   |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth/bun` (passwords, with a queue)                                   | Short and tested. A hash that is running can't be cancelled, and nothing is retried                                                            |
+| `auth/orpc`                                                            | A few checks inside oRPC's own middleware, whose errors are typed already. The waits are for the app's own session check, which has its limits |
+| `auth/versions`, `auth/address-text`, `auth/rules`                     | Lists, words and rules: nothing waits or fails                                                                                                 |
+| `auth/cache`, `auth/open-paths`, `auth/site-origins`                   | They read or change a request or an answer. The one wait is for the app's own handler                                                          |
+| `speed`, `speed/client`, `social-cards`, `transport`, `speed/fallback` | The calls run on Effect already. This is the layer for apps without it, the settings, the errors' names and the breaker's counting             |
 
 Code for browsers and phones stays plain, always: `products/feed` (its server version is `products/effect`), `update`, `search`, `theme`, `shell`, `account`, `admin`, `ui`, `auth/browser` and `auth/expo`. Effect would weigh more than most of them.
-
-One beta per module, and each app takes it with its own pull request. Sign-in modules go to one app that isn't public yet first, then to the others one by one.
 
 ## Decided on 2026-12-24
 

@@ -6,7 +6,8 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 - **`kit/auth/redis`** runs on Effect inside, so an app that uses it installs `effect`. Same functions, names and answers.
   - Both functions wait two seconds at most for the store. One that didn't answer at all held every call.
-  - `redisCounterStore` counts and sets the expiry in one step, with Bun's `RedisClient` and ioredis. An error between the two left a counter in Redis for good. Such a counter gets its expiry with its next attempt.
+  - `redisCounterStore` counts and sets the expiry in one step, with Bun's `RedisClient` and ioredis. An error between the two left a counter in Redis for good. Such a counter gets its expiry with its next attempt; those of past windows get none, and can be deleted by hand. The store's user must be allowed to run `EVAL`.
+- **`kit/auth`:** when the counter store fails, the log has the error's name, code and message, no longer the error itself: a client may hang the failed command on it.
 
 ## 0.9.0-beta.35
 

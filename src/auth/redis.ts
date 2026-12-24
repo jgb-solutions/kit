@@ -9,13 +9,14 @@
  */
 import { Cause, Duration, Effect, Exit } from 'effect'
 import type { CounterStore } from '../auth'
+import { why } from './why'
 
 /** How long a call waits for the store. */
 const STORE_TIMEOUT = Duration.seconds(2)
 
 /**
  * What a counter store needs of a client. Bun's `RedisClient` (`send`) and ioredis (`call`) can run a script, so a count and its
- * expiry are one step. Another client does them one after the other.
+ * expiry are one step: the store's user must be allowed to run EVAL. Another client does them one after the other.
  */
 export type RedisCounterClient = {
   incr(key: string): Promise<number>
@@ -32,17 +33,29 @@ if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) en
 return count`
 
 /** The call's answer, or its own error; after two seconds, an error that says so. The call itself can't be taken back. */
-const inTime = (call: () => Promise<unknown>) =>
+const inTime = <A>(call: () => Promise<A>) =>
   Effect.tryPromise({ try: async () => call(), catch: (error) => ({ error }) }).pipe(
     Effect.timeoutOrElse({ duration: STORE_TIMEOUT, orElse: () => Effect.fail({ error: new Error('no answer in time') }) }),
   )
 
-async function count(client: RedisCounterClient, key: string, ttlSeconds: number): Promise<unknown> {
+/** The longest expiry given, a year: the stores refuse or shorten very long ones, each its own way. */
+const LONGEST = 365 * 24 * 60 * 60
+
+/** A client may be set to give numbers as text or as a bigint. */
+function asCount(value: unknown): number {
+  const count = typeof value === 'bigint' || (typeof value === 'string' && /^\d+$/.test(value)) ? Number(value) : value
+  if (typeof count !== 'number') throw new Error(`the store answered ${typeof value}, not a count`)
+  return count
+}
+
+async function count(client: RedisCounterClient, key: string, ttlSeconds: number): Promise<number> {
+  if (Number.isNaN(ttlSeconds)) throw new RangeError('a counter needs an expiry in seconds')
   // Whole seconds: Redis refuses others, and the attempt would be counted all the same.
-  const seconds = Math.max(1, Math.ceil(ttlSeconds))
-  if (client.send) return client.send('EVAL', [COUNT, '1', key, String(seconds)])
-  if (client.call) return client.call('EVAL', COUNT, '1', key, String(seconds))
-  const value = await client.incr(key)
+  const seconds = Math.min(LONGEST, Math.max(1, Math.ceil(ttlSeconds)))
+  // Small letters: older versions of ioredis find the key, for its `keyPrefix` and clusters, by the command as they know it.
+  if (client.send) return asCount(await client.send('eval', [COUNT, '1', key, String(seconds)]))
+  if (client.call) return asCount(await client.call('eval', COUNT, '1', key, String(seconds)))
+  const value = asCount(await client.incr(key))
   if (value === 1) await client.expire(key, seconds)
   return value
 }
@@ -57,10 +70,6 @@ export function redisCounterStore(client: RedisCounterClient, prefix = ''): Coun
     async incr(key, ttlSeconds) {
       const exit = await Effect.runPromiseExit(
         inTime(() => count(client, `${prefix}${key}`, ttlSeconds)).pipe(
-          Effect.filterOrFail(
-            (value) => typeof value === 'number',
-            (value) => ({ error: new Error(`the store answered ${typeof value}, not a count`) }),
-          ),
           // What the client threw is thrown on as it came.
           Effect.catch(({ error }) => Effect.die(error)),
         ),
@@ -92,7 +101,7 @@ export async function evalWithFallback(run: () => Promise<unknown>, label = 'rat
     inTime(run).pipe(
       Effect.catch(({ error }) =>
         Effect.sync((): unknown => {
-          console.warn(`${label}: store unavailable, letting the call through`, error)
+          console.warn(`${label}: store unavailable, letting the call through`, why(error))
           return [...RATE_LIMIT_SCRIPT_FALLBACK]
         }),
       ),

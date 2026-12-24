@@ -57,10 +57,10 @@ Three errors, for three different answers: `AccessDenied` (the visitor's token, 
 
 Sign-in set up once for every app: a username or email with a password, passkeys (also the way back into an account whose password is forgotten, since no email is ever sent), "Continue with Google" when its keys are set, roles with an admin panel, and the same session for the website (cookie) and the mobile app (`Authorization: Bearer`).
 
-It needs `better-auth` and `@better-auth/passkey` (and `@orpc/server` for `kit/auth/orpc`). They are **optional peer dependencies**: install them in the apps that use auth, and an app that only uses `kit/access` never gets them.
+It needs `better-auth`, `@better-auth/passkey` and, since 0.9.0-beta.27, `effect` 4.2.2 (and `@orpc/server` for `kit/auth/orpc`). They are **optional peer dependencies**: install them in the apps that use auth, and an app that only uses `kit/access` never gets them.
 
 ```bash
-bun add @jgb-solutions/kit better-auth @better-auth/passkey
+bun add @jgb-solutions/kit better-auth @better-auth/passkey effect@4.2.2
 ```
 
 ```ts

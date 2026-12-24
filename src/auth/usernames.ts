@@ -17,9 +17,10 @@
  *
  * Held names live in the `usernameHold` table (this plugin's schema: run the app's migrations).
  */
-import type { BetterAuthPlugin } from 'better-auth'
+import type { AuthContext, BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
-import { USERNAME_CHANGE_CODES, isReservedUsername } from './rules'
+import { Cause, Clock, Data, Effect, Exit } from 'effect'
+import { isReservedUsername, USERNAME_CHANGE_CODES } from './rules'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -35,35 +36,41 @@ export type UsernameChangeOptions = {
 /** A held username: `userId` left it at `changedAt`; nobody else may take it before `until`. */
 export type UsernameHold = { id: string; username: string; userId: string; changedAt: Date; until: Date }
 
-/** Better Auth's adapter, the part this plugin uses. */
-type Adapter = {
-  findOne<T>(input: { model: string; where: Where[] }): Promise<T | null>
-  findMany<T>(input: {
-    model: string
-    where?: Where[]
-    sortBy?: { field: string; direction: 'asc' | 'desc' }
-    limit?: number
-  }): Promise<T[]>
-  create<T extends Record<string, unknown>>(input: { model: string; data: T; forceAllowId?: boolean }): Promise<unknown>
-  delete(input: { model: string; where: Where[] }): Promise<void>
-  deleteMany(input: { model: string; where: Where[] }): Promise<number>
-}
-type Where = {
-  field: string
-  value: string | number | boolean | Date | string[] | null
-  operator?: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte' | 'in'
-  connector?: 'AND' | 'OR'
-}
-
 const HOLD = 'usernameHold'
 
-type HookCtx = Parameters<typeof getSessionFromCtx>[0] & {
-  headers?: Headers | undefined
-  request?: Request | undefined
-  context: {
-    secret: string
-    internalAdapter: { findSession(token: string): Promise<{ session: { expiresAt: Date | string }; user: { id: string } } | null> }
+type Adapter = AuthContext['adapter']
+type HookCtx = Parameters<typeof getSessionFromCtx>[0]
+
+/** Why a request is refused, in this file's own terms. Better Auth's answers are made in one place, {@link answerTo}. */
+class Refused extends Data.TaggedError('Refused')<{
+  readonly why: 'not-signed-in' | 'taken' | 'display-mismatch' | 'changed-recently' | 'off'
+}> {}
+const refuse = (why: Refused['why']) => new Refused({ why })
+
+function answerTo({ why }: Refused): APIError {
+  switch (why) {
+    case 'not-signed-in':
+      return APIError.from('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first' })
+    case 'taken':
+      return APIError.from('BAD_REQUEST', {
+        code: 'USERNAME_IS_ALREADY_TAKEN',
+        message: 'Username is already taken. Please try another.',
+      })
+    case 'display-mismatch':
+      return APIError.from('BAD_REQUEST', { code: USERNAME_CHANGE_CODES.displayMismatch, message: 'Invalid display username' })
+    case 'changed-recently':
+      return APIError.from('BAD_REQUEST', { code: USERNAME_CHANGE_CODES.changedRecently, message: 'Username changed recently' })
+    case 'off':
+      return APIError.from('BAD_REQUEST', { code: USERNAME_CHANGE_CODES.off, message: 'Usernames cannot be changed' })
   }
+}
+
+/** Runs it for Better Auth: a refusal is thrown as its answer, and what broke, such as the database, as it came. */
+async function run<A>(effect: Effect.Effect<A, Refused>): Promise<A> {
+  const exit = await Effect.runPromiseExit(effect)
+  if (Exit.isSuccess(exit)) return exit.value
+  const cause = Cause.squash(exit.cause)
+  throw cause instanceof Refused ? answerTo(cause) : cause
 }
 
 /**
@@ -71,23 +78,29 @@ type HookCtx = Parameters<typeof getSessionFromCtx>[0] & {
  * hooks can't see the bearer plugin's work (each hook gets the original request), so the token is read
  * here the way the bearer plugin reads it: `<token>.<HMAC-SHA256 signature>`, checked with the secret.
  */
-async function signedInUserId(ctx: HookCtx): Promise<string | null> {
-  const session = await getSessionFromCtx(ctx)
+const signedInUserId = Effect.fnUntraced(function* (ctx: HookCtx): Effect.fn.Return<string, Refused> {
+  const session = yield* Effect.promise(() => getSessionFromCtx(ctx))
   if (session) return session.user.id
-  const header = ctx.request?.headers.get('authorization') ?? ctx.headers?.get('authorization') ?? ''
-  if (header.slice(0, 7).toLowerCase() !== 'bearer ') return null
-  let signed = header.slice(7).trim()
-  if (signed.includes('%')) {
-    try {
-      signed = decodeURIComponent(signed)
-    } catch {
-      return null
-    }
-  }
+  const { secret, internalAdapter } = ctx.context
+  const signed = bearerToken(ctx.request?.headers.get('authorization') ?? ctx.headers?.get('authorization') ?? '')
   const [token, signature] = signed.split('.')
-  if (!token || !signature || !(await validSignature(ctx.context.secret, token, signature))) return null
-  const found = await ctx.context.internalAdapter.findSession(token)
-  return found && new Date(found.session.expiresAt).getTime() > Date.now() ? found.user.id : null
+  if (!token || !signature || !(yield* Effect.promise(() => validSignature(secret, token, signature))))
+    return yield* refuse('not-signed-in')
+  const found = yield* Effect.promise(() => internalAdapter.findSession(token))
+  if (!found || new Date(found.session.expiresAt).getTime() <= (yield* Clock.currentTimeMillis)) return yield* refuse('not-signed-in')
+  return found.user.id
+})
+
+/** The signed token in an `authorization` header, or nothing. */
+function bearerToken(header: string): string {
+  if (header.slice(0, 7).toLowerCase() !== 'bearer ') return ''
+  const signed = header.slice(7).trim()
+  if (!signed.includes('%')) return signed
+  try {
+    return decodeURIComponent(signed)
+  } catch {
+    return ''
+  }
 }
 
 async function validSignature(secret: string, value: string, signature: string): Promise<boolean> {
@@ -102,48 +115,137 @@ async function validSignature(secret: string, value: string, signature: string):
 }
 
 /** A display username that isn't the username (in another case at most) is refused, at sign-up and on change. */
-function checkDisplay(body: unknown, username: string) {
+const checkDisplay = (body: unknown, username: string): Effect.Effect<void, Refused> => {
   const display = displayIn(body)
-  if (display !== undefined && display.toLowerCase() !== username.toLowerCase())
-    throw APIError.from('BAD_REQUEST', { code: USERNAME_CHANGE_CODES.displayMismatch, message: 'Invalid display username' })
+  return display !== undefined && display.toLowerCase() !== username.toLowerCase() ? Effect.fail(refuse('display-mismatch')) : Effect.void
 }
-
-const taken = () =>
-  APIError.from('BAD_REQUEST', { code: 'USERNAME_IS_ALREADY_TAKEN', message: 'Username is already taken. Please try another.' })
 
 /** Usernames another account holds right now, of these (lower case). */
-export async function heldByOthers(adapter: Adapter, usernames: readonly string[], exceptUserId: string | null, now = new Date()) {
+const held = Effect.fnUntraced(function* (adapter: Adapter, usernames: readonly string[], exceptUserId: string | null) {
   if (usernames.length === 0) return new Set<string>()
-  const rows = await adapter.findMany<UsernameHold>({
-    model: HOLD,
-    where: [
-      { field: 'username', operator: 'in', value: [...usernames] },
-      { field: 'until', operator: 'gt', value: now },
-    ],
-  })
+  const now = new Date(yield* Clock.currentTimeMillis)
+  const rows = yield* Effect.promise(() =>
+    adapter.findMany<UsernameHold>({
+      model: HOLD,
+      where: [
+        { field: 'username', operator: 'in', value: [...usernames] },
+        { field: 'until', operator: 'gt', value: now },
+      ],
+    }),
+  )
   return new Set(rows.filter((row) => row.userId !== exceptUserId).map((row) => row.username))
-}
+})
+
+/** The same for the rest of kit/auth, as a promise. */
+export const heldByOthers = (adapter: Adapter, usernames: readonly string[], exceptUserId: string | null) =>
+  run(held(adapter, usernames, exceptUserId))
+
+type Me = { id: string; username?: string | null }
+const findMe = (adapter: Adapter, id: string) =>
+  Effect.promise(() => adapter.findOne<Me>({ model: 'user', where: [{ field: 'id', value: id }] }))
+const findOwner = (adapter: Adapter, username: string) =>
+  Effect.promise(() => adapter.findOne<Me>({ model: 'user', where: [{ field: 'username', value: username }] }))
+
+/**
+ * How a claim looks: a hold for the time one change takes. Its `changedAt` is no real time, so it never counts as a change, and one
+ * that is left behind by a change that failed is over in a minute.
+ */
+// A day into 1970: MySQL's timestamps start a second after its beginning
+const CLAIMED_AT = new Date(DAY_MS)
+const CLAIM_MS = 60_000
+/** The claims one account can have at once: the name it leaves, and two it wants. */
+const CLAIMS = 3
+const isClaim = (hold: UsernameHold) => new Date(hold.changedAt).getTime() === CLAIMED_AT.getTime()
+
+const findHold = (adapter: Adapter, username: string) =>
+  Effect.promise(() => adapter.findOne<UsernameHold>({ model: HOLD, where: [{ field: 'username', value: username }] }))
+/** Somebody's hold that isn't over, or null. */
+const findLiveHold = Effect.fnUntraced(function* (adapter: Adapter, username: string) {
+  const found = yield* findHold(adapter, username)
+  return found && new Date(found.until).getTime() > (yield* Clock.currentTimeMillis) ? found : null
+})
+
+/** What a change under way leaves: the name, and whether its hold is somebody else's old one. */
+type Left = { userId: string; old: string; borrowed: boolean }
+
+/** Until when a change's day counts for nobody any more: holds from before it can go, once they are over. */
+const countedFrom = (now: number, everyDays: number) =>
+  new Date(Math.max(CLAIMED_AT.getTime(), now - (everyDays > 0 ? everyDays * DAY_MS : 0)))
+
+/**
+ * Makes the hold on a name this account's for a minute ('mine'), or answers the one of somebody else that stands in the way. A name has
+ * one row at most (it is unique in the table), so of two people who want a name at the same moment the database lets one through.
+ *
+ * A hold that is over but still counts for its owner's next change is 'borrowed': it goes on for that minute and stays its owner's.
+ * Whoever comes second is refused, also the same person with a double click.
+ */
+const claim = Effect.fnUntraced(function* (
+  adapter: Adapter,
+  username: string,
+  userId: string,
+  everyDays: number,
+): Effect.fn.Return<'mine' | 'borrowed' | UsernameHold> {
+  const now = yield* Clock.currentTimeMillis
+  const until = new Date(now + CLAIM_MS)
+  const found = yield* findHold(adapter, username)
+  if (found && new Date(found.until).getTime() > now) return found.userId === userId ? 'mine' : found
+  if (found) {
+    const over = [
+      { field: 'username', value: username },
+      { field: 'until', operator: 'lte' as const, value: new Date(now) },
+    ]
+    const counted = countedFrom(now, everyDays)
+    yield* Effect.promise(() =>
+      adapter.deleteMany({ model: HOLD, where: [...over, { field: 'changedAt', operator: 'lte', value: counted }] }),
+    )
+    if ((yield* Effect.promise(() => adapter.updateMany({ model: HOLD, where: over, update: { until } }))) > 0) return 'borrowed'
+  }
+  const data = { username, userId, changedAt: CLAIMED_AT, until }
+  for (let tries = 3; ; tries--) {
+    const failed = yield* Effect.promise(() =>
+      adapter.create({ model: HOLD, data }).then(
+        () => null,
+        (error: unknown) => ({ error }),
+      ),
+    )
+    if (!failed) return 'mine'
+    const first = yield* findHold(adapter, username)
+    if (first) return first.userId === userId ? 'mine' : first
+    // Somebody was first and is done by now, so the name can be claimed again; or the database is broken
+    if (tries === 1) return yield* Effect.die(failed.error)
+  }
+})
 
 /** When this account may change its username again, or null when it may now. */
-async function nextChangeAt(adapter: Adapter, userId: string, everyDays: number, now = Date.now()): Promise<Date | null> {
+const nextChangeAt = Effect.fnUntraced(function* (adapter: Adapter, userId: string, everyDays: number) {
   if (everyDays <= 0) return null
-  const [last] = await adapter.findMany<UsernameHold>({
-    model: HOLD,
-    where: [{ field: 'userId', value: userId }],
-    sortBy: { field: 'changedAt', direction: 'desc' },
-    limit: 1,
-  })
+  const [last] = yield* Effect.promise(() =>
+    adapter.findMany<UsernameHold>({
+      model: HOLD,
+      where: [
+        { field: 'userId', value: userId },
+        { field: 'changedAt', operator: 'gt', value: CLAIMED_AT },
+      ],
+      sortBy: { field: 'changedAt', direction: 'desc' },
+      limit: 1,
+    }),
+  )
   if (!last) return null
   const next = new Date(last.changedAt).getTime() + everyDays * DAY_MS
-  return next > now ? new Date(next) : null
-}
+  return next > (yield* Clock.currentTimeMillis) ? new Date(next) : null
+})
 
-const usernameIn = (body: unknown): string | undefined =>
-  typeof body === 'object' && body !== null && 'username' in body && typeof body.username === 'string' ? body.username : undefined
-const displayIn = (body: unknown): string | undefined =>
-  typeof body === 'object' && body !== null && 'displayUsername' in body && typeof body.displayUsername === 'string'
-    ? body.displayUsername
-    : undefined
+const textIn = (body: unknown, field: string): string | undefined => {
+  const value: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, field) : undefined
+  return typeof value === 'string' ? value : undefined
+}
+const usernameIn = (body: unknown) => textIn(body, 'username')
+const displayIn = (body: unknown) => textIn(body, 'displayUsername')
+
+/** What a hook that looks at the body decides: another body, or nothing to change. */
+const withBody = (body: unknown, changes: Record<string, string>) => ({
+  context: { body: { ...(typeof body === 'object' ? body : {}), ...changes } },
+})
 
 /**
  * Username changes with held names (see the top of this file). Without it, `standardAuthOptions`
@@ -151,11 +253,55 @@ const displayIn = (body: unknown): string | undefined =>
  */
 export function usernameChanges(options: UsernameChangeOptions = {}) {
   const holdDays = options.holdDays ?? 30
-  const everyDays = options.changeEveryDays ?? 30
+  // A hundred years at most: dates end somewhere
+  const everyDays = Math.min(options.changeEveryDays ?? 30, 36_500)
   const reserved = options.reserved ?? []
-  // The username an account had when its change started: set by the update's before hook, read by its
-  // after hook (same request, same process), then removed.
-  const leaving = new Map<string, string>()
+  const signUp = Effect.fnUntraced(function* (adapter: Adapter, body: unknown): Effect.fn.Return<void, Refused> {
+    const username = usernameIn(body)?.toLowerCase()
+    if (!username) return
+    yield* checkDisplay(body, username)
+    if (isReservedUsername(username, reserved) || (yield* held(adapter, [username], null)).size > 0) return yield* refuse('taken')
+  })
+
+  /** False for a name this plugin keeps. Whether an account has it is Better Auth's own question, next. */
+  const isFree = Effect.fnUntraced(function* (ctx: HookCtx): Effect.fn.Return<boolean, Refused> {
+    const userId = yield* signedInUserId(ctx)
+    const username = usernameIn(ctx.body)?.toLowerCase()
+    if (!username) return true
+    return !isReservedUsername(username, reserved) && (yield* held(ctx.context.adapter, [username], userId)).size === 0
+  })
+
+  const change = Effect.fnUntraced(function* (ctx: HookCtx): Effect.fn.Return<ReturnType<typeof withBody> | undefined, Refused> {
+    const { body } = ctx
+    const { adapter } = ctx.context
+    const [typed, display] = [usernameIn(body), displayIn(body)]
+    if (typed === undefined && display === undefined) return undefined
+    const me = yield* findMe(adapter, yield* signedInUserId(ctx))
+    if (!me) return yield* refuse('not-signed-in')
+    const username = (typed ?? me.username ?? '').trim()
+    const lower = username.toLowerCase()
+    yield* checkDisplay(body, lower)
+    const changes = { ...(typed === undefined ? {} : { username }), displayUsername: display ?? username }
+    if (typed === undefined || lower === me.username) return withBody(body, changes)
+
+    if (isReservedUsername(lower, reserved)) return yield* refuse('taken')
+    const owner = yield* findOwner(adapter, lower)
+    if ((owner && owner.id !== me.id) || (yield* held(adapter, [lower], me.id)).size > 0) return yield* refuse('taken')
+    const now = new Date(yield* Clock.currentTimeMillis)
+    const ownHold = yield* Effect.promise(() =>
+      adapter.findOne<UsernameHold>({
+        model: HOLD,
+        where: [
+          { field: 'username', value: lower },
+          { field: 'userId', value: me.id },
+          { field: 'until', operator: 'gt', value: now },
+        ],
+      }),
+    )
+    // Taking one's own held name back is an undo: allowed whenever.
+    if ((!ownHold || isClaim(ownHold)) && (yield* nextChangeAt(adapter, me.id, everyDays))) return yield* refuse('changed-recently')
+    return withBody(body, changes)
+  })
 
   return {
     id: 'username-changes',
@@ -169,8 +315,76 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
         },
       },
     },
-    init(ctx) {
-      const adapter = ctx.adapter as unknown as Adapter
+    init({ adapter }) {
+      /** The changes under way, each with its own request. */
+      const leaving = new WeakMap<object, Left>()
+
+      /**
+       * Just before the change: the new name and the one they leave are claimed, so nobody can take either while it goes on. Gives the
+       * name they leave, or null when it stays the same.
+       */
+      const start = Effect.fnUntraced(function* (userId: string, next: string): Effect.fn.Return<Left | null, Refused> {
+        const me = yield* findMe(adapter, userId)
+        const old = me?.username
+        if (!old || old === next) return null
+        /** The claim made here goes, and a real hold stays. */
+        const giveUp = (why: Refused['why']) =>
+          Effect.promise(() =>
+            adapter.deleteMany({
+              model: HOLD,
+              where: [
+                { field: 'username', value: next },
+                { field: 'userId', value: userId },
+                { field: 'changedAt', operator: 'lte', value: CLAIMED_AT },
+              ],
+            }),
+          ).pipe(Effect.andThen(Effect.fail(refuse(why))))
+        if (typeof (yield* claim(adapter, next, userId, everyDays)) !== 'string') return yield* refuse('taken')
+        // Asked again, now that nobody else can start on it
+        const owner = yield* findOwner(adapter, next)
+        if (owner && owner.id !== userId) return yield* giveUp('taken')
+        // Somebody else's claim: they were first. Their real hold on a name we have, such as an admin gave us: it stays theirs.
+        const leaving = yield* claim(adapter, old, userId, everyDays)
+        if (typeof leaving !== 'string' && isClaim(leaving)) return yield* giveUp('taken')
+        // Changes that fail, on purpose or not, don't keep name after name from everybody. Counted once ours is in, so it holds for
+        // requests sent at the same moment too.
+        const now = new Date(yield* Clock.currentTimeMillis)
+        const claims = yield* Effect.promise(() =>
+          adapter.findMany<UsernameHold>({
+            model: HOLD,
+            where: [
+              { field: 'userId', value: userId },
+              { field: 'changedAt', operator: 'lte', value: CLAIMED_AT },
+              { field: 'until', operator: 'gt', value: now },
+            ],
+            limit: CLAIMS + 1,
+          }),
+        )
+        if (claims.length > CLAIMS) return yield* giveUp('changed-recently')
+        return { userId, old, borrowed: leaving === 'borrowed' }
+      })
+
+      /** The change is done: the one they left is held for `holdDays`, and the name they have no longer. */
+      const finish = Effect.fnUntraced(function* ({ userId, old, borrowed }: Left, username: string) {
+        const now = yield* Clock.currentTimeMillis
+        const is = (field: string, value: string) => ({ field, value })
+        const over = { field: 'until', operator: 'lte' as const, value: new Date(now) }
+        const remove = (where: Parameters<Adapter['deleteMany']>[0]['where']) =>
+          Effect.promise(() => adapter.deleteMany({ model: HOLD, where }))
+        const hold = { changedAt: new Date(now), until: new Date(now + holdDays * DAY_MS) }
+        const held = yield* Effect.promise(() =>
+          adapter.updateMany({ model: HOLD, where: [is('username', old), is('userId', userId)], update: hold }),
+        )
+        if (held === 0 && (borrowed || !(yield* findLiveHold(adapter, old)))) {
+          // The claim is gone (a request of more than a minute), or somebody's old hold is in its place
+          yield* remove(borrowed ? [is('username', old)] : [is('username', old), over])
+          yield* Effect.promise(() => adapter.create({ model: HOLD, data: { username: old, userId, ...hold } }))
+        }
+        yield* remove([is('username', username)])
+        // Holds that are over go, once they no longer count for the next change either. Claims never do.
+        yield* remove([over, { field: 'changedAt', operator: 'lte', value: countedFrom(now, everyDays) }])
+      })
+
       return {
         options: {
           databaseHooks: {
@@ -179,26 +393,16 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
                 async before(user: Record<string, unknown>, context) {
                   const session = context?.context.session
                   if (context?.path !== '/update-user' || typeof user.username !== 'string' || !session) return
-                  const me = await adapter.findOne<{ id: string; username: string | null }>({
-                    model: 'user',
-                    where: [{ field: 'id', value: session.user.id }],
-                  })
-                  if (me?.username) leaving.set(me.id, me.username)
+                  // An app's own hook that turns the username into another one after this has to check that name itself
+                  const left = await run(start(session.user.id, user.username))
+                  if (left) leaving.set(context, left)
                 },
                 async after(user: Record<string, unknown>, context) {
-                  if (context?.path !== '/update-user' || typeof user.id !== 'string') return
-                  const old = leaving.get(user.id)
-                  leaving.delete(user.id)
-                  const now = new Date()
-                  if (!old || typeof user.username !== 'string' || old === user.username) return
-                  // Expired holds go; the name taken back is no longer held; the old one is held for this account.
-                  await adapter.deleteMany({ model: HOLD, where: [{ field: 'until', operator: 'lte', value: now }] })
-                  await adapter.deleteMany({ model: HOLD, where: [{ field: 'username', value: user.username }] })
-                  await adapter.deleteMany({ model: HOLD, where: [{ field: 'username', value: old }] })
-                  await adapter.create({
-                    model: HOLD,
-                    data: { username: old, userId: user.id, changedAt: now, until: new Date(now.getTime() + holdDays * DAY_MS) },
-                  })
+                  const left = context && leaving.get(context)
+                  // An app's own hook can save the same user in between: not our change yet
+                  if (!left || typeof user.username !== 'string' || user.username === left.old) return
+                  leaving.delete(context)
+                  await run(finish(left, user.username))
                 },
               },
             },
@@ -210,8 +414,9 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
       /** When the signed-in person may change their username again (`null`: now). */
       usernameChangeStatus: createAuthEndpoint('/username-change-status', { method: 'GET' }, async (ctx) => {
         const session = await getSessionFromCtx(ctx)
-        if (!session) throw APIError.from('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first' })
-        const next = await nextChangeAt(ctx.context.adapter as unknown as Adapter, session.user.id, everyDays)
+        if (!session) throw answerTo(refuse('not-signed-in'))
+        const { adapter } = ctx.context
+        const next = await run(nextChangeAt(adapter, session.user.id, everyDays))
         return ctx.json({ nextChangeAt: next ? next.toISOString() : null })
       }),
     },
@@ -220,69 +425,17 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
         {
           // Sign-up: a reserved or held username is taken.
           matcher: (ctx) => ctx.path === '/sign-up/email',
-          handler: createAuthMiddleware(async (ctx) => {
-            const username = usernameIn(ctx.body)?.toLowerCase()
-            if (!username) return
-            checkDisplay(ctx.body, username)
-            const adapter = ctx.context.adapter as unknown as Adapter
-            if (isReservedUsername(username, reserved) || (await heldByOthers(adapter, [username], null)).size > 0) throw taken()
-          }),
+          handler: createAuthMiddleware((ctx) => run(signUp(ctx.context.adapter, ctx.body))),
         },
         {
           // The live check: signed in only; reserved names and names someone else holds aren't free.
           matcher: (ctx) => ctx.path === '/is-username-available',
-          handler: createAuthMiddleware(async (ctx) => {
-            const userId = await signedInUserId(ctx as HookCtx)
-            if (!userId) throw APIError.from('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first' })
-            const username = usernameIn(ctx.body)?.toLowerCase()
-            if (!username) return
-            const adapter = ctx.context.adapter as unknown as Adapter
-            if (isReservedUsername(username, reserved)) return ctx.json({ available: false })
-            if ((await heldByOthers(adapter, [username], userId)).size > 0) return ctx.json({ available: false })
-            return
-          }),
+          handler: createAuthMiddleware(async (ctx) => ((await run(isFree(ctx))) ? undefined : ctx.json({ available: false }))),
         },
         {
           // The change: the rules above, at most one change per `changeEveryDays`, and the display username follows.
           matcher: (ctx) => ctx.path === '/update-user',
-          handler: createAuthMiddleware(async (ctx) => {
-            const typed = usernameIn(ctx.body)
-            const display = displayIn(ctx.body)
-            if (typed === undefined && display === undefined) return
-            const userId = await signedInUserId(ctx as HookCtx)
-            if (!userId) throw APIError.from('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first' })
-            const adapter = ctx.context.adapter as unknown as Adapter
-            const me = await adapter.findOne<{ id: string; username: string | null }>({
-              model: 'user',
-              where: [{ field: 'id', value: userId }],
-            })
-            if (!me) throw APIError.from('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first' })
-            const username = (typed ?? me.username ?? '').trim()
-            const lower = username.toLowerCase()
-            checkDisplay(ctx.body, lower)
-            if (typed === undefined || lower === me.username) {
-              return {
-                context: {
-                  body: { ...(ctx.body as object), ...(typed !== undefined ? { username } : {}), displayUsername: display ?? username },
-                },
-              }
-            }
-            if (isReservedUsername(lower, reserved)) throw taken()
-            const owner = await adapter.findOne<{ id: string }>({ model: 'user', where: [{ field: 'username', value: lower }] })
-            if ((owner && owner.id !== me.id) || (await heldByOthers(adapter, [lower], me.id)).size > 0) throw taken()
-            const ownHold = await adapter.findOne<UsernameHold>({
-              model: HOLD,
-              where: [
-                { field: 'username', value: lower },
-                { field: 'userId', value: me.id },
-                { field: 'until', operator: 'gt', value: new Date() },
-              ],
-            })
-            // Taking one's own held name back is an undo: allowed whenever.
-            if (!ownHold && (await nextChangeAt(adapter, me.id, everyDays)))
-              throw APIError.from('BAD_REQUEST', { code: USERNAME_CHANGE_CODES.changedRecently, message: 'Username changed recently' })
-            return { context: { body: { ...(ctx.body as object), username, displayUsername: display ?? username } } }
-          }),
+          handler: createAuthMiddleware((ctx) => run(change(ctx))),
         },
       ],
     },
@@ -304,17 +457,16 @@ export function usernamesFixed(options: { reserved?: readonly string[] } = {}) {
           handler: createAuthMiddleware(async (ctx) => {
             const username = usernameIn(ctx.body)?.toLowerCase()
             if (!username) return
-            if (ctx.path === '/sign-up/email') checkDisplay(ctx.body, username)
+            if (ctx.path === '/sign-up/email') await run(checkDisplay(ctx.body, username))
             if (!isReservedUsername(username, reserved)) return
             if (ctx.path === '/is-username-available') return ctx.json({ available: false })
-            throw taken()
+            throw answerTo(refuse('taken'))
           }),
         },
         {
           matcher: (ctx) => ctx.path === '/update-user',
           handler: createAuthMiddleware(async (ctx) => {
-            if (usernameIn(ctx.body) !== undefined || displayIn(ctx.body) !== undefined)
-              throw APIError.from('BAD_REQUEST', { code: USERNAME_CHANGE_CODES.off, message: 'Usernames cannot be changed' })
+            if (usernameIn(ctx.body) !== undefined || displayIn(ctx.body) !== undefined) throw answerTo(refuse('off'))
           }),
         },
       ],

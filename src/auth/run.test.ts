@@ -18,7 +18,7 @@ test('each request keeps its own AsyncLocalStorage, many at once, also across Ef
       yield* Effect.promise(() => Bun.sleep(Math.random() * 2))
       expect(storage.getStore()).toBe(id)
       // More steps than a fiber may do without a pause
-      if (i % 10 === 0) for (let j = 0; j < 3000; j++) yield* Effect.void
+      if (i % 10 === 0) for (let j = 0; j < 3000; j++) yield* Effect.sync(() => {})
       yield* Effect.yieldNow
       expect(yield* Effect.promise(async () => storage.getStore())).toBe(id)
     }

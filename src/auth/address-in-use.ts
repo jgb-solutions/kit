@@ -252,11 +252,12 @@ export function addressInUse(options: AddressInUseOptions) {
     // One Google account each. Said only after the proof, and the question still waits: "no" is left.
     if (holder.accounts.some((account) => account.providerId === 'google')) return yield* refuse('GOOGLE_ALREADY_CONNECTED')
     yield* spend(ctx, answer.token)
+    // The other devices first: once the address is confirmed, Google opens the account without asking, and nothing would end them.
+    yield* Effect.promise(() => context.internalAdapter.deleteUserSessions(holder.user.id))
     yield* change(context, holder.user, {
       emailVerified: true,
       ...(!holder.user.image && question.picture ? { image: question.picture } : {}),
     })
-    yield* Effect.promise(() => context.internalAdapter.deleteUserSessions(holder.user.id))
     yield* finish(ctx, question)
     return question.callbackURL
   })
@@ -276,8 +277,7 @@ export function addressInUse(options: AddressInUseOptions) {
     ]
     // Written first: if the server stops halfway, the first account's owner still gets in and is told. Until the
     // address really moves they have no effect, so nothing below removes them: another browser's "no" may have
-    // won in the meantime, and they are its notes too.
-    for (const { identifier } of notes) yield* removeNote(context, identifier)
+    // won in the meantime, and they are its notes too. Nor does anything clear older ones: the newest counts.
     for (const note of notes) yield* Effect.promise(() => internalAdapter.createVerificationValue(note))
     yield* change(context, holder.user, { email: placeholder })
     /** The address goes back where it was, unless the new account was made after all and has it. */

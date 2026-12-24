@@ -6,6 +6,7 @@ import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
+import * as fc from 'fast-check'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { adminAc, defaultStatements, userAc } from 'better-auth/plugins/admin/access'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
@@ -547,6 +548,56 @@ describe('when something goes wrong halfway (security review, 2026-12-22)', () =
     expect((await later.signIn('ana@example.com')).status).toBe(200)
     expect(await later.me()).toBe(first)
   })
+
+  test('any answers at once, with one database error anywhere: one account has the address, and the first owner is told and gets in', async () => {
+    const answer = fc.record({ yes: fc.boolean(), wait: fc.nat(6) })
+    await fc.assert(
+      fc.asyncProperty(fc.array(answer, { minLength: 2, maxLength: 3 }), fc.nat(60), async (answers, faultAt) => {
+        const { auth, db, other, first, row, browser } = await asked()
+        const browsers = await Promise.all(
+          answers.map(async (how) => {
+            const one = browser()
+            await one.google(ANA)
+            return { ...how, one }
+          }),
+        )
+        const { adapter } = await auth.$context
+        let calls = 0
+        let on = true
+        for (const name of ['create', 'findOne', 'findMany', 'update', 'updateMany', 'delete', 'deleteMany'] as const) {
+          const real: (...args: never[]) => Promise<unknown> = adapter[name]
+          Object.assign(adapter, {
+            [name]: async (...args: never[]) => {
+              if (on && calls++ === faultAt) throw new Error('disk full')
+              const result = await real(...args)
+              if (on) await Bun.sleep(Math.random())
+              return result
+            },
+          })
+        }
+        const statuses = await Promise.all(
+          browsers.map(async ({ yes, wait, one }) => {
+            await Bun.sleep(wait)
+            return (await one.post(`/google-address/${yes ? 'connect' : 'new'}`, yes ? { password: PASSWORD } : undefined)).status
+          }),
+        )
+        on = false
+        expect(statuses.filter((status) => status === 200).length).toBeLessThanOrEqual(1)
+        expect(db.query("select 1 from user where email = 'ana@example.com'").all()).toHaveLength(1)
+        const moved = row(first)?.email !== 'ana@example.com'
+        if (moved) {
+          expect(await other.accounts.addressNotice()).toBe(true)
+          const later = browser()
+          expect((await later.signIn('ana@example.com')).status).toBe(200)
+          expect(await later.me()).toBe(first)
+        } else if (row(first)?.emailVerified === 1) {
+          // Confirmed: whoever was signed in before is out
+          expect(await other.me()).toBeFalsy()
+        }
+      }),
+      { numRuns: 60, endOnFailure: true },
+    )
+  }, 120_000)
 
   test('"no" lands while "yes" is being checked: "yes" is refused and changes nothing', async () => {
     const { auth, ana, first, row, waysIn, browser } = await asked()

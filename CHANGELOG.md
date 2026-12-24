@@ -4,7 +4,9 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 ## 0.9.0-beta.29
 
-- **`kit/auth`:** the question "An account already uses this address. Is it yours?" runs on Effect inside. Nothing changes for apps.
+- **`kit/auth`:** the question "An account already uses this address. Is it yours?" runs on Effect inside. Same endpoints, codes and rules.
+  - "No" from two browsers at once, with a database error in one of them, could leave the first account's owner untold, or its old address closed. Not any more.
+  - "Yes" ends the account's other sessions before it confirms the address. An error in between left them open.
 
 ## 0.9.0-beta.28
 

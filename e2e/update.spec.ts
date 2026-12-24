@@ -168,23 +168,30 @@ for (const [name, site] of Object.entries(SITES))
         )
         /** Lets the code of the page on screen through. */
         let start = () => {}
+        let held = 0
         await tab.page.route(/\/immutable\/entry\/start/, async (route) => {
+          held++
           await new Promise<void>((resolve) => (start = resolve))
           await route.fallback()
         })
         await tab.song('three').click()
+        let back = 0
         for (const [shown, before] of [
           ['three', 'two'],
           ['two', 'one'],
         ]) {
           await expect(tab.heading).toHaveText(`Song ${shown}, from b`)
+          const count = ++back
+          await expect.poll(() => held).toBe(count)
           await tab.page.evaluate(() => history.back())
           await expect(tab.page).toHaveURL(`${tab.site}/song/${before}`)
           start()
         }
         await expect(tab.heading).toHaveText('Song one, from b')
         expect(tab.loads).toBe(3)
-        await expect.poll(async () => (start(), await tab.views())).toEqual(['/song/one'])
+        await expect.poll(() => held).toBe(3)
+        start()
+        await expect.poll(() => tab.views()).toEqual(['/song/one'])
         // From here SvelteKit hears it, and nothing loads in full any more.
         await tab.page.goBack()
         await expect(tab.heading).toHaveText('Home')

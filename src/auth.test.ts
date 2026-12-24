@@ -1,4 +1,6 @@
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, mock, spyOn, test } from 'bun:test'
+import { Effect, Fiber } from 'effect'
+import { TestClock } from 'effect/testing'
 import {
   afterAccountSaved,
   androidOrigin,
@@ -17,6 +19,7 @@ import {
   trustedBaseUrl,
   type CounterStore,
 } from './auth'
+import { countIn } from './auth/count-in'
 import { defineRoles } from './auth/rules'
 
 describe('authSettings', () => {
@@ -129,6 +132,34 @@ describe('counterRateLimit', () => {
       console.warn = warn
     }
   })
+})
+
+test('counterRateLimit: a store that never answers holds a sign-in for two seconds, then this server counts', async () => {
+  const warn = spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    const consume = countIn(
+      () => ({ incr: () => new Promise(() => {}) }),
+      () => 0,
+      memoryRateLimit(() => 0),
+    )
+    const rule = { window: 60, max: 1 }
+    const answers = await Effect.runPromise(
+      Effect.gen(function* () {
+        const first = yield* Effect.forkChild(consume('ip:1', rule), { startImmediately: true })
+        yield* TestClock.adjust('1999 millis')
+        const early = first.pollUnsafe()
+        yield* TestClock.adjust('1 millis')
+        const allowed = yield* Fiber.join(first)
+        const second = yield* Effect.forkChild(consume('ip:1', rule), { startImmediately: true })
+        yield* TestClock.adjust('2 seconds')
+        return { early, allowed, second: yield* Fiber.join(second) }
+      }).pipe(Effect.provide(TestClock.layer())),
+    )
+    expect(answers).toEqual({ early: undefined, allowed: { allowed: true, retryAfter: null }, second: { allowed: false, retryAfter: 60 } })
+    expect(warn).toHaveBeenCalledTimes(2)
+  } finally {
+    warn.mockRestore()
+  }
 })
 
 describe('memoryRateLimit', () => {

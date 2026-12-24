@@ -20,6 +20,7 @@
 import type { AuthContext, BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { Clock, Data, Effect } from 'effect'
+import { heldByOthers, HOLD, type UsernameHold } from './held-names'
 import { isReservedUsername, USERNAME_CHANGE_CODES } from './rules'
 import { runFor } from './run'
 
@@ -33,11 +34,6 @@ export type UsernameChangeOptions = {
   /** The app's own reserved usernames (its name, its brand), on top of the kit's RESERVED_USERNAMES. */
   reserved?: readonly string[]
 }
-
-/** A held username: `userId` left it at `changedAt`; nobody else may take it before `until`. */
-export type UsernameHold = { id: string; username: string; userId: string; changedAt: Date; until: Date }
-
-const HOLD = 'usernameHold'
 
 type Adapter = AuthContext['adapter']
 type HookCtx = Parameters<typeof getSessionFromCtx>[0]
@@ -114,26 +110,6 @@ const checkDisplay = (body: unknown, username: string): Effect.Effect<void, Refu
   const display = displayIn(body)
   return display !== undefined && display.toLowerCase() !== username.toLowerCase() ? Effect.fail(refuse('display-mismatch')) : Effect.void
 }
-
-/** Usernames another account holds right now, of these (lower case). */
-const held = Effect.fnUntraced(function* (adapter: Adapter, usernames: readonly string[], exceptUserId: string | null) {
-  if (usernames.length === 0) return new Set<string>()
-  const now = new Date(yield* Clock.currentTimeMillis)
-  const rows = yield* Effect.promise(() =>
-    adapter.findMany<UsernameHold>({
-      model: HOLD,
-      where: [
-        { field: 'username', operator: 'in', value: [...usernames] },
-        { field: 'until', operator: 'gt', value: now },
-      ],
-    }),
-  )
-  return new Set(rows.filter((row) => row.userId !== exceptUserId).map((row) => row.username))
-})
-
-/** The same for the rest of kit/auth, as a promise. */
-export const heldByOthers = (adapter: Adapter, usernames: readonly string[], exceptUserId: string | null) =>
-  run(held(adapter, usernames, exceptUserId))
 
 type Me = { id: string; username?: string | null }
 const findMe = (adapter: Adapter, id: string) =>
@@ -255,7 +231,7 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
     const username = usernameIn(body)?.toLowerCase()
     if (!username) return
     yield* checkDisplay(body, username)
-    if (isReservedUsername(username, reserved) || (yield* held(adapter, [username], null)).size > 0) return yield* refuse('taken')
+    if (isReservedUsername(username, reserved) || (yield* heldByOthers(adapter, [username], null)).size > 0) return yield* refuse('taken')
   })
 
   /** False for a name this plugin keeps. Whether an account has it is Better Auth's own question, next. */
@@ -263,7 +239,7 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
     const userId = yield* signedInUserId(ctx)
     const username = usernameIn(ctx.body)?.toLowerCase()
     if (!username) return true
-    return !isReservedUsername(username, reserved) && (yield* held(ctx.context.adapter, [username], userId)).size === 0
+    return !isReservedUsername(username, reserved) && (yield* heldByOthers(ctx.context.adapter, [username], userId)).size === 0
   })
 
   const change = Effect.fnUntraced(function* (ctx: HookCtx): Effect.fn.Return<ReturnType<typeof withBody> | undefined, Refused> {
@@ -281,7 +257,7 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
 
     if (isReservedUsername(lower, reserved)) return yield* refuse('taken')
     const owner = yield* findOwner(adapter, lower)
-    if ((owner && owner.id !== me.id) || (yield* held(adapter, [lower], me.id)).size > 0) return yield* refuse('taken')
+    if ((owner && owner.id !== me.id) || (yield* heldByOthers(adapter, [lower], me.id)).size > 0) return yield* refuse('taken')
     const now = new Date(yield* Clock.currentTimeMillis)
     const ownHold = yield* Effect.promise(() =>
       adapter.findOne<UsernameHold>({

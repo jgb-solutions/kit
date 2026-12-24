@@ -14,11 +14,12 @@
  * Needs `better-auth` and `@better-auth/passkey` (optional peer dependencies of the kit).
  */
 import { passkey } from '@better-auth/passkey'
-import type { BetterAuthOptions, BetterAuthPlugin, BetterAuthRateLimitStorage } from 'better-auth'
+import type { AuthContext, BetterAuthOptions, BetterAuthPlugin, BetterAuthRateLimitStorage } from 'better-auth'
 import { APIError, createAuthEndpoint, createAuthMiddleware } from 'better-auth/api'
 import { admin, type AdminOptions } from 'better-auth/plugins/admin'
 import { bearer } from 'better-auth/plugins/bearer'
 import { username } from 'better-auth/plugins/username'
+import { Clock, Data, Effect } from 'effect'
 import {
   type AuthUser,
   isPlaceholderEmail,
@@ -29,12 +30,24 @@ import {
   usernameFromName,
 } from './auth/rules'
 import { addressInUse, noEmailAtSignUp } from './auth/address-in-use'
+import { countIn } from './auth/count-in'
+import { heldByOthers } from './auth/held-names'
 import { onlyOpenPaths } from './auth/open-paths'
 import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
+import { runFor, settle } from './auth/run'
+import { givenUsername, sameNameAtOnce } from './auth/same-name'
 import { LOCAL_HOSTS, siteOriginsOnly } from './auth/site-origins'
-import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
+import { type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
 type Env = Record<string, string | undefined>
+
+/** Why a hook or an endpoint here refuses a request. */
+class Refused extends Data.TaggedError('Refused')<{
+  readonly status: 'TOO_MANY_REQUESTS' | 'BAD_REQUEST' | 'INTERNAL_SERVER_ERROR'
+  readonly code: string
+  readonly message: string
+}> {}
+const run = runFor(({ status, code, message }: Refused) => APIError.from(status, { code, message }))
 
 /** The secret E2E test servers use when BETTER_AUTH_SECRET isn't set. Never accepted outside E2E. */
 const E2E_SECRET = 'e2e-only-secret-never-used-in-production-0000'
@@ -196,27 +209,13 @@ export function memoryRateLimit(now: () => number = Date.now, maxKeys = 100_000)
 
 /**
  * Rate-limit counts in a counter store (one increment per attempt, on a key per fixed window), never
- * as a database row per attempt. When the store can't answer, this process counts in memory instead
- * (and logs it): the limit holds per server until the store is back, and sign-in never goes down with
- * the cache.
+ * as a database row per attempt. When the store can't answer, or not within two seconds, this process
+ * counts in memory instead (and logs it): the limit holds per server until the store is back, and
+ * sign-in never goes down with the cache.
  */
 export function counterRateLimit(store: () => CounterStore, now: () => number = Date.now): BetterAuthRateLimitStorage {
-  const fallback = memoryRateLimit(now)
-  return {
-    async consume(key, rule) {
-      const windowMs = rule.window * 1000
-      const slot = Math.floor(now() / windowMs)
-      let count: number
-      try {
-        count = await store().incr(`auth-limit:${key}:${slot}`, rule.window)
-      } catch (error) {
-        console.warn('auth rate limit: store unavailable, counting in memory', error)
-        return fallback.consume(key, rule)
-      }
-      if (count <= rule.max) return { allowed: true, retryAfter: null }
-      return { allowed: false, retryAfter: Math.max(1, Math.ceil(((slot + 1) * windowMs - now()) / 1000)) }
-    },
-  }
+  const consume = countIn(store, now, memoryRateLimit(now))
+  return { consume: (key, rule) => settle(consume(key, rule)) }
 }
 
 /**
@@ -246,21 +245,23 @@ async function countSignIn(login: string, storage: BetterAuthRateLimitStorage): 
  * Over the limit: 429 TOO_MANY_REQUESTS.
  */
 export function accountSignInLimit(storage: BetterAuthRateLimitStorage) {
+  const count = Effect.fnUntraced(function* (path: string, body: unknown): Effect.fn.Return<void, Refused> {
+    const login: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, SIGN_IN_FIELDS[path] ?? '') : undefined
+    if (typeof login !== 'string' || !login.trim()) return
+    if (!(yield* Effect.promise(() => countSignIn(login, storage))))
+      return yield* new Refused({
+        status: 'TOO_MANY_REQUESTS',
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many sign-in attempts for this account',
+      })
+  })
   return {
     id: 'account-sign-in-limit',
     hooks: {
       before: [
         {
           matcher: (ctx: { path?: string }) => Object.hasOwn(SIGN_IN_FIELDS, ctx.path ?? ''),
-          handler: createAuthMiddleware(async (ctx) => {
-            const field = SIGN_IN_FIELDS[ctx.path]
-            const body: unknown = ctx.body
-            const login =
-              field && typeof body === 'object' && body !== null && field in body ? (body as Record<string, unknown>)[field] : undefined
-            if (typeof login !== 'string' || !login.trim()) return
-            if (!(await countSignIn(login, storage)))
-              throw APIError.from('TOO_MANY_REQUESTS', { code: 'TOO_MANY_REQUESTS', message: 'Too many sign-in attempts for this account' })
-          }),
+          handler: createAuthMiddleware((ctx) => run(count(ctx.path, ctx.body))),
         },
       ],
     },
@@ -283,29 +284,55 @@ const NONCE_PATHS = new Set(['/sign-in/social', '/link-social'])
  * to `'required'` once every installed build sends one. The website's Google redirect is untouched.
  */
 export function googleIdTokenNonce(options: { mode: 'optional' | 'required' }) {
+  const refuse = (code: string, message: string) => new Refused({ status: 'BAD_REQUEST', code, message })
+
+  const make = Effect.fnUntraced(function* ({ adapter, internalAdapter, logger, runInBackgroundOrAwait }: AuthContext) {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+    const nonce = btoa(String.fromCharCode(...bytes))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll('=', '')
+    const now = yield* Clock.currentTimeMillis
+    const expiresAt = new Date(now + GOOGLE_NONCE_MINUTES * 60_000)
+    const stored = yield* Effect.promise(() =>
+      internalAdapter.createVerificationValue({ identifier: `google-nonce:${nonce}`, value: '1', expiresAt }),
+    )
+    if (!stored)
+      return yield* new Refused({
+        status: 'INTERNAL_SERVER_ERROR',
+        code: 'NONCE_NOT_STORED',
+        message: 'The nonce could not be stored',
+      })
+    // Better Auth removes an expired row only when the same identifier is read again, which never
+    // happens for an unused nonce: sweep expired verification rows here so they can't pile up.
+    const sweep = Effect.tryPromise({
+      try: () => adapter.deleteMany({ model: 'verification', where: [{ field: 'expiresAt', operator: 'lt', value: new Date(now) }] }),
+      catch: (error) => ({ error }),
+    }).pipe(
+      Effect.asVoid,
+      Effect.catch(({ error }) => Effect.sync(() => logger.error('google nonce: expired rows not swept', error))),
+    )
+    yield* Effect.promise(async () => runInBackgroundOrAwait(settle(sweep)))
+    return nonce
+  })
+
+  const spend = Effect.fnUntraced(function* ({ internalAdapter }: AuthContext, body: unknown): Effect.fn.Return<void, Refused> {
+    const idToken = typeof body === 'object' && body !== null && 'idToken' in body ? body.idToken : undefined
+    if (typeof idToken !== 'object' || idToken === null) return
+    const nonce = 'nonce' in idToken && typeof idToken.nonce === 'string' ? idToken.nonce : ''
+    if (!nonce) {
+      if (options.mode === 'required') return yield* refuse('NONCE_REQUIRED', 'A nonce is required')
+      return
+    }
+    const spent = yield* Effect.promise(() => internalAdapter.consumeVerificationValue(`google-nonce:${nonce}`))
+    if (!spent) return yield* refuse('INVALID_NONCE', 'Unknown, used or expired nonce')
+  })
+
   return {
     id: 'google-id-token-nonce',
     endpoints: {
       googleNonce: createAuthEndpoint('/google/nonce', { method: 'POST' }, async (ctx) => {
-        const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
-        const nonce = btoa(String.fromCharCode(...bytes))
-          .replaceAll('+', '-')
-          .replaceAll('/', '_')
-          .replaceAll('=', '')
-        const stored = await ctx.context.internalAdapter.createVerificationValue({
-          identifier: `google-nonce:${nonce}`,
-          value: '1',
-          expiresAt: new Date(Date.now() + GOOGLE_NONCE_MINUTES * 60_000),
-        })
-        if (!stored) throw APIError.from('INTERNAL_SERVER_ERROR', { code: 'NONCE_NOT_STORED', message: 'The nonce could not be stored' })
-        // Better Auth removes an expired row only when the same identifier is read again, which never
-        // happens for an unused nonce: sweep expired verification rows here so they can't pile up.
-        await ctx.context.runInBackgroundOrAwait(
-          ctx.context.adapter
-            .deleteMany({ model: 'verification', where: [{ field: 'expiresAt', operator: 'lt', value: new Date() }] })
-            .then(() => undefined)
-            .catch((error: unknown) => ctx.context.logger.error('google nonce: expired rows not swept', error)),
-        )
+        const nonce = await run(make(ctx.context))
         ctx.setHeader('cache-control', 'no-store')
         return ctx.json({ nonce })
       }),
@@ -314,19 +341,7 @@ export function googleIdTokenNonce(options: { mode: 'optional' | 'required' }) {
       before: [
         {
           matcher: (ctx: { path?: string }) => NONCE_PATHS.has(ctx.path ?? ''),
-          handler: createAuthMiddleware(async (ctx) => {
-            const body: unknown = ctx.body
-            const idToken = typeof body === 'object' && body !== null && 'idToken' in body ? body.idToken : undefined
-            if (typeof idToken !== 'object' || idToken === null) return
-            const nonce = 'nonce' in idToken && typeof idToken.nonce === 'string' ? idToken.nonce : ''
-            if (!nonce) {
-              if (options.mode === 'required')
-                throw APIError.from('BAD_REQUEST', { code: 'NONCE_REQUIRED', message: 'A nonce is required' })
-              return
-            }
-            const spent = await ctx.context.internalAdapter.consumeVerificationValue(`google-nonce:${nonce}`)
-            if (!spent) throw APIError.from('BAD_REQUEST', { code: 'INVALID_NONCE', message: 'Unknown, used or expired nonce' })
-          }),
+          handler: createAuthMiddleware((ctx) => run(spend(ctx.context, ctx.body))),
         },
       ],
     },
@@ -372,24 +387,31 @@ export function googleProvider(google: GoogleSettings, options: { signUp: boolea
  * gives `fallback` and a number ("member47"), and a name under 3 letters always gets a number.
  * `taken` answers which of the candidates are used (one query per round). After three rounds, a random one.
  */
-export async function freeUsername(
+export const freeUsername = (
   name: string | null | undefined,
   taken: (candidates: string[]) => Promise<ReadonlySet<string>>,
   fallback: string,
   reserved: readonly string[] = [],
-): Promise<string> {
+): Promise<string> => settle(findFree(name, (candidates) => Effect.promise(async () => taken(candidates)), fallback, reserved))
+
+const findFree = Effect.fnUntraced(function* (
+  name: string | null | undefined,
+  taken: (candidates: string[]) => Effect.Effect<ReadonlySet<string>>,
+  fallback: string,
+  reserved: readonly string[] = [],
+) {
   const own = usernameFromName(name)
   const usable = own !== '' && !isReservedUsername(own, reserved)
   const base = usable ? own : usernameFromName(fallback) || 'member'
   for (let round = 0; round < 3; round++) {
     const alone = usable && round === 0 && own.length >= USERNAME.min ? [own] : []
     const candidates = [...alone, ...numberedUsernames(base)]
-    const used = await taken(candidates)
+    const used = yield* taken(candidates)
     const free = candidates.find((candidate) => !used.has(candidate))
     if (free) return free
   }
   return `${base.slice(0, USERNAME.max - 12)}${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
-}
+})
 
 /** The picture in a Google ID token (already verified by Better Auth), when it is an https address of at most 2,000 characters. */
 export function pictureFromIdToken(idToken: string | null | undefined): string | null {
@@ -426,22 +448,22 @@ export type AccountAdapter = {
  * Either way, the account takes Google's picture if it had none. Returns whether it was such a join or
  * connection.
  */
-export async function afterAccountSaved(
-  account: { providerId: string; userId: string; idToken?: string | null | undefined },
-  adapter: AccountAdapter,
-  signedInUserId?: string | null,
-): Promise<boolean> {
+export const afterAccountSaved = (account: SavedAccount, adapter: AccountAdapter, signedInUserId?: string | null): Promise<boolean> =>
+  settle(accountSaved(account, adapter, signedInUserId))
+
+type SavedAccount = { providerId: string; userId: string; idToken?: string | null | undefined }
+const accountSaved = Effect.fnUntraced(function* (account: SavedAccount, adapter: AccountAdapter, signedInUserId?: string | null) {
   if (account.providerId !== 'google') return false
-  const accounts = await adapter.findAccounts(account.userId)
+  const accounts = yield* Effect.promise(() => adapter.findAccounts(account.userId))
   if (!accounts.some((other) => other.providerId !== 'google')) return false
-  if (signedInUserId !== account.userId) await adapter.deleteUserSessions(account.userId)
+  if (signedInUserId !== account.userId) yield* Effect.promise(() => adapter.deleteUserSessions(account.userId))
   const picture = pictureFromIdToken(account.idToken)
   if (picture) {
-    const user = await adapter.findUserById(account.userId)
-    if (user && !user.image) await adapter.updateUser(account.userId, { image: picture })
+    const user = yield* Effect.promise(() => adapter.findUserById(account.userId))
+    if (user && !user.image) yield* Effect.promise(() => adapter.updateUser(account.userId, { image: picture }))
   }
   return true
-}
+})
 
 /** The part of Better Auth's endpoint context the account hook reads. */
 type AccountHookContext = {
@@ -459,13 +481,15 @@ type AccountHookContext = {
  * Bearer), or from the session cookie on the OAuth callback that completes a connection. A browser
  * holding another account's session is someone else, never the owner. Null on a plain sign-in.
  */
-async function signedInUserId(ctx: AccountHookContext): Promise<string | null> {
-  if (ctx.context.session) return ctx.context.session.user.id
-  const token = await ctx.getSignedCookie(ctx.context.authCookies.sessionToken.name, ctx.context.secret).catch(() => null)
+const signedInUserId = Effect.fnUntraced(function* (ctx: AccountHookContext) {
+  const { session, authCookies, secret, internalAdapter } = ctx.context
+  if (session) return session.user.id
+  const orNobody = Effect.catch(() => Effect.succeed(null))
+  const token = yield* Effect.tryPromise(() => ctx.getSignedCookie(authCookies.sessionToken.name, secret)).pipe(orNobody)
   if (typeof token !== 'string' || !token) return null
-  const found = await ctx.context.internalAdapter.findSession(token).catch(() => null)
+  const found = yield* Effect.tryPromise(() => internalAdapter.findSession(token)).pipe(orNobody)
   return found?.user.id ?? null
-}
+})
 
 /**
  * A readable "signed in" cookie (no secret in it), set with every new session and cleared at sign-out
@@ -541,6 +565,8 @@ export function toAuthUser<Role extends string>(
 }
 
 const withCreatedAt = (createdAt: string | null): { createdAt?: string } => (createdAt ? { createdAt } : {})
+
+type Adapter = AuthContext['adapter']
 
 export type StandardAuthInput<A extends AdminOptions> = {
   /** The app's name, shown by passkey managers. */
@@ -631,6 +657,12 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
     settings.google && input.askAddressOwner
       ? addressInUse({ signUp: settings.signUp, storage: counts, ...(settings.rateLimit ? { countSignIn } : {}) })
       : null
+  /** Of these names, the ones used by an account, reserved, or held by someone who left them. */
+  const taken = Effect.fnUntraced(function* (names: string[], adapter: Adapter | null) {
+    const used = yield* Effect.promise(async () => input.takenUsernames(names))
+    const held = input.usernameChanges && adapter ? yield* heldByOthers(adapter, names, null) : []
+    return new Set([...used, ...held, ...names.filter((name) => isReservedUsername(name, input.reservedUsernames ?? []))])
+  })
   return {
     appName: input.appName,
     baseURL: trustedBaseUrl(input.siteUrl),
@@ -669,25 +701,18 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
         create: {
           before: async (
             user: { email: string; name: string } & Record<string, unknown>,
-            ctx: { context: { adapter: unknown } } | null,
+            ctx: { path?: string; context: { adapter: unknown } } | null,
           ) => {
             const data: Record<string, unknown> = {
               ...user,
               role: roleForNewUser(user, settings.adminEmails, input.admin.defaultRole, input.admin.adminRoles[0] ?? 'admin'),
             }
             if (typeof data.username !== 'string' || !data.username) {
-              // Taken: used by an account, reserved, or held by someone who left it.
-              const taken = async (candidates: string[]) => {
-                const used = await input.takenUsernames(candidates)
-                const held =
-                  input.usernameChanges && ctx
-                    ? await heldByOthers(ctx.context.adapter as Parameters<typeof heldByOthers>[0], candidates, null)
-                    : new Set<string>()
-                return new Set([...used, ...held, ...candidates.filter((name) => isReservedUsername(name, input.reservedUsernames ?? []))])
-              }
-              const name = await freeUsername(user.name, taken, input.usernameFallback, input.reservedUsernames)
-              data.username = name
-              data.displayUsername = name
+              const adapter = ctx ? (ctx.context.adapter as Adapter) : null
+              const name = await settle(
+                findFree(user.name, (names) => taken(names, adapter), input.usernameFallback, input.reservedUsernames),
+              )
+              Object.assign(data, givenUsername(name, ctx?.path))
             }
             return { data }
           },
@@ -695,11 +720,10 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       },
       account: {
         create: {
-          after: async (
-            account: { providerId: string; userId: string; idToken?: string | null | undefined },
-            ctx: AccountHookContext | null,
-          ) => {
-            if (ctx) await afterAccountSaved(account, ctx.context.internalAdapter, await signedInUserId(ctx))
+          after: async (account: SavedAccount, ctx: AccountHookContext | null) => {
+            if (!ctx) return
+            const { internalAdapter } = ctx.context
+            await settle(Effect.flatMap(signedInUserId(ctx), (me) => accountSaved(account, internalAdapter, me)))
           },
         },
       },
@@ -736,6 +760,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
         : usernamesFixed({ reserved: input.reservedUsernames ?? [] }),
       // A passkey sign-in stands in for a forgotten password, and deleting an account always asks again.
       recentPasskey(),
+      sameNameAtOnce(async (name) => (await input.takenUsernames([name])).has(name)),
       // Per-login sign-in counts, in the same store as the other limits (in memory with the database store).
       ...(settings.rateLimit ? [accountSignInLimit(counts)] : []),
       ...(settings.google ? [googleIdTokenNonce({ mode: input.googleNonce ?? 'optional' })] : []),

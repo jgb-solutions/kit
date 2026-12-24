@@ -1,14 +1,14 @@
 /** What every Speed call goes through: the circuit breaker, one deadline, no second try. For servers only: it brings Effect. */
 import { Cause, Data, Effect, Exit } from 'effect'
 import { SpeedError } from './errors'
-import type { CircuitBreaker, FallbackReason } from './fallback'
+import type { CircuitBreaker, FallbackReason, OnFallback } from './fallback'
 
 /** The app has no SPEED_URL or SPEED_TOKEN yet. Nothing was sent. */
 export class SpeedNotConfigured extends Data.TaggedError('SpeedNotConfigured')<{ readonly message: string }> {}
 /** Speed failed too often lately, so it wasn't called. */
 export class SpeedSkipped extends Data.TaggedError('SpeedSkipped')<{ readonly message: string }> {}
 /** No answer in time. What was asked may still have been done. */
-export class SpeedTimedOut extends Data.TaggedError('SpeedTimedOut')<{ readonly message: string }> {}
+export class SpeedTimedOut extends Data.TaggedError('SpeedTimedOut')<{ readonly message: string; readonly error: SpeedError }> {}
 /** The call failed, or Speed refused it: `error.code` says which. The message never holds the token. */
 export class SpeedFailed extends Data.TaggedError('SpeedFailed')<{ readonly message: string; readonly error: SpeedError }> {}
 
@@ -16,29 +16,36 @@ export type SpeedProblem = SpeedNotConfigured | SpeedSkipped | SpeedTimedOut | S
 
 export const notConfigured = () => new SpeedNotConfigured({ message: 'Speed: SPEED_URL or SPEED_TOKEN is not set' })
 export const failedWith = (error: SpeedError) => new SpeedFailed({ message: error.message, error })
-const timedOut = () => new SpeedTimedOut({ message: 'Speed: no answer in time' })
+const timedOut = (error = new SpeedError('timeout', 'Speed: no answer in time')) => new SpeedTimedOut({ message: error.message, error })
 
 export type Guard = {
   timeoutMs: number
   breaker?: CircuitBreaker | undefined
-  /** Whether Speed is up although the call failed, such as input it refused. */
-  stillUp: (error: SpeedError) => boolean
+  /** What a failed call says about Speed: `up` when it is our input that is wrong, `unknown` when we stopped the call. */
+  verdict: (error: SpeedError) => 'up' | 'down' | 'unknown'
+}
+
+/** The deadline as `setTimeout` takes it, which JavaScript callers may count on: a number in a string is one, and nothing waits for ever. */
+const milliseconds = (value: number): number => {
+  const ms = Number(value)
+  return ms >= 1 && ms < 2 ** 31 ? ms : 1
 }
 
 /** One call under a deadline. The signal aborts when the time is up or the Effect is stopped; nobody waits for the call to notice. */
 const attempt = <A>(send: (signal: AbortSignal) => Promise<A>, timeoutMs: number): Effect.Effect<A, SpeedTimedOut | SpeedFailed> =>
   Effect.tryPromise({
-    try: send,
+    // Written out: Effect makes a signal only for a function that names one
+    try: (signal) => send(signal),
     catch: (error) => {
       const known = error instanceof SpeedError ? error : new SpeedError('failed', 'Speed: the call failed', { cause: error })
-      return known.code === 'timeout' ? timedOut() : failedWith(known)
+      return known.code === 'timeout' ? timedOut(known) : failedWith(known)
     },
-  }).pipe(Effect.timeoutOrElse({ duration: timeoutMs, orElse: () => Effect.fail(timedOut()) }))
+  }).pipe(Effect.timeoutOrElse({ duration: milliseconds(timeoutMs), orElse: () => Effect.fail(timedOut()) }))
 
 /** One call, if the breaker lets it, and the breaker told how it went whatever happens. */
 export const guarded = <A>(
   send: (signal: AbortSignal) => Promise<A>,
-  { timeoutMs, breaker, stillUp }: Guard,
+  { timeoutMs, breaker, verdict }: Guard,
 ): Effect.Effect<A, SpeedSkipped | SpeedTimedOut | SpeedFailed> =>
   breaker
     ? Effect.acquireUseRelease(
@@ -46,18 +53,19 @@ export const guarded = <A>(
           breaker.allow() ? Effect.void : Effect.fail(new SpeedSkipped({ message: 'Speed: skipped, it failed too often lately' })),
         ),
         () => attempt(send, timeoutMs),
-        (_, exit) => Effect.sync(() => tell(breaker, exit, stillUp)),
+        (_, exit) => Effect.sync(() => tell(breaker, exit, verdict)),
       )
     : attempt(send, timeoutMs)
 
-function tell(breaker: CircuitBreaker, exit: Exit.Exit<unknown, SpeedTimedOut | SpeedFailed>, stillUp: Guard['stillUp']): void {
+function tell(breaker: CircuitBreaker, exit: Exit.Exit<unknown, SpeedTimedOut | SpeedFailed>, verdict: Guard['verdict']): void {
   if (Exit.isSuccess(exit)) return breaker.success()
   // Stopped by the caller: it says nothing about Speed's health
   if (Cause.hasInterruptsOnly(exit.cause)) return breaker.cancel()
   const problem = Cause.findErrorOption(exit.cause)
   if (problem._tag === 'Some' && problem.value._tag === 'SpeedFailed') {
-    if (problem.value.error.code === 'canceled') return breaker.cancel()
-    if (stillUp(problem.value.error)) return breaker.success()
+    const speed = verdict(problem.value.error)
+    if (speed === 'unknown') return breaker.cancel()
+    if (speed === 'up') return breaker.success()
   }
   breaker.failure()
 }
@@ -70,7 +78,7 @@ export function reasonOf(problem: SpeedProblem): { reason: FallbackReason; error
     case 'SpeedSkipped':
       return { reason: 'breaker-open' }
     case 'SpeedTimedOut':
-      return { reason: 'timeout', error: new SpeedError('timeout', problem.message) }
+      return { reason: 'timeout', error: problem.error }
     case 'SpeedFailed':
       return { reason: 'error', error: problem.error }
   }
@@ -83,17 +91,18 @@ export async function outcomeOf<A>(effect: Effect.Effect<A, SpeedProblem>, signa
   if (signal?.aborted) return { ok: false, problem: failedWith(new SpeedError('canceled', 'Speed: canceled before the call')) }
   const exit = await Effect.runPromiseExit(effect, signal ? { signal } : {})
   if (Exit.isSuccess(exit)) return { ok: true, value: exit.value }
-  if (Cause.hasInterruptsOnly(exit.cause)) return { ok: false, problem: failedWith(new SpeedError('canceled', 'Speed: canceled')) }
+  if (Cause.hasInterruptsOnly(exit.cause))
+    return { ok: false, problem: failedWith(new SpeedError('canceled', 'Speed: canceled', { cause: signal?.reason })) }
   const problem = Cause.findErrorOption(exit.cause)
   if (problem._tag === 'Some') return { ok: false, problem: problem.value }
   return { ok: false, problem: failedWith(new SpeedError('failed', 'Speed: the call failed', { cause: Cause.squash(exit.cause) })) }
 }
 
 /** Tells an app's counter. One that throws must not break the page. */
-export function count(onFallback: ((reason: FallbackReason, error?: SpeedError) => void) | undefined, problem: SpeedProblem): void {
+export function count(to: { onFallback?: OnFallback | undefined }, problem: SpeedProblem): void {
   const { reason, error } = reasonOf(problem)
   try {
-    onFallback?.(reason, error)
+    to.onFallback?.(reason, error)
   } catch {
     // Not the caller's business
   }

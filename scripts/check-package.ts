@@ -183,12 +183,15 @@ const declarations = (file: string, seen = new Set<string>()) => {
 }
 // Every declaration an app without Effect can meet: what the other entries lead to, and Svelte's, which are no entries of ours.
 const plainTypes = new Set(
-  entrypoints()
-    .filter(({ subpath, types }) => !(EFFECT.includes(subpath) && subpath.endsWith('/effect')) && existsSync(types))
-    .flatMap(({ types }) => [...declarations(types.replace('./', ''))]),
+  [
+    ...entrypoints()
+      .filter(({ subpath, types }) => !(EFFECT.includes(subpath) && subpath.endsWith('/effect')) && existsSync(types))
+      .map(({ types }) => types.replace('./', '')),
+    ...new Bun.Glob('dist/**/svelte/*.d.ts').scanSync(),
+  ].flatMap((file) => [...declarations(file)]),
 )
 for (const file of new Bun.Glob('dist/**/*.{js,ts,svelte}').scanSync()) {
-  if (file.endsWith('.d.ts') ? !plainTypes.has(file) && !file.includes('/svelte/') : effectFiles.has(file)) continue
+  if (file.endsWith('.d.ts') ? !plainTypes.has(file) : effectFiles.has(file)) continue
   if (importsOf(file).some(isEffect)) problems.push(`${file}: imports Effect, which only server entries may`)
 }
 

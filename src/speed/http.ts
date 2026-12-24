@@ -42,9 +42,6 @@ function noRedirects(given: typeof globalThis.fetch | undefined) {
   }
 }
 
-/** An answer Speed gave while it is up: input it refused, a wrong token, a limit. */
-class Refused extends SpeedError {}
-
 export type Http = {
   readonly configured: boolean
   count: (problem: SpeedProblem) => void
@@ -57,6 +54,8 @@ export function makeHttp(options: SpeedClientOptions): Http {
   const timeoutMs = checkTimeout(options.timeoutMs)
   const breaker = options.breaker ?? new CircuitBreaker()
   const api = connectHttp(options)
+  /** What Speed answered while it is up: input it refused, a wrong token, a limit. */
+  const refusals = new WeakSet<SpeedError>()
 
   const call: Http['call'] = (send, check) => {
     if (!api) return Effect.fail(notConfigured())
@@ -65,18 +64,19 @@ export function makeHttp(options: SpeedClientOptions): Http {
         const { data, error, response } = await send(api, signal)
         if (!response.ok) {
           const refused = statusError(response, error)
-          throw response.status >= 500 ? refused : new Refused(refused.code, refused.message)
+          if (response.status < 500) refusals.add(refused)
+          throw refused
         }
         if (data === undefined) throw new SpeedError('bad_response', `Speed: ${response.status} with no body`)
         check?.(data)
         return data
       },
-      { timeoutMs, breaker, stillUp: (error) => error instanceof Refused },
+      { timeoutMs, breaker, verdict: (error) => (refusals.has(error) ? 'up' : error.code === 'canceled' ? 'unknown' : 'down') },
     )
   }
   return {
     configured: api !== null,
-    count: (problem) => count(options.onFallback, problem),
+    count: (problem) => count(options, problem),
     call,
     sendPush: (push) =>
       call(

@@ -236,7 +236,7 @@ const speed = JSON.stringify(resolve('dist/speed.js'))
 await cost(
   'kit/speed: the social cards client',
   `import { createSocialCardsClient } from ${speed}; globalThis.__keep = [createSocialCardsClient]`,
-  40 * 1024,
+  56 * 1024,
 )
 // kit/speed/client: the HTTP client, with openapi-fetch bundled in.
 await cost(

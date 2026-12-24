@@ -37,8 +37,8 @@ export type SocialCardsClient = {
 export function createSocialCardsClient(options: SpeedClientOptions = {}): SocialCardsClient {
   const cards = makeCards(options)
   return {
-    async getCard(input, { signal } = {}) {
-      const outcome = await outcomeOf(cards.ask(input), signal)
+    async getCard(input, options) {
+      const outcome = await outcomeOf(cards.ask(input), cards.ready(input) ? options?.signal : undefined)
       if (outcome.ok) return outcome.value
       throw reasonOf(outcome.problem).error ?? new SpeedError('not_configured', outcome.problem.message)
     },

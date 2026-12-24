@@ -4,6 +4,7 @@ import { TestClock } from 'effect/testing'
 import { createSpeedClient } from './client'
 import { makeSpeed, type SpeedProblem } from './client/effect'
 import { CircuitBreaker, makeSocialCards } from './effect'
+import { withFallback } from './fallback'
 
 const url = 'https://speed.example.com'
 const TOKEN = 'test-token-not-a-secret'
@@ -40,12 +41,12 @@ describe('kit/speed/client/effect', () => {
     }
     const refused = await answer(() => Response.json({ message: 'Unauthenticated.' }, { status: 401 }))
     expect(refused).toMatchObject({ _tag: 'SpeedFailed', error: { code: 'unauthenticated' } })
-    expect(Bun.inspect(refused)).not.toContain(TOKEN)
-    expect(await answer(() => new Response('down', { status: 503 }))).toMatchObject({ error: { code: 'unavailable' } })
+    const down = await answer(() => new Response('down', { status: 503 }))
+    expect(down).toMatchObject({ error: { code: 'unavailable' } })
     expect((await problem((await Effect.runPromise(makeSpeed())).sendPush(PUSH)))._tag).toBe('SpeedNotConfigured')
     const unsafe = await Effect.runPromise(Effect.flip(makeSpeed({ url, token: Redacted.make('a bad token') })))
     expect(unsafe._tag).toBe('SpeedMisconfigured')
-    expect(unsafe.message).not.toContain('bad token')
+    for (const one of [refused, down, unsafe]) expect(Bun.inspect(one)).not.toMatch(/test-token|bad token/)
   })
 
   test('at the deadline, by Effect’s clock, the request is stopped, and it is sent once', async () => {
@@ -116,9 +117,64 @@ describe('a trial call that is stopped', () => {
   })
 })
 
+describe('what JavaScript callers may count on', () => {
+  const image = { url: 'https://example.com/a.png', width: 1, height: 1 }
+  const own = { url: 'https://example.com/own.png', width: 1, height: 1 }
+
+  test('a deadline in a string is a number, and one without end is none', async () => {
+    const loose = (timeoutMs: unknown) => ({ timeoutMs }) as { timeoutMs: number }
+    expect((await withFallback(async () => image, own, loose('1500'))).fromSpeed).toBe(true)
+    expect((await withFallback(() => new Promise(() => {}), own, loose(Infinity))).fromSpeed).toBe(false)
+    const { fetch, seen } = speaking(queued)
+    expect((await createSpeedClient({ url, token: TOKEN, fetch, ...loose('1500') }).sendPush(PUSH)).ok).toBe(true)
+    expect(seen).toHaveLength(1)
+  })
+
+  test('a call that names no signal gets one all the same', async () => {
+    let signal: unknown
+    await withFallback(
+      (...given) => {
+        signal = given[0]
+        return new Promise(() => {})
+      },
+      own,
+      { timeoutMs: 5 },
+    )
+    expect(signal instanceof AbortSignal && signal.aborted).toBe(true)
+  })
+
+  test('a counter keeps its `this`', async () => {
+    const counter = {
+      n: 0,
+      timeoutMs: 5,
+      onFallback() {
+        this.n++
+      },
+    }
+    await withFallback(null, own, counter)
+    expect(counter.n).toBe(1)
+  })
+})
+
 describe('kit/speed/effect', () => {
   const input = { locale: 'en', page: { title: 'Animals' } } as const
   const own = { url: 'https://example.com/og.png' }
+
+  test('a request that stops by itself counts against Speed', async () => {
+    const aborted = speaking(() => Promise.reject(new DOMException('gone', 'AbortError')))
+    const cards = await Effect.runPromise(makeSocialCards({ url, token, fetch: aborted.fetch }))
+    for (let i = 0; i < 4; i++) await Effect.runPromise(cards.getCardOr(input, own))
+    expect(aborted.seen).toHaveLength(3)
+  })
+
+  test('wrong input says nothing about Speed', async () => {
+    const breaker = new CircuitBreaker({ failures: 1, openMs: 0 })
+    breaker.failure()
+    const cards = await Effect.runPromise(makeSocialCards({ url, token, breaker, fetch: speaking(queued).fetch }))
+    const wrong = { ...input, format: 'round' } as unknown as typeof input
+    expect(await problem(cards.getCard(wrong))).toMatchObject({ error: { code: 'invalid_input' } })
+    expect(breaker.state).toBe('half-open')
+  })
 
   test('a card or its problem, and an image whatever happens', async () => {
     const down = speaking(() => new Response('down', { status: 503 }))

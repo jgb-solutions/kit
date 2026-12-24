@@ -45,15 +45,18 @@ export type SpeedClient = {
 /** Checks the settings and builds the client. Throws a SpeedError on settings that are set but unsafe. */
 export function createSpeedClient(options: SpeedClientOptions = {}): SpeedClient {
   const http = makeHttp(options)
-  const answer = async <T>(effect: ReturnType<typeof http.call<T>>, signal: AbortSignal | undefined): Promise<SpeedResult<T>> => {
-    const outcome = await outcomeOf(effect, http.configured ? signal : undefined)
+  const answer = async <T>(
+    effect: ReturnType<typeof http.call<T>>,
+    options: { signal?: AbortSignal } | undefined,
+  ): Promise<SpeedResult<T>> => {
+    const outcome = await outcomeOf(effect, http.configured ? options?.signal : undefined)
     if (outcome.ok) return { ok: true, data: outcome.value }
     http.count(outcome.problem)
     return { ok: false, ...reasonOf(outcome.problem) }
   }
   return {
     configured: http.configured,
-    call: (send, { signal } = {}) => answer(http.call(send), signal),
-    sendPush: (push, { signal } = {}) => answer(http.sendPush(push), signal),
+    call: async (send, options) => answer(http.call(send), options),
+    sendPush: async (push, options) => answer(http.sendPush(push), options),
   }
 }

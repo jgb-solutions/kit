@@ -155,17 +155,17 @@ export async function withFallback(
   fallback: Fallback,
   options: WithFallbackOptions,
 ): Promise<SpeedImage> {
-  const { timeoutMs, breaker, onFallback } = options
+  const { timeoutMs, breaker } = options
   const outcome = call
-    ? await outcomeOf(guarded(call, { timeoutMs, breaker, stillUp: refusedInput }))
+    ? await outcomeOf(guarded(call, { timeoutMs, breaker, verdict: ofInput }))
     : { ok: false as const, problem: notConfigured() }
   if (!outcome.ok) {
-    count(onFallback, outcome.problem)
+    count(options, outcome.problem)
     return fallbackImage(fallback)
   }
   const { url, width, height } = outcome.value
   return { url, width, height, fromSpeed: true }
 }
 
-/** Speed is up: it is our input that is wrong. */
-export const refusedInput = (error: SpeedError): boolean => error.code === 'invalid_input'
+/** Input that Speed refused says that Speed is up. */
+export const ofInput = (error: SpeedError) => (error.code === 'invalid_input' ? 'up' : 'down')

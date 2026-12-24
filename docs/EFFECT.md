@@ -62,7 +62,7 @@ That has a price: an app that uses `kit/auth/server` needs `effect` installed, e
 ## Two traps to test
 
 - **A cancelled call.** When an `AbortSignal` stops an Effect, its promise fails with a general "interrupted" error. Today's entries must keep giving the error they give now.
-- **Better Auth's transactions** follow the request through `AsyncLocalStorage`. A first test shows that it survives an Effect's waits on Bun. The plugins need the same test on Workers, inside a real transaction.
+- **Better Auth's transactions** follow the request through `AsyncLocalStorage`. `src/auth/run.test.ts` shows that each request keeps its own through an Effect's waits and pauses on Bun, many at once. An app on Workers tests its sign-in with its upgrade.
 
 ## Order
 
@@ -74,7 +74,7 @@ Each pull request shows, before and after: speed, a Worker's size and start-up t
 4. **`speed`**: done in 0.9.0-beta.26, both clients. Without `Schema`: Connect and the OpenAPI types read the answers, and the few fields used are checked.
 5. **`auth/usernames`**: done in 0.9.0-beta.27, with fast-check rules, also for changes at the same moment on a slow database. Both names of a change are claimed before it starts. No entry of its own: it is a Better Auth plugin.
 6. **`auth/recent-passkey`**: done in 0.9.0-beta.28, with a fast-check rule. No entry of its own either.
-7. **`auth/address-in-use`**
+7. **`auth/address-in-use`**: done in 0.9.0-beta.29. No entry of its own either.
 8. **`auth/server`**
 9. **`auth`**
 

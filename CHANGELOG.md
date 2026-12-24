@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.34
+
+- **`kit/products/effect`:** `copyProducts()` for build scripts: the products, the apps and their icons into the app's own files. When something fails, the copy from last time stays, and the build goes on. It replaces the script each app has of its own.
+  - `readProductsFeed()` refuses a feed without a single product: it would empty a footer.
+  - Its `fetch` option takes a test's own function without a cast.
+- **`kit/products`:** `parseCategoryNames(json)` reads the categories' names in other languages; `fetchProductsFeed()` and `readProductsFeed()` give them as `categories`.
+
 ## 0.9.0-beta.33
 
 - **`kit/auth`:** with a `bun:sqlite` database given to Better Auth directly and `usernameChanges` on, a new account without a username (every first Google sign-in, too) never got an answer, and neither did any request after it that needs the database. A connection pool could run out the same way. The preset now asks about held names in the sign-up's own transaction. Apps on `drizzleAdapter` without `transaction: true` weren't affected.

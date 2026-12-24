@@ -218,6 +218,7 @@ export const APP_STORE_PREFIXES: Readonly<Record<JgbAppStore, readonly string[]>
 }
 
 const MAX_APPS = 50
+const MAX_CATEGORIES = 50
 
 const isStore = (value: unknown): value is JgbAppStore => typeof value === 'string' && Object.hasOwn(APP_STORE_PREFIXES, value)
 
@@ -279,6 +280,24 @@ export function parseApps(feed: unknown): JgbStoreApp[] {
 export const otherApps = (apps: readonly JgbStoreApp[], currentProductId: string): JgbStoreApp[] =>
   apps.filter((app) => app.product !== currentProductId)
 
+/** The categories' names in other languages, by the English name products carry: `{ Games: { fr: 'Jeux' } }`. */
+export type JgbCategoryNames = Readonly<Record<string, Readonly<Record<string, string>>>>
+
+/** Reads the feed's optional `categories`. It never throws: an older feed gives none, and a malformed name is left out. */
+export function parseCategoryNames(feed: unknown): JgbCategoryNames {
+  const names: Record<string, Record<string, string>> = Object.create(null)
+  if (!isRecord(feed) || !isRecord(feed.categories)) return { ...names }
+  for (const [category, entry] of Object.entries(feed.categories).slice(0, MAX_CATEGORIES)) {
+    const translated = Object.entries(isRecord(entry) && isRecord(entry.names) ? entry.names : {}).slice(0, MAX_TAGLINES)
+    const good = translated.flatMap(([code, name]) => {
+      const text = optionalText(name, 40)
+      return text && /^[a-z]{2,3}$/.test(code) ? [[code, text] as const] : []
+    })
+    if (good.length > 0) names[category.slice(0, 40)] = Object.fromEntries(good)
+  }
+  return { ...names }
+}
+
 /** Products grouped by category, in the order categories first appear in the feed. */
 export function byCategory(products: readonly JgbProduct[]): { category: string; products: JgbProduct[] }[] {
   const groups = new Map<string, JgbProduct[]>()
@@ -339,12 +358,15 @@ export async function fetchProducts(options: FetchProductsOptions = {}): Promise
   return parseProductsFeed(await fetchFeed(options))
 }
 
+export type ProductsFeed = { products: JgbProduct[]; apps: JgbStoreApp[]; categories: JgbCategoryNames }
+
 /**
- * Reads the live feed and returns both sections: the websites (`products`, checked like
- * fetchProducts, so it throws the same way) and the apps live in a store (`apps`, from the optional
- * list: empty for an older feed, never a reason to throw).
+ * Reads the live feed and returns its sections: the websites (`products`, checked like
+ * fetchProducts, so it throws the same way), the apps live in a store (`apps`) and the categories'
+ * names in other languages (`categories`). The last two are optional: empty for an older feed, never
+ * a reason to throw.
  */
-export async function fetchProductsFeed(options: FetchProductsOptions = {}): Promise<{ products: JgbProduct[]; apps: JgbStoreApp[] }> {
+export async function fetchProductsFeed(options: FetchProductsOptions = {}): Promise<ProductsFeed> {
   const feed = await fetchFeed(options)
-  return { products: parseProductsFeed(feed), apps: parseApps(feed) }
+  return { products: parseProductsFeed(feed), apps: parseApps(feed), categories: parseCategoryNames(feed) }
 }

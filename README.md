@@ -607,8 +607,25 @@ const program = readProductsFeed().pipe(Effect.catch((error) => Effect.logWarnin
 ```
 
 - `readProductsFeed({ url?, timeout?, retries?, fetch? })` gives `{ products, apps }`, checked by the same code as `kit/products`, with the same limits. No answer, a slow one, a 429 or a 5xx is tried again, twice unless `retries` says otherwise.
+- A feed without a single product is refused: it would empty a footer. `categories` holds the categories' names in other languages (`{ Games: { fr: 'Jeux' } }`), for `kit/products` too.
 - Its errors have a type each: `ProductsUnreachable`, `ProductsTimeout`, `ProductsRefused` (with the `status`) and `ProductsInvalid`.
 - Never for a page or a phone, where Effect would weigh more than the feed: `kit/products` needs none.
+
+**In a build script** (Bun), `copyProducts` puts the products, the apps and their icons into the app's own files, so a page loads nothing from another site:
+
+```ts
+await Effect.runPromise(
+  copyProducts({
+    icons: 'public/jgb-products',
+    save: (list) => Bun.write('src/jgb-products.json', JSON.stringify(list, null, 2)),
+  }),
+)
+```
+
+- It never fails a build. When the feed can't be read, is empty, or `save` fails, the copy from last time stays and a warning says why. It gives whether the list was saved.
+- Each product and app has an `iconFile` (`musivo.svg`), or null when there is no icon to show. An icon that can't be copied keeps the one from last time.
+- Icons come from jgb.solutions only, as SVG or PNG, with the feed's time limit and more tries, up to 200 kB each. `icon(bytes, file)` can change one before it is saved, such as a smaller PNG.
+- `save` gets everything in the feed: the app leaves itself out (`otherProducts`, `otherApps`) and keeps only the fields it shows.
 
 Needs `effect`, exactly 4.2.2 (an optional peer dependency).
 

@@ -232,6 +232,17 @@ test("a change to one's own account counts on the address and on the account, an
   }
 })
 
+test('a name being checked and connecting Google count on the address and on the account too', async () => {
+  for (const run of [
+    (a: Accounts) => a.checkUsername({ username: 'ana.k' }),
+    (a: Accounts) => a.googleLinkUrl({ accountPath: '/account' }),
+  ]) {
+    const { accounts, keys } = site({ ...good, who: 'user' })
+    expect(await run(accounts)).toMatchObject({ ok: true })
+    expect(keys.map((key) => key.split('|')[0])).toEqual(['198.51.100.7', 'user:me'])
+  }
+})
+
 test('one count that is over is enough, whichever it is', async () => {
   for (const over of ['198.51.100.7', 'user:me']) {
     const { accounts, changed } = site({ ...good, who: 'user', over })

@@ -6,7 +6,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 - **`kit/auth/server`** runs on Effect inside. Same functions and codes, nothing to change in an app.
   - A refused `googleStartUrl`, `googleLinkUrl`, `connectGoogleAddress` or `newGoogleAddressAccount` now has the type `AuthResult`'s refusal has: `retryAfter` is optional.
-  - When the app's own `headers()` throws an `APIError`, it is always thrown on. Some functions used to answer its code.
+  - When the app's own `headers()` or `auth()` throws an `APIError`, it is always thrown on. Some functions used to answer a code.
 
 ## 0.9.0-beta.30
 

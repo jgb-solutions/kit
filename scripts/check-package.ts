@@ -79,7 +79,8 @@ const IMPORTS: Record<string, readonly string[]> = {
  * added here on purpose, never by the way.
  */
 const EFFECT: readonly string[] = ['./products/effect']
-const isEffect = (specifier: string) => packageOf(specifier) === 'effect' || specifier.startsWith('@effect/')
+/** Effect itself, or one of this package's own Effect entries by its path. */
+const isEffect = (specifier: string) => /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier)
 const OPTIONAL_PEERS = [
   'better-auth',
   '@better-auth/passkey',

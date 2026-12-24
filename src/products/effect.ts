@@ -46,16 +46,35 @@ const mayPass = (error: ProductsError): boolean => {
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const invalid = (message: string) => new ProductsInvalid({ message })
 
+/** The body as text, or null once it is over the limit: no more than that is ever kept in memory. */
+async function readBody(body: ReadableStream<Uint8Array>): Promise<string | null> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return text + decoder.decode()
+    size += value.byteLength
+    if (size > MAX_BYTES) {
+      reader.cancel().catch(() => {})
+      return null
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+}
+
 /** One request, its answer's body read too: a cancelled Effect stops both. No body for a status other than 200, or one that is too large. */
 async function request(url: string, fetchImpl: typeof fetch, signal: AbortSignal): Promise<{ status: number; body: string | null }> {
   // 'manual', never 'error': fetchFeed in feed.ts says why.
   const response = await fetchImpl(url, { headers: { accept: 'application/json' }, redirect: 'manual', signal })
-  if (response.status !== 200 || Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) {
-    await response.body?.cancel()
-    return { status: response.status, body: null }
+  const { status, body } = response
+  if (status !== 200 || Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) {
+    // Not waited for: a body that can't be let go must not hide the answer.
+    body?.cancel().catch(() => {})
+    return { status, body: null }
   }
-  const body = await response.text()
-  return { status: 200, body: body.length > MAX_BYTES ? null : body }
+  return { status, body: body ? await readBody(body) : '' }
 }
 
 const readOnce = Effect.fnUntraced(function* (url: string, fetchImpl: typeof fetch): Effect.fn.Return<ProductsFeed, ProductsError> {

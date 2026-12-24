@@ -52,6 +52,7 @@ describe('readProductsFeed', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]?.url).toBe('https://jgb.solutions/products.json')
     expect(seen[0]?.init?.redirect).toBe('manual')
+    expect(new Headers(seen[0]?.init?.headers).get('accept')).toBe('application/json')
   })
 
   test.each([
@@ -77,6 +78,28 @@ describe('readProductsFeed', () => {
         yield* TestClock.adjust('1 second')
         yield* Fiber.join(fiber)
         expect(seen).toHaveLength(2)
+      }).pipe(Effect.provide(TestClock.layer())),
+    )
+  })
+
+  test('waits longer before the last try', async () => {
+    const { fetch, seen } = answers(broken)
+    const turn = Effect.promise(() => Bun.sleep(5))
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(Effect.flip(readProductsFeed({ fetch })), { startImmediately: true })
+        yield* turn
+        // 300 ms, 20% more at most.
+        yield* TestClock.adjust('361 millis')
+        yield* turn
+        expect(seen).toHaveLength(2)
+        // 600 ms, 20% less at most, counted from the second try, which came 1 to 121 ms before now.
+        yield* TestClock.adjust('350 millis')
+        yield* turn
+        expect(seen).toHaveLength(2)
+        yield* TestClock.adjust('400 millis')
+        yield* Fiber.join(fiber)
+        expect(seen).toHaveLength(3)
       }).pipe(Effect.provide(TestClock.layer())),
     )
   })
@@ -119,6 +142,73 @@ describe('readProductsFeed', () => {
     const { fetch, seen } = answers(hanging)
     expect((await failure(readProductsFeed({ fetch, retries: 0 })))._tag).toBe('ProductsTimeout')
     expect(seen[0]?.init?.signal?.aborted).toBe(true)
+  })
+
+  test('keeps to the time it is given', async () => {
+    const { fetch, seen } = answers(hanging)
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(Effect.flip(readProductsFeed({ fetch, retries: 0, timeout: '1 second' })), {
+          startImmediately: true,
+        })
+        yield* Effect.promise(() => Bun.sleep(5))
+        yield* TestClock.adjust('900 millis')
+        expect(seen[0]?.init?.signal?.aborted).toBe(false)
+        yield* TestClock.adjust('200 millis')
+        expect((yield* Fiber.join(fiber))._tag).toBe('ProductsTimeout')
+      }).pipe(Effect.provide(TestClock.layer())),
+    )
+  })
+
+  test.each([
+    ['lets go of the body', () => {}],
+    ['a body that fails as it is let go', () => Promise.reject(new Error('cancel failed'))],
+    ['a body that never lets go', () => new Promise<void>(() => {})],
+  ])('a refused answer: %s', async (_, cancel) => {
+    for (const init of [{ status: 404 }, { status: 302 }, { headers: { 'content-length': '900000' } }]) {
+      let cancelled = 0
+      const body = () =>
+        new ReadableStream({
+          cancel() {
+            cancelled++
+            return cancel()
+          },
+        })
+      const { fetch, seen } = answers(() => new Response(body(), init))
+      expect((await failure(readProductsFeed({ fetch })))._tag).toBe('status' in init ? 'ProductsRefused' : 'ProductsInvalid')
+      expect(seen).toHaveLength(1)
+      expect(cancelled).toBe(1)
+    }
+  })
+
+  test('stops reading a body with no end once it is over the limit', async () => {
+    let sent = 0
+    const endless = () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            sent += 64 * 1024
+            controller.enqueue(new Uint8Array(64 * 1024).fill(32))
+          },
+        }),
+      )
+    expect((await failure(readProductsFeed({ fetch: answers(endless).fetch }))).message).toMatch(/too large/)
+    expect(sent).toBeLessThan(1024 * 1024)
+  })
+
+  test('reads letters cut in two between two parts of the answer', async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, products: [{ ...product, name: 'Çà et là' }] }))
+    const parts = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const byte of bytes) controller.enqueue(new Uint8Array([byte]))
+            controller.close()
+          },
+        }),
+      )
+    const feed = await Effect.runPromise(readProductsFeed({ fetch: answers(parts).fetch }))
+    expect(feed.products[0]?.name).toBe('Çà et là')
   })
 
   test('a caller that stops waiting stops the request, and no other follows', async () => {

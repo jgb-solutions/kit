@@ -22,7 +22,7 @@ const LEFT: Record<string, number> = {
   'src/admin/forms/People.tsx': 1,
   'src/admin/shell/AdminShell.tsx': 1,
   'src/admin/ui/Avatar.tsx': 6,
-  'src/auth.ts': 3,
+  'src/auth.ts': 2,
   'src/auth/browser.ts': 1,
   'src/auth/server.ts': 1,
   'src/search/box.ts': 1,

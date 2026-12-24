@@ -157,6 +157,8 @@ test('counterRateLimit: a store that never answers holds a sign-in for two secon
     )
     expect(answers).toEqual({ early: undefined, allowed: { allowed: true, retryAfter: null }, second: { allowed: false, retryAfter: 60 } })
     expect(warn).toHaveBeenCalledTimes(2)
+    // Text, never the error itself: a client may hang its command on it
+    expect(warn.mock.calls[0]).toEqual(['auth rate limit: store unavailable, counting in memory', 'Error: no answer in time'])
   } finally {
     warn.mockRestore()
   }

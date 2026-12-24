@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, mock, spyOn, test } from 'bun:test'
 import { counterRateLimit } from '../auth'
 import { evalWithFallback, RATE_LIMIT_SCRIPT_FALLBACK, redisCounterStore } from './redis'
 
@@ -94,6 +94,9 @@ describe('redisCounterStore, in one step', () => {
     for (const answer of ['12', 12n]) expect(await redisCounterStore(new Calls(answer)).incr('a', 60)).toBe(12)
     for (const answer of [null, undefined, '', 'OK', [1]])
       await expect(redisCounterStore(new Calls(answer)).incr('a', 60)).rejects.toThrow(/not a count/)
+    const expire = mock(async () => 1)
+    expect(await redisCounterStore({ incr: async () => JSON.parse('"1"'), expire }).incr('a', 60)).toBe(1)
+    expect(expire).toHaveBeenCalledWith('a', 60)
   })
 })
 

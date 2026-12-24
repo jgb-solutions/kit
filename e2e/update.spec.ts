@@ -149,6 +149,29 @@ for (const [name, site] of Object.entries(SITES))
       await expect(tab.heading).toHaveText('Home')
     })
 
+    // Only SvelteKit's pages come drawn by the server here.
+    if (name === 'SvelteKit')
+      test('Back, pressed while the new version is on screen but its code is still loading', async ({ tab }) => {
+        await tab.song('two').click()
+        await expect(tab.heading).toHaveText('Song two, from a')
+        await tab.deploy('b')
+        let letGo = () => {}
+        const held = new Promise<void>((resolve) => (letGo = resolve))
+        await tab.page.route(/\/immutable\/entry\/start/, async (route) => {
+          await held
+          await route.fallback()
+        })
+        await tab.song('one').click()
+        await expect(tab.heading).toHaveText('Song one, from b')
+        await tab.page.evaluate(() => history.back())
+        await expect(tab.page).toHaveURL(`${tab.site}/song/two`)
+        letGo()
+        await expect(tab.heading).toHaveText('Song two, from b')
+        await expect.poll(() => tab.views()).toEqual(['/song/two'])
+        await tab.page.goBack()
+        await expect(tab.heading).toHaveText('Home')
+      })
+
     test('it looks at most once a minute', async ({ tab }) => {
       let looks = 0
       tab.page.on('request', (request) => void (request.url().includes('/version.json?') && looks++))

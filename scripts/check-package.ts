@@ -92,9 +92,11 @@ const EFFECT: readonly string[] = [
   './speed/client',
   './speed/client/effect',
 ]
-/** Effect itself, or one of this package's own Effect entries, by its path or its name. */
+/** Effect itself, or an `…/effect` entry: what types may not show. */
+const namesEffect = (specifier: string) => /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier)
+/** What brings Effect's code with it: also this package's own entries that run on it, by their path or their name. */
 const isEffect = (specifier: string) =>
-  /(^|\/)effect(\.js)?$|^effect\/|^@effect\//.test(specifier) ||
+  namesEffect(specifier) ||
   EFFECT.some((entry) => /^(\.|@jgb-solutions\/kit\/)/.test(specifier) && specifier.replace(/\.[jt]s$/, '').endsWith(entry.slice(1)))
 const OPTIONAL_PEERS = [
   'better-auth',
@@ -194,7 +196,8 @@ const plainTypes = new Set(
 )
 for (const file of new Bun.Glob('dist/**/*.{js,ts,svelte}').scanSync()) {
   if (file.endsWith('.d.ts') ? !plainTypes.has(file) : effectFiles.has(file)) continue
-  if (importsOf(file).some(isEffect)) problems.push(`${file}: imports Effect, which only server entries may`)
+  if (importsOf(file).some(file.endsWith('.d.ts') ? namesEffect : isEffect))
+    problems.push(`${file}: imports Effect, which only server entries may`)
 }
 
 // kit/search/react: its two files, with the production JSX runtime.

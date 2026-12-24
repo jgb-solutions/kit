@@ -33,9 +33,9 @@ const FILES: Record<string, readonly string[]> = { './search/react': ['../../sea
 const IMPORTS: Record<string, readonly string[]> = {
   './access': ['jose', 'effect'],
   './access/effect': ['jose', 'effect'],
-  './auth': ['better-auth', '@better-auth/passkey'],
+  './auth': ['better-auth', '@better-auth/passkey', 'effect'],
   './auth/bun': [],
-  './auth/server': ['better-auth', '@better-auth/passkey'],
+  './auth/server': ['better-auth', '@better-auth/passkey', 'effect'],
   './auth/cache': [],
   './auth/browser': [],
   './auth/versions': [],
@@ -84,6 +84,8 @@ const IMPORTS: Record<string, readonly string[]> = {
 const EFFECT: readonly string[] = [
   './access',
   './access/effect',
+  './auth',
+  './auth/server',
   './products/effect',
   './speed',
   './speed/effect',

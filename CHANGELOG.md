@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.27
+
+- **`kit/auth` and `kit/auth/server` need `effect` 4.2.2** (an optional peer dependency): add it before you take this version. Username changes run on Effect inside. Same options, answers and table.
+  - The name someone leaves is held for them before it is free. It was held just after, so for a moment somebody else could take it.
+  - A change that fails at the last moment doesn't count as the month's change.
+- **`kit/speed`:** a cancelled call frees the circuit breaker's trial only when it is the trial.
+
 ## 0.9.0-beta.26
 
 - **`kit/speed` and `kit/speed/client` run on Effect inside, and need `effect` 4.2.2** (an optional peer dependency): add it before you take this version. Same functions and types. What changes:

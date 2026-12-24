@@ -2,7 +2,7 @@
  * Checks what would be published, before every publish (prepublishOnly) and in CI:
  * - every subpath export's JavaScript and types exist, and each module loads with its named exports;
  * - each module imports only what it may (IMPORTS below): `access` jose and Effect, `auth/rules`, `auth/browser`, `auth/versions`,
- *   `auth/cache`, `auth/redis` and `auth/expo` nothing, so an app using only those never needs Better Auth or oRPC installed;
+ *   `auth/cache` and `auth/expo` nothing, `auth/redis` Effect, so an app using only those never needs Better Auth or oRPC installed;
  * - kit/account imports React alone, kit/account/native React, React Native and react-native-svg; its
  *   stylesheet stays scoped to .jac-…;
  * - kit/admin imports React alone (react, react/jsx-runtime: production JSX), exports its components,
@@ -39,7 +39,7 @@ const IMPORTS: Record<string, readonly string[]> = {
   './auth/cache': [],
   './auth/browser': [],
   './auth/versions': [],
-  './auth/redis': [],
+  './auth/redis': ['effect'],
   './auth/orpc': ['@orpc/server'],
   './auth/rules': [],
   './auth/address-text': [],
@@ -85,6 +85,7 @@ const EFFECT: readonly string[] = [
   './access',
   './access/effect',
   './auth',
+  './auth/redis',
   './auth/server',
   './products/effect',
   './speed',

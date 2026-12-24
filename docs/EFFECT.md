@@ -71,7 +71,7 @@ Each pull request shows, before and after: speed, a Worker's size and start-up t
 1. **The checks** above, and the counts of today. No module moves.
 2. **`products/feed`**, first: the smallest, and an app on Effect can use it at once in its build script.
 3. **`access`**: done in 0.9.0-beta.25. Without `Schema`: `jose` checks the token, and only two of its fields are read.
-4. **`speed`**: errors and circuit breaker, then the two clients.
+4. **`speed`**: done in 0.9.0-beta.26, both clients. Without `Schema`: Connect and the OpenAPI types read the answers, and the few fields used are checked.
 5. **`auth/usernames`**
 6. **`auth/recent-passkey`**
 7. **`auth/address-in-use`**

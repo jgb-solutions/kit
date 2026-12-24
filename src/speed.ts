@@ -12,7 +12,7 @@
  *   const cards = createSocialCardsClient({ url: env.SPEED_URL, token: env.SPEED_TOKEN })
  *   const image = await cards.getCardOr({ locale: 'en', page: { title: 'Animals' } }, { url: 'https://example.com/og.png' })
  *
- * Needs @connectrpc/connect, @connectrpc/connect-web and @bufbuild/protobuf (optional peers). See docs/speed.md.
+ * Needs @connectrpc/connect, @connectrpc/connect-web, @bufbuild/protobuf and effect (optional peers). See docs/speed.md.
  */
 export { SpeedError, type SpeedErrorCode } from './speed/errors'
 export {

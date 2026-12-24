@@ -116,7 +116,11 @@ const checkDisplay = (body: unknown, username: string): Effect.Effect<void, Refu
 }
 
 /** Usernames another account holds right now, of these (lower case). */
-export const heldByOthers = Effect.fnUntraced(function* (adapter: Adapter, usernames: readonly string[], exceptUserId: string | null) {
+export const heldByOthers = Effect.fnUntraced(function* (
+  adapter: Pick<Adapter, 'findMany'>,
+  usernames: readonly string[],
+  exceptUserId: string | null,
+) {
   if (usernames.length === 0) return new Set<string>()
   const now = new Date(yield* Clock.currentTimeMillis)
   const rows = yield* Effect.promise(() =>

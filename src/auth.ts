@@ -15,6 +15,7 @@
  */
 import { passkey } from '@better-auth/passkey'
 import type { AuthContext, BetterAuthOptions, BetterAuthPlugin, BetterAuthRateLimitStorage } from 'better-auth'
+import { getCurrentAdapter } from 'better-auth'
 import { APIError, createAuthEndpoint, createAuthMiddleware } from 'better-auth/api'
 import { admin, type AdminOptions } from 'better-auth/plugins/admin'
 import { bearer } from 'better-auth/plugins/bearer'
@@ -657,7 +658,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       ? addressInUse({ signUp: settings.signUp, storage: counts, ...(settings.rateLimit ? { countSignIn } : {}) })
       : null
   /** Of these names, the ones used by an account, reserved, or held by someone who left them. */
-  const taken = Effect.fnUntraced(function* (names: string[], adapter: Adapter | null) {
+  const taken = Effect.fnUntraced(function* (names: string[], adapter: Pick<Adapter, 'findMany'> | null) {
     const used = yield* Effect.promise(async () => input.takenUsernames(names))
     const held = input.usernameChanges && adapter ? yield* heldByOthers(adapter, names, null) : []
     return new Set([...used, ...held, ...names.filter((name) => isReservedUsername(name, input.reservedUsernames ?? []))])
@@ -707,7 +708,8 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
               role: roleForNewUser(user, settings.adminEmails, input.admin.defaultRole, input.admin.adminRoles[0] ?? 'admin'),
             }
             if (typeof data.username !== 'string' || !data.username) {
-              const adapter = ctx ? (ctx.context.adapter as Adapter) : null
+              // In the sign-up's own transaction: a database with one connection answers nobody else until it is over
+              const adapter = ctx ? await getCurrentAdapter(ctx.context.adapter as Adapter) : null
               const name = await settle(
                 findFree(user.name, (names) => taken(names, adapter), input.usernameFallback, input.reservedUsernames),
               )

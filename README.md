@@ -180,7 +180,9 @@ CDN cache keys ignore cookies, so a signed-in page stored once reaches the next 
 
 #### `kit/auth/redis`: counters in Redis or a compatible store
 
-`redisCounterStore(redis, 'app:')` is a counter store for `counterRateLimit`, with any client that has `incr` and `expire` (Bun's `RedisClient`, ioredis). For oRPC's Redis limiter, `evalWithFallback(() => redis.send('EVAL', …))` answers `RATE_LIMIT_SCRIPT_FALLBACK` (`[1, 0, 0]`: allowed, nothing counted) while the store is away. From oRPC 2.0.0-beta.53 the old `[0, 0]` reads as refused, and every call failed.
+`redisCounterStore(redis, 'app:')` is a counter store for `counterRateLimit`, with any client that has `incr` and `expire`. With Bun's `RedisClient` and ioredis, a count and its expiry are one step (a script, by `EVAL`); with another client they are two. When the store fails or takes more than two seconds, `incr` throws, and `counterRateLimit` counts in memory. For oRPC's Redis limiter, `evalWithFallback(() => redis.send('EVAL', …))` answers `RATE_LIMIT_SCRIPT_FALLBACK` (`[1, 0, 0]`: allowed, nothing counted) when the store fails or takes more than two seconds. From oRPC 2.0.0-beta.53 the old `[0, 0]` reads as refused, and every call failed.
+
+Needs `effect`, exactly 4.2.2 (an optional peer dependency).
 
 #### `kit/auth/browser`: passkeys and pending actions in the website
 

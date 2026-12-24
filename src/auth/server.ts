@@ -44,7 +44,8 @@ const attempt = <A>(action: () => A | Promise<A>): Effect.Effect<A, Refused> =>
     Effect.catch(({ error }) => (error instanceof APIError ? refuse(String(error.body?.code ?? error.status)) : Effect.die(error))),
   )
 
-const done = { ok: true } as const
+/** A new one for each answer: an app may add to it. */
+const done = () => ({ ok: true }) as const
 /** What this module's functions give: the answer, or the code. */
 const answer = <A extends { ok: boolean }>(work: Effect.Effect<A, Refused>): Promise<A | No> =>
   settle(
@@ -54,7 +55,7 @@ const answer = <A extends { ok: boolean }>(work: Effect.Effect<A, Refused>): Pro
   )
 
 /** Runs a Better Auth call: its APIError becomes `{ ok: false, code }`; any other error is thrown on. */
-export const authResult = (action: () => Promise<unknown>): Promise<AuthResult> => answer(Effect.as(attempt(action), done))
+export const authResult = (action: () => Promise<unknown>): Promise<AuthResult> => answer(Effect.map(attempt(action), done))
 
 /** Codes this module answers with besides Better Auth's own. */
 export const AUTH_SERVER_CODES = {
@@ -282,7 +283,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     if (admin.id === userId) return yield* refuse(AUTH_SERVER_CODES.self)
     const { auth, headers } = yield* request
     yield* attempt(() => action(auth, headers))
-    return done
+    return done()
   })
 
   /** What a passkey sign-in in this session allows. Nothing, without standardAuthOptions' rules. */
@@ -306,8 +307,9 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     return next ? { ok: true as const, redirect: next.redirect } : yield* refuse(ADDRESS_CODES.expired)
   })
 
-  const connectGoogleAddress = Effect.fnUntraced(function* ({ password }: { password?: string | undefined }) {
+  const connectGoogleAddress = Effect.fnUntraced(function* (input: { password?: string | undefined }) {
     yield* limited('/google-address/connect')
+    const { password } = input
     return yield* answered((auth, headers) => auth.googleAddressConnect?.({ body: password === undefined ? {} : { password }, headers }))
   })
 
@@ -328,7 +330,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
         ? auth.signInEmail({ body: { email: login, password: input.password }, headers })
         : auth.signInUsername({ body: { username: login, password: input.password }, headers }),
     )
-    return done
+    return done()
   })
 
   type SignUp = { username: string; password: string; email?: string | undefined; name?: string | undefined }
@@ -339,7 +341,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     const email = input.email || placeholderEmail(config.randomId)
     const body = { name: input.name || input.username, username: input.username, email, password: input.password }
     yield* attempt(() => auth.signUpEmail({ body, headers }))
-    return done
+    return done()
   })
 
   /** A change to the signed-in person's own account, counted on their address and on the account. */
@@ -351,7 +353,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     yield* limited(path, [`user:${me.id}`])
     const { auth, headers } = yield* request
     yield* attempt(() => action(auth, headers))
-    return done
+    return done()
   })
 
   const newPassword = Effect.fnUntraced(function* (input: { newPassword: string }) {
@@ -360,7 +362,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     const { auth, headers } = yield* request
     if (!auth.newPasswordByPasskey) return yield* refuse(PASSKEY_CODES.required)
     yield* attempt(() => auth.newPasswordByPasskey?.({ body: { newPassword: input.newPassword }, headers }))
-    return done
+    return done()
   })
 
   const checkUsername = Effect.fnUntraced(function* (input: { username: string }): Effect.fn.Return<UsernameCheck, Refused> {
@@ -405,20 +407,22 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     return yield* googleUrl(() => auth.signInSocial({ body, headers }))
   })
 
-  const googleLinkUrl = Effect.fnUntraced(function* ({ accountPath }: { accountPath: string }) {
+  const googleLinkUrl = Effect.fnUntraced(function* (input: { accountPath: string }) {
     const me = yield* signedInCached
     yield* limited('/sign-in/social', [`user:${me.id}`])
+    const { accountPath } = input
     const { auth, headers } = yield* request
     const body = { provider: 'google' as const, callbackURL: `${accountPath}?connected=google`, errorCallbackURL: accountPath }
     return yield* googleUrl(() => auth.linkSocialAccount({ body, headers }))
   })
 
-  const deleteOwnAccount = Effect.fnUntraced(function* ({ password }: { password?: string | undefined }) {
+  const deleteOwnAccount = Effect.fnUntraced(function* (input: { password?: string | undefined }) {
     const { auth, headers } = yield* request
     const current = yield* ask(() => auth.getSession({ headers, query: { disableCookieCache: true } }))
     const me = toAuthUser(current?.user, config.roleOf)
     if (!current || !me) return yield* refuse(AUTH_SERVER_CODES.unauthorized)
     yield* limited('/delete-user', [`user:${me.id}`])
+    let { password } = input
     if ((yield* signInMethods).password) {
       if (!password && !(yield* passkeyState).recent) return yield* refuse(AUTH_SERVER_CODES.passwordRequired)
     } else {
@@ -427,7 +431,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
       password = undefined
     }
     yield* attempt(() => auth.deleteUser({ body: password ? { password } : {}, headers }))
-    return done
+    return done()
   })
 
   type UserList = { page: number; pageSize: number; search?: string | undefined }
@@ -465,7 +469,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
      * database, skipping Better Auth's 5-minute cookie cache: after a change to the name or username, or
      * for a check that must see a ban at once.
      */
-    viewer: (options: { fresh?: boolean } = {}): Promise<AuthUser<Role> | null> => settle(options.fresh ? freshViewer : cachedViewer),
+    viewer: async (options: { fresh?: boolean } = {}): Promise<AuthUser<Role> | null> => settle(options.fresh ? freshViewer : cachedViewer),
 
     /** How the signed-in person signs in: with a password (Better Auth's "credential") and/or Google. */
     signInMethods: (): Promise<{ password: boolean; google: boolean }> => settle(signInMethods),
@@ -489,7 +493,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
 
     addressNoticeSeen: (): Promise<AuthResult> =>
       answer(
-        Effect.as(
+        Effect.map(
           Effect.flatMap(request, ({ auth, headers }) => attempt(async () => auth.addressNoticeSeen?.({ headers }))),
           done,
         ),
@@ -503,7 +507,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
 
     signOut: (): Promise<AuthResult> =>
       answer(
-        Effect.as(
+        Effect.map(
           Effect.flatMap(request, ({ auth, headers }) => attempt(() => auth.signOut({ headers }))),
           done,
         ),
@@ -570,7 +574,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
      */
     removePasskey: (id: string): Promise<AuthResult> =>
       answer(
-        Effect.as(
+        Effect.map(
           Effect.flatMap(request, ({ auth, headers }) => attempt(() => auth.deletePasskey({ body: { id }, headers }))),
           done,
         ),
@@ -627,7 +631,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
        * A new random password for someone who forgot theirs (no reset emails): the admin passes it on
        * privately; shown once. Their sessions end, so only the new password signs in.
        */
-      resetPassword: (input: { userId: string }): Promise<{ ok: true; password: string } | { ok: false; code: string }> => {
+      resetPassword: async (input: { userId: string }): Promise<{ ok: true; password: string } | { ok: false; code: string }> => {
         const password = temporaryPassword()
         const reset = onOther(input.userId, async (auth, headers) => {
           await auth.setUserPassword({ body: { userId: input.userId, newPassword: password }, headers })

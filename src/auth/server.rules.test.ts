@@ -2,11 +2,11 @@
  * What the account functions promise, whatever Better Auth, the app or the counter does: Better Auth's no is a code, anything else that
  * breaks comes out as the very same error, and nobody who isn't signed in, or who tried too often, gets to the change itself.
  */
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, setSystemTime, test } from 'bun:test'
 import { APIError } from 'better-auth/api'
 import * as fc from 'fast-check'
 import { defineRoles } from './rules'
-import { AUTH_SERVER_CODES, type AuthApi, authServer } from './server'
+import { AUTH_SERVER_CODES, type AuthApi, authResult, authServer } from './server'
 
 const { roleOf, canOpenAdmin } = defineRoles({ roles: ['user', 'admin'], defaultRole: 'user', adminPanel: ['admin'] })
 type Role = 'user' | 'admin'
@@ -16,6 +16,15 @@ const PEOPLE = {
   suspended: { role: 'admin', banned: true },
   admin: { role: 'admin', banned: false },
 } as const
+/** The clock stands still, so a session's age is exact. */
+const NOW = 1_800_000_000_000
+beforeAll(() => {
+  setSystemTime(NOW)
+})
+afterAll(() => {
+  setSystemTime()
+})
+
 type Does = 'works' | 'says no' | 'breaks' | 'breaks at once'
 
 type World = {
@@ -24,13 +33,20 @@ type World = {
   reads: Does
   counter: 'allows' | 'refuses' | 'breaks'
   password: boolean
-  old: boolean
+  /** How long ago they signed in, in ms. */
+  age: number
+  /** The one count that is over. */
+  over?: string
 }
 
-function site({ who, changes, reads, counter, password, old }: World) {
+function site({ who, changes, reads, counter, password, age, over }: World) {
   const broken = [new Error('disk full'), { odd: true }, 'text'].map((error) => ({ error }))
   const thrown = new Set<unknown>()
   const changed: string[] = []
+  /** What Better Auth was sent, the counter's keys, and how each session was read. */
+  const sent: Record<string, unknown> = {}
+  const keys: string[] = []
+  const reading: string[] = []
   const breaks = (at: number) => {
     const { error } = broken[at % broken.length] ?? { error: null }
     thrown.add(error)
@@ -38,8 +54,11 @@ function site({ who, changes, reads, counter, password, old }: World) {
   }
   const call =
     <T>(does: Does, value: T, note?: string) =>
-    (): Promise<T> => {
-      if (note) changed.push(note)
+    (input?: unknown): Promise<T> => {
+      if (note) {
+        changed.push(note)
+        sent[note] = input
+      }
       if (does === 'breaks at once') throw breaks(1)
       return (async () => {
         if (does === 'breaks') throw breaks(0)
@@ -49,9 +68,12 @@ function site({ who, changes, reads, counter, password, old }: World) {
     }
   const person = PEOPLE[who]
   const user = person && { id: 'me', name: 'Ana', username: 'ana', email: 'ana@example.com', ...person }
-  const session = user && { user, session: { createdAt: new Date(Date.now() - (old ? 3_600_000 : 1000)) } }
+  const session = user && { user, session: { createdAt: new Date(NOW - age) } }
   // Better Auth never says no here, and a session that can't be read is another test
-  const getSession = async () => session
+  const getSession: AuthApi<Role>['getSession'] = async ({ query }) => {
+    reading.push(query?.disableCookieCache ? 'fresh' : 'cached')
+    return session
+  }
   const api: AuthApi<Role> = {
     getSession,
     signInEmail: call(changes, {}, 'signInEmail'),
@@ -74,6 +96,10 @@ function site({ who, changes, reads, counter, password, old }: World) {
     unbanUser: call(changes, {}, 'unbanUser'),
     setUserPassword: call(changes, {}, 'setUserPassword'),
     revokeUserSessions: call(changes, {}, 'revokeUserSessions'),
+    recentPasskeySignIn: async () => ({ recent: false, code: 'PASSKEY_SIGN_IN_REQUIRED' }),
+    newPasswordByPasskey: call(changes, {}, 'newPasswordByPasskey'),
+    googleAddressConnect: call(changes, { redirect: '/' }, 'googleAddressConnect'),
+    googleAddressNew: call(changes, { redirect: '/' }, 'googleAddressNew'),
   }
   const accounts = authServer({
     auth: () => ({ api, options: {} }),
@@ -82,14 +108,16 @@ function site({ who, changes, reads, counter, password, old }: World) {
     canOpenAdmin,
     rateLimit: {
       storage: {
-        consume: async () => {
+        consume: async (key) => {
+          keys.push(key)
           if (counter === 'breaks') throw breaks(2)
-          return { allowed: counter === 'allows', retryAfter: counter === 'allows' ? null : 42 }
+          const allowed = over ? !key.startsWith(over) : counter === 'allows'
+          return { allowed, retryAfter: allowed ? null : 42 }
         },
       },
     },
   })
-  return { accounts, thrown, changed }
+  return { accounts, thrown, changed, sent, keys, reading }
 }
 type Accounts = ReturnType<typeof site>['accounts']
 
@@ -102,6 +130,10 @@ const ACTIONS: Record<string, { run: (accounts: Accounts) => Promise<unknown>; n
   googleStartUrl: { run: (a) => a.googleStartUrl({ home: '/', signInPath: '/sign-in' }), counted: true },
   googleLinkUrl: { run: (a) => a.googleLinkUrl({ accountPath: '/account' }), needs: 'person', counted: true },
   changePassword: { run: (a) => a.changePassword({ currentPassword: 'x', newPassword: 'y' }), needs: 'person', counted: true },
+  newPassword: { run: (a) => a.newPassword({ newPassword: 'y' }), needs: 'person', counted: true },
+  connectGoogleAddress: { run: (a) => a.connectGoogleAddress({ password: 'x' }), counted: true },
+  newGoogleAddressAccount: { run: (a) => a.newGoogleAddressAccount(), counted: true },
+  removePasskey: { run: (a) => a.removePasskey('p'), counted: false },
   setFirstPassword: { run: (a) => a.setFirstPassword({ newPassword: 'y' }), needs: 'person', counted: true },
   changeUsername: { run: (a) => a.changeUsername({ username: 'ana.k' }), needs: 'person', counted: true },
   deleteOwnAccount: { run: (a) => a.deleteOwnAccount({ password: 'x' }), needs: 'person', counted: true },
@@ -119,7 +151,7 @@ const world = fc.record({
   reads: does,
   counter: fc.constantFrom('allows', 'allows', 'refuses', 'breaks'),
   password: fc.boolean(),
-  old: fc.boolean(),
+  age: fc.constantFrom(1000, 299_999, 300_000, 3_600_000),
 })
 
 test('a code, or the same error; and no change by somebody who may not, or tried too often', async () => {
@@ -157,6 +189,8 @@ test('a code, or the same error; and no change by somebody who may not, or tried
   )
 })
 
+const good = { changes: 'works', reads: 'works', counter: 'allows', password: true, age: 1000 } as const
+
 test('an admin never acts on their own account', async () => {
   for (const run of [
     (a: Accounts) => a.admin.setRole({ userId: 'me', role: 'user' }),
@@ -164,18 +198,75 @@ test('an admin never acts on their own account', async () => {
     (a: Accounts) => a.admin.unban({ userId: 'me' }),
     (a: Accounts) => a.admin.resetPassword({ userId: 'me' }),
   ]) {
-    const { accounts, changed } = site({ who: 'admin', changes: 'works', reads: 'works', counter: 'allows', password: true, old: false })
+    const { accounts, changed } = site({ ...good, who: 'admin' })
     expect(await run(accounts)).toEqual({ ok: false, code: AUTH_SERVER_CODES.self })
     expect(changed).toEqual([])
   }
 })
 
-test('without a password, an account is deleted only right after a sign-in', async () => {
-  for (const old of [false, true]) {
-    const { accounts, changed } = site({ who: 'user', changes: 'works', reads: 'works', counter: 'allows', password: false, old })
+test('without a password, an account is deleted only within 5 minutes of a sign-in, and what was typed is not passed on', async () => {
+  for (const age of [299_999, 300_000]) {
+    const { accounts, changed, sent } = site({ ...good, who: 'user', password: false, age })
+    const soon = age < 300_000
     expect(await accounts.deleteOwnAccount({ password: 'anything' })).toEqual(
-      old ? { ok: false, code: AUTH_SERVER_CODES.reauthRequired } : { ok: true },
+      soon ? { ok: true } : { ok: false, code: AUTH_SERVER_CODES.reauthRequired },
     )
-    expect(changed).toEqual(old ? [] : ['deleteUser'])
+    expect(changed).toEqual(soon ? ['deleteUser'] : [])
+    if (soon) expect(sent.deleteUser).toEqual({ body: {}, headers: expect.anything() })
   }
+})
+
+test('with a password, an account is deleted only by giving it', async () => {
+  const { accounts, changed } = site({ ...good, who: 'user' })
+  expect(await accounts.deleteOwnAccount({})).toEqual({ ok: false, code: AUTH_SERVER_CODES.passwordRequired })
+  expect(changed).toEqual([])
+  expect(await accounts.deleteOwnAccount({ password: 'x' })).toEqual({ ok: true })
+})
+
+test("a change to one's own account counts on the address and on the account, and reads the session from the database", async () => {
+  for (const name of ['changePassword', 'newPassword', 'setFirstPassword', 'changeUsername', 'deleteOwnAccount']) {
+    const { accounts, keys, reading } = site({ ...good, who: 'user' })
+    await ACTIONS[name]?.run(accounts)
+    expect({ name, keys: keys.map((key) => key.split('|')[0]) }).toEqual({ name, keys: ['198.51.100.7', 'user:me'] })
+    expect({ name, reading: [...new Set(reading)] }).toEqual({ name, reading: ['fresh'] })
+  }
+})
+
+test('one count that is over is enough, whichever it is', async () => {
+  for (const over of ['198.51.100.7', 'user:me']) {
+    const { accounts, changed } = site({ ...good, who: 'user', over })
+    expect(await accounts.changePassword({ currentPassword: 'x', newPassword: 'y' })).toEqual({
+      ok: false,
+      code: AUTH_SERVER_CODES.tooManyRequests,
+      retryAfter: 42,
+    })
+    expect(changed).toEqual([])
+  }
+})
+
+test('an admin is read from the database each time, and a reset password ends the sessions', async () => {
+  const { accounts, changed, reading, sent } = site({ ...good, who: 'admin' })
+  const reset = await accounts.admin.resetPassword({ userId: 'other' })
+  expect(changed).toEqual(['setUserPassword', 'revokeUserSessions'])
+  expect(sent.revokeUserSessions).toMatchObject({ body: { userId: 'other' } })
+  expect(reset).toEqual({ ok: true, password: expect.stringMatching(/^[\w-]{24}$/) })
+  await accounts.admin.viewer()
+  await accounts.admin.listUsers({ page: 1, pageSize: 10 })
+  expect([...new Set(reading)]).toEqual(['fresh'])
+})
+
+test('the list of accounts is for admins', async () => {
+  for (const who of ['nobody', 'user', 'suspended'] as const)
+    expect(await site({ ...good, who }).accounts.admin.listUsers({ page: 1, pageSize: 10 })).toEqual({
+      ok: false,
+      code: AUTH_SERVER_CODES.unauthorized,
+    })
+})
+
+test('each answer is its own: what an app adds to one is not in the next', async () => {
+  const { accounts } = site({ ...good, who: 'user' })
+  Object.assign(await accounts.signOut(), { added: 'by the app' })
+  expect(await accounts.signOut()).toEqual({ ok: true })
+  Object.assign(await authResult(async () => {}), { added: 'by the app' })
+  expect(await authResult(async () => {})).toEqual({ ok: true })
 })

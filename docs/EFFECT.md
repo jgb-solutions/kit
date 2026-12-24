@@ -1,0 +1,89 @@
+# Kit's server logic on Effect: the plan
+
+Decided by the owner on 2026-12-24: the logic of this package that has no interface moves to [Effect](https://effect.website), for the safest TypeScript we can write. This page is the plan. Each module gets its own small pull request.
+
+## What moves, and what doesn't
+
+The rule: code moves when it runs on servers only **and** waits, fails, retries or holds a secret.
+
+| Module                                                   | Lines      | Runs on                                 | Plan                                                                         |
+| -------------------------------------------------------- | ---------- | --------------------------------------- | ---------------------------------------------------------------------------- |
+| `products/feed`: reading the feed                        | 60 of 349  | servers, build scripts, phones          | An Effect version in an entry of its own. Today's stays plain: phones use it |
+| `products/feed`: checking the feed                       | 290 of 349 | the same                                | Plain, shared by both                                                        |
+| `access`                                                 | 160        | servers                                 | Effect                                                                       |
+| `speed/client`, `transport`, `fallback`                  | 547        | servers                                 | Effect                                                                       |
+| `auth/usernames`                                         | 323        | servers                                 | Effect inside, still a Better Auth plugin                                    |
+| `auth/recent-passkey`                                    | 295        | servers                                 | the same                                                                     |
+| `auth/address-in-use`                                    | 436        | servers                                 | the same                                                                     |
+| `auth/server`                                            | 632        | servers                                 | Effect, last: it uses the others                                             |
+| `shell/source`                                           | 194        | **phones**: React hooks in React Native | **Plain**. It never runs on a server                                         |
+| `theme`, `update`, `search`, `auth/browser`, `auth/expo` |            | browsers, phones                        | Plain, strictest TypeScript                                                  |
+| `auth/rules`, `tokens`, texts, `i18n`, `images`          |            | everywhere                              | Plain: they only turn a value into another                                   |
+
+`auth` itself (746 lines: settings, limits, the Google nonce) moves last.
+
+## Two ways in
+
+- **Today's entries keep their names, types and promises.** `kit/auth/server` still answers `{ ok: false, code }`. The old tests pass unchanged: that is the proof.
+- **An Effect entry beside each:** `kit/products/effect`, `kit/access/effect`, `kit/speed/effect`, `kit/auth/effect`. Its functions return Effects with typed errors.
+
+For the modules that run on servers only, the Effect version is the only implementation, and today's entry is a thin layer that runs it. Two copies of sign-in logic would drift apart.
+
+That has a price: an app that uses `kit/auth/server` needs `effect` installed, even when it writes no Effect itself.
+
+`effect` is an optional peer, pinned to exactly `4.2.1`, the way the other optional parts of this package are. As a peer, an app and the kit share one copy.
+
+## What each module gets
+
+- **Typed errors:** `Schema.TaggedError` classes, one per thing that can go wrong. No `catch (error: unknown)` that guesses.
+- **Time limits and retries** with `Effect.timeoutOrElse` and `Schedule`. A call that isn't retried today isn't retried after: Speed's push, for one, could be sent twice.
+- **`Schema` for what comes from outside:** Speed's answers, sign-in keys, database rows, cookies.
+- **`Redacted` for secrets:** tokens and keys can't be printed or logged by mistake.
+- **Tests with `TestClock`:** no real waiting. It works in `bun test`, without another test runner.
+- **fast-check rules** for usernames and sign-in. For example: a username held by someone is never given to someone else, whatever the order of changes.
+
+## Checks that fail the build
+
+1. **No Effect in a browser or on a phone.** Every entry is bundled and searched for `effect`. Only entries on a short list of server entries may have it, so a new entry is refused until someone adds it on purpose.
+2. **No `any`, no casts, no `!`** in a module once it has moved, by lint. A cast that can't be avoided sits in one place, with its reason.
+3. The strict settings are on already: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`.
+
+## What it costs (measured 2026-12-24, `effect` 4.2.1, minified and gzipped)
+
+| Program                                   | Rolldown (Vite) | Bun's bundler |
+| ----------------------------------------- | --------------- | ------------- |
+| The smallest one                          | 7.5 KB          | 9.4 KB        |
+| Errors, a time limit, retries, `Redacted` | 14.4 KB         | 15.4 KB       |
+| The same with `Schema`                    | 23.7 KB         | **105.6 KB**  |
+
+- On a Worker this is small. On a page it isn't: `kit/theme` is 1.3 KB. Hence check 1.
+- Bun's bundler keeps far more of `Schema` than Vite does. A Worker or server built with Bun should be measured before it takes a module with `Schema`.
+
+## Two traps to test
+
+- **A cancelled call.** When an `AbortSignal` stops an Effect, its promise fails with a general "interrupted" error. Today's entries must keep giving the error they give now.
+- **Better Auth's transactions** follow the request through `AsyncLocalStorage`. A first test shows that it survives an Effect's waits on Bun. The plugins need the same test on Workers, inside a real transaction.
+
+## Order
+
+Each pull request shows, before and after: speed, a Worker's size and start-up time, and the number of `any`, casts and `!`.
+
+1. **The checks** above, and the counts of today. No module moves.
+2. **`products/feed`**, first: the smallest, and an app on Effect can use it at once in its build script.
+3. **`access`**
+4. **`speed`**: errors and circuit breaker, then the two clients.
+5. **`auth/usernames`**
+6. **`auth/recent-passkey`**
+7. **`auth/address-in-use`**
+8. **`auth/server`**
+9. **`auth`**
+
+One beta per module, and each app takes it with its own pull request. Sign-in modules go to one app that isn't public yet first, then to the others one by one.
+
+## Decided on 2026-12-24
+
+1. **Today's server entries (`auth/server`, `access`, `speed`) run on Effect too.** One implementation: sign-in logic exists once. Every app that uses them installs `effect`, and a Worker grows by about 15 to 24 KB. The other choice, two implementations, would mean making every sign-in fix twice.
+2. **`auth` itself moves too**, after `auth/server`.
+3. **`effect` stays at one exact version for every app.** If two apps ever need different ones, the work stops until that is decided.
+
+Sources: Effect's own documentation (effect.website, and `AGENTS.md` and `ai-docs` in the 4.2.1 package), and this repository's code.

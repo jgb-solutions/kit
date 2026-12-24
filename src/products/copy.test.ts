@@ -98,6 +98,7 @@ const ODD_SVGS = [
   '<?xml-stylesheet href="a.xsl"?><svg/>',
   '<x:svg xmlns:x="http://www.w3.org/2000/svg"/>',
   '<svg xmlns:x="http://www.w3.org/2000/svg"><x:script>1</x:script></svg>',
+  '<svg xmlns:é="http://www.w3.org/2000/svg"><é:script>1</é:script></svg>',
   '<svg><set attributeName="onload" to="1"/></svg>',
   '<html><svg /></html>',
   'words <!-- <svg > -->',

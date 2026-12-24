@@ -625,10 +625,10 @@ await Effect.runPromise(
 )
 ```
 
-- It never fails a build. When the feed can't be read or is empty, or a file can't be written, the files from last time stay whole and a warning says why. It gives whether the files are new.
+- It never fails a build. When the feed can't be read or is empty, or a file can't be written, the files from last time stay whole and a warning says why. A build that is killed can leave a `*.new` file behind: add that to `.gitignore`. It gives whether the files are new.
 - `files` gets everything in the feed and gives the JSON files to write, by their path, with only what the app shows. To keep the ones from last time, such as when nothing would be left to show, it throws.
 - Each product and app has an `iconFile` (`musivo.svg`), or null when there is no icon to show. An icon that can't be copied keeps the one from last time. An app without an icon of its own gets its website's.
-- Icons come from jgb.solutions only, as SVG or PNG, up to 200 KiB each. An SVG that isn't a plain picture (a script, an animation) is refused, as a second guard: no such check is complete. `icon(bytes, file)` can change one before it is saved, such as a smaller PNG.
+- Icons come from jgb.solutions only, as SVG or PNG, up to 200 KiB each. An SVG that isn't a plain picture (a script, an animation) is refused, as a second guard: no such check is complete. So are Inkscape's own files: export those as plain SVG. `icon(bytes, file)` can change one before it is saved, such as a smaller PNG.
 - The list keeps the feed's shape, so `parseProductsFeed`, `parseApps` and `parseCategoryNames` read a saved copy. They leave `iconFile` out: for that, import the JSON itself.
 
 Needs `effect`, exactly 4.2.2 (an optional peer dependency).

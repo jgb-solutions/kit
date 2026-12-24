@@ -71,7 +71,7 @@ const kindOf = (url: string): Kind | null => {
 const SVG_START = /^(?:\s|<\?[^>]*>|<!--(?:(?!-->)[\s\S])*-->|<!DOCTYPE[^>[]*>)*<svg[\s/>]/i
 /** Scripts, pages inside the picture, moving parts, and the ways to write them so that they don't look like it. */
 const MORE_THAN_DRAWING =
-  /<script|<foreignObject|<iframe|<set\b|<animate|<[\w.-]+:|[\s/"']on\w+\s*=|javascript:|&#|<!ENTITY|<!ATTLIST|<\?xml-stylesheet/i
+  /<script|<foreignObject|<iframe|<set\b|<animate|<[^\s<>/:]+:|[\s/"']on\w+\s*=|javascript:|&#|<!ENTITY|<!ATTLIST|<\?xml-stylesheet/i
 
 /**
  * What is wrong with these bytes as an icon, or null. An SVG is a page of its own when somebody opens it, so one that isn't a plain

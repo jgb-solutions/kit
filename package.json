@@ -232,6 +232,7 @@
     "test": "bun test src",
     "format": "bun fmt .",
     "format:check": "bun fmt --check .",
+    "check:casts": "bun scripts/check-casts.ts",
     "check:package": "bun scripts/check-package.ts",
     "prepublishOnly": "bun run build && bun run check:package",
     "check:install": "bun scripts/check-install.ts",

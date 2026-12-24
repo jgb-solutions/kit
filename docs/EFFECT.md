@@ -20,7 +20,7 @@ The rule: code moves when it runs on servers only **and** waits, fails, retries 
 | `theme`, `update`, `search`, `auth/browser`, `auth/expo` |            | browsers, phones                        | Plain, strictest TypeScript                                                  |
 | `auth/rules`, `tokens`, texts, `i18n`, `images`          |            | everywhere                              | Plain: they only turn a value into another                                   |
 
-Not decided yet: `auth` itself (746 lines: settings, limits, the Google nonce). It can follow `auth/server`.
+`auth` itself (746 lines: settings, limits, the Google nonce) moves last.
 
 ## Two ways in
 
@@ -29,7 +29,7 @@ Not decided yet: `auth` itself (746 lines: settings, limits, the Google nonce). 
 
 For the modules that run on servers only, the Effect version is the only implementation, and today's entry is a thin layer that runs it. Two copies of sign-in logic would drift apart.
 
-That has a price, and it needs a decision (see the end): an app that uses `kit/auth/server` then needs `effect` installed, even when it writes no Effect itself.
+That has a price: an app that uses `kit/auth/server` needs `effect` installed, even when it writes no Effect itself.
 
 `effect` is an optional peer, pinned to exactly `4.2.1`, the way the other optional parts of this package are. As a peer, an app and the kit share one copy.
 
@@ -66,7 +66,7 @@ That has a price, and it needs a decision (see the end): an app that uses `kit/a
 
 ## Order
 
-Each pull request shows, before and after: speed, size on a Worker, and the number of `any`, casts and `!`.
+Each pull request shows, before and after: speed, a Worker's size and start-up time, and the number of `any`, casts and `!`.
 
 1. **The checks** above, and the counts of today. No module moves.
 2. **`products/feed`**, first: the smallest, and an app on Effect can use it at once in its build script.
@@ -76,16 +76,14 @@ Each pull request shows, before and after: speed, size on a Worker, and the numb
 6. **`auth/recent-passkey`**
 7. **`auth/address-in-use`**
 8. **`auth/server`**
+9. **`auth`**
 
-One beta per module, and each app takes it with its own pull request. Sign-in modules go to one app first, and to the others after a week without a problem.
+One beta per module, and each app takes it with its own pull request. Sign-in modules go to one app that isn't public yet first, then to the others one by one.
 
-## To decide
+## Decided on 2026-12-24
 
-1. **Today's server entries (`auth/server`, `access`, `speed`)**
-   - **A. Run on Effect too (recommended):** one implementation. Every app that uses them installs `effect`, and a Worker grows by about 15 to 24 KB.
-   - **B. Two implementations:** apps not on Effect install nothing new. Every fix is made twice, sign-in included.
-2. **`auth` itself**
-   - **A. After `auth/server` (recommended)**, as step 9.
-   - **B. Leave it plain.**
+1. **Today's server entries (`auth/server`, `access`, `speed`) run on Effect too.** One implementation: sign-in logic exists once. Every app that uses them installs `effect`, and a Worker grows by about 15 to 24 KB. The other choice, two implementations, would mean making every sign-in fix twice.
+2. **`auth` itself moves too**, after `auth/server`.
+3. **`effect` stays at one exact version for every app.** If two apps ever need different ones, the work stops until that is decided.
 
 Sources: Effect's own documentation (effect.website, and `AGENTS.md` and `ai-docs` in the 4.2.1 package), and this repository's code.

@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.35
+
+- **`kit/products/effect`:** `copyProducts()` for build scripts: the products, the apps and their icons into the app's own files. When something fails, the copy from last time stays whole, and the build goes on. It replaces the script each app has of its own.
+  - `readProductsFeed()` refuses a feed without a single product: it would empty a footer.
+  - Its `fetch` option takes a test's own function without a cast.
+- **`kit/products`:** `parseCategoryNames(json)` reads the categories' names in other languages; `fetchProductsFeed()` and `readProductsFeed()` give them as `categories`, so a `ProductsFeed` written by hand needs it too.
+
 ## 0.9.0-beta.34
 
 - **`kit/update/svelte`:** Back pressed while the new version was on screen but its code was still loading changed the address and left the old page there. The right page now opens.

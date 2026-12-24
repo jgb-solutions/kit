@@ -119,6 +119,7 @@ describe('readProductsFeed', () => {
     ['a redirect in a browser', () => Response.error(), 'ProductsRefused', /HTTP 0/],
     ['a 404', status(404), 'ProductsRefused', /HTTP 404/],
     ['another version', () => new Response('{"version":2}'), 'ProductsInvalid', /version: 1/],
+    ['a feed without products', () => new Response('{"version":1,"products":[]}'), 'ProductsInvalid', /no products/],
     ['text that is not JSON', () => new Response('<html>'), 'ProductsInvalid', /not JSON/],
     ['a huge body', () => new Response('x'.repeat(300 * 1024)), 'ProductsInvalid', /too large/],
     ['a huge length', () => new Response(GOOD, { headers: { 'content-length': '300000' } }), 'ProductsInvalid', /too large/],

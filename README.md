@@ -98,6 +98,7 @@ What the preset sets:
 - **The mobile app:** the bearer plugin.
 - **Limits:** 60 requests a minute, tighter on sign-in, sign-up, passkeys and password changes (`RATE_LIMIT_RULES`). Counts go in the database, or in a counter store with `rateLimitStorage: counterRateLimit(() => redis)`, which counts in the server's memory while the store is down (`memoryRateLimit()` on its own suits a single server).
 - **Sessions:** 30 days, renewed daily, with a 5-minute cookie cache. The base URL is the request's host only for the site or a local host; anything else falls back to the site.
+- **Origins:** the site's own pages. Pages on `localhost` and `127.0.0.1` count only for a server that is reached at such an address itself (development, browser tests), never for the live site. A proxy in front of the live server has to pass the site's own `Host`. What an app lists in `trustedOrigins` counts, except `localhost:*` and `127.0.0.1:*` with `http` or `https`.
 
 #### Google and existing accounts: merge only confirmed
 

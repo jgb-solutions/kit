@@ -31,6 +31,7 @@ import {
 import { addressInUse, noEmailAtSignUp } from './auth/address-in-use'
 import { onlyOpenPaths } from './auth/open-paths'
 import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
+import { LOCAL_HOSTS, siteOriginsOnly } from './auth/site-origins'
 import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
 type Env = Record<string, string | undefined>
@@ -105,9 +106,10 @@ export function roleForNewUser<R extends string>(
 /**
  * Better Auth's `baseURL`: the request's own host, but only the site's or a local one; anything else
  * falls back to the site. A forged Host header can't choose the passkeys' relying party or the
- * address in a callback.
+ * address in a callback. Better Auth trusts these hosts as origins too: on a live site,
+ * `standardAuthOptions` leaves these local ones out (auth/site-origins.ts), and not others that an app names in `localHosts`.
  */
-export function trustedBaseUrl(siteUrl: string, localHosts: readonly string[] = ['localhost:*', '127.0.0.1:*']) {
+export function trustedBaseUrl(siteUrl: string, localHosts: readonly string[] = LOCAL_HOSTS) {
   return { allowedHosts: [new URL(siteUrl).host, ...localHosts], protocol: 'auto' as const, fallback: siteUrl }
 }
 
@@ -706,6 +708,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
     advanced: { ipAddress: { ipAddressHeaders: input.ipAddressHeaders ?? ['cf-connecting-ip'] } },
     plugins: [
       onlyOpenPaths(input.openPaths),
+      siteOriginsOnly(),
       username({
         minUsernameLength: USERNAME.min,
         maxUsernameLength: USERNAME.max,

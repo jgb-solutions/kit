@@ -32,12 +32,13 @@ import {
 } from './auth/rules'
 import { addressInUse, noEmailAtSignUp } from './auth/address-in-use'
 import { countIn } from './auth/count-in'
+import { heldByOthers } from './auth/held-names'
 import { onlyOpenPaths } from './auth/open-paths'
 import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
 import { runFor, settle } from './auth/run'
 import { givenUsername, sameNameAtOnce } from './auth/same-name'
 import { LOCAL_HOSTS, siteOriginsOnly } from './auth/site-origins'
-import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
+import { type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
 type Env = Record<string, string | undefined>
 

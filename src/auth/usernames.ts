@@ -20,6 +20,7 @@
 import type { AuthContext, BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { Clock, Data, Effect } from 'effect'
+import { heldByOthers, HOLD, type UsernameHold } from './held-names'
 import { isReservedUsername, USERNAME_CHANGE_CODES } from './rules'
 import { runFor } from './run'
 
@@ -33,11 +34,6 @@ export type UsernameChangeOptions = {
   /** The app's own reserved usernames (its name, its brand), on top of the kit's RESERVED_USERNAMES. */
   reserved?: readonly string[]
 }
-
-/** A held username: `userId` left it at `changedAt`; nobody else may take it before `until`. */
-export type UsernameHold = { id: string; username: string; userId: string; changedAt: Date; until: Date }
-
-const HOLD = 'usernameHold'
 
 type Adapter = AuthContext['adapter']
 type HookCtx = Parameters<typeof getSessionFromCtx>[0]
@@ -114,26 +110,6 @@ const checkDisplay = (body: unknown, username: string): Effect.Effect<void, Refu
   const display = displayIn(body)
   return display !== undefined && display.toLowerCase() !== username.toLowerCase() ? Effect.fail(refuse('display-mismatch')) : Effect.void
 }
-
-/** Usernames another account holds right now, of these (lower case). */
-export const heldByOthers = Effect.fnUntraced(function* (
-  adapter: Pick<Adapter, 'findMany'>,
-  usernames: readonly string[],
-  exceptUserId: string | null,
-) {
-  if (usernames.length === 0) return new Set<string>()
-  const now = new Date(yield* Clock.currentTimeMillis)
-  const rows = yield* Effect.promise(() =>
-    adapter.findMany<UsernameHold>({
-      model: HOLD,
-      where: [
-        { field: 'username', operator: 'in', value: [...usernames] },
-        { field: 'until', operator: 'gt', value: now },
-      ],
-    }),
-  )
-  return new Set(rows.filter((row) => row.userId !== exceptUserId).map((row) => row.username))
-})
 
 type Me = { id: string; username?: string | null }
 const findMe = (adapter: Adapter, id: string) =>

@@ -6,7 +6,8 @@ export type UsernameHold = { id: string; username: string; userId: string; chang
 
 export const HOLD = 'usernameHold'
 
-type Adapter = AuthContext['adapter']
+/** Better Auth's adapter, or a transaction of it. */
+type Adapter = Pick<AuthContext['adapter'], 'findMany'>
 
 /** Usernames another account holds right now, of these (lower case). */
 export const heldByOthers = Effect.fnUntraced(function* (adapter: Adapter, usernames: readonly string[], exceptUserId: string | null) {

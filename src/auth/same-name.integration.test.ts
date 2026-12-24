@@ -113,6 +113,7 @@ async function setup(kind: 'transactions' | 'none') {
     usernameFallback: 'member',
     usernameChanges: {},
     rateLimitStorage: memoryRateLimit(),
+    signUpEmail: 'none',
   })
   const auth = betterAuth(options)
   const ask = (path: string, cookie: string, body?: unknown) =>
@@ -136,7 +137,8 @@ async function setup(kind: 'transactions' | 'none') {
       .query<{ username: string; displayUsername: string }, []>('select username, displayUsername from user order by createdAt')
       .all()
       .map((row) => row.username)
-  return { db, google, usernames, asked: () => questions, atOnce: (people: number) => void (together = people) }
+  const signUp = (body: object) => ask('/sign-up/email', '', body)
+  return { db, google, signUp, usernames, asked: () => questions, atOnce: (people: number) => void (together = people) }
 }
 
 const count = (db: Database, table: 'user' | 'account') => db.query<{ n: number }, []>(`select count(*) as n from ${table}`).get()?.n
@@ -162,6 +164,15 @@ for (const kind of ['none', 'transactions'] as const)
       expect(landed.filter(({ signedIn }) => signedIn).length).toBeGreaterThanOrEqual(1)
       expect([count(db, 'user'), count(db, 'account')]).toEqual([1, 1])
       expect(await google('ana')).toEqual(IN)
+    })
+
+    test('a sign-up form without a username, sent twice at once, still makes one account', async () => {
+      const { signUp, atOnce, db } = await setup(kind)
+      atOnce(2)
+      const form = { name: 'Ana Lopez', password: 'correct horse battery' }
+      const answers = await Promise.all([signUp(form), signUp(form)])
+      expect(answers.map(({ status }) => status).sort()).toEqual([200, 422])
+      expect(count(db, 'user')).toBe(1)
     })
 
     test('a database that refuses every account is not asked again and again', async () => {

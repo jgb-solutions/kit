@@ -5,7 +5,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 ## 0.9.0-beta.32
 
 - **`kit/auth`** runs on Effect inside. Same functions, endpoints, types and codes, nothing to change in an app.
-  - People with the same name who sign up with Google at the same moment all get in, each with a username of their own. One got in, and the others got an error and had to try again.
+  - People with the same name who sign up with Google at the same moment all get in, each with a username of their own. One got in, and the others got an error and had to try again. For this, a sign-up's transaction can run more than once: what an app's own `user.create.before` hook does has to be safe to repeat.
   - `counterRateLimit` waits two seconds for the counter store, then counts in memory. A store that didn't answer at all held every sign-in.
 
 ## 0.9.0-beta.31

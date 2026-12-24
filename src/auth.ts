@@ -34,7 +34,7 @@ import { countIn } from './auth/count-in'
 import { onlyOpenPaths } from './auth/open-paths'
 import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
 import { runFor, settle } from './auth/run'
-import { sameNameAtOnce } from './auth/same-name'
+import { givenUsername, sameNameAtOnce } from './auth/same-name'
 import { LOCAL_HOSTS, siteOriginsOnly } from './auth/site-origins'
 import { heldByOthers, type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
@@ -700,7 +700,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
         create: {
           before: async (
             user: { email: string; name: string } & Record<string, unknown>,
-            ctx: { context: { adapter: unknown } } | null,
+            ctx: { path?: string; context: { adapter: unknown } } | null,
           ) => {
             const data: Record<string, unknown> = {
               ...user,
@@ -711,8 +711,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
               const name = await settle(
                 findFree(user.name, (names) => taken(names, adapter), input.usernameFallback, input.reservedUsernames),
               )
-              data.username = name
-              data.displayUsername = name
+              Object.assign(data, givenUsername(name, ctx?.path))
             }
             return { data }
           },

@@ -3,12 +3,12 @@
  * uses kit/products, which needs no Effect. The feed is checked by kit/products' own functions, so both give the same list.
  */
 import { type Duration, Effect } from 'effect'
-import { download, type Fetch, messageOf, type ProductsError, ProductsInvalid } from './download'
-import { type ProductsFeed, parseApps, parseCategoryNames, parseProductsFeed, PRODUCTS_FEED_URL, safeHttpsUrl } from './feed'
+import { download, messageOf, type ProductsError, ProductsInvalid } from './download'
+import { type Fetch, type ProductsFeed, parseApps, parseCategoryNames, parseProductsFeed, PRODUCTS_FEED_URL, safeHttpsUrl } from './feed'
 import { MAX_BYTES, TIMEOUT_MS } from './limits'
 
-export type { ProductsFeed } from './feed'
-export { type Fetch, type ProductsError, ProductsInvalid, ProductsRefused, ProductsTimeout, ProductsUnreachable } from './download'
+export type { Fetch, ProductsFeed } from './feed'
+export { type ProductsError, ProductsInvalid, ProductsRefused, ProductsTimeout, ProductsUnreachable } from './download'
 export { type CopiedProducts, copyProducts, type CopyProductsOptions } from './copy'
 
 export type ProductsFeedOptions = {

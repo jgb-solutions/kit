@@ -283,19 +283,25 @@ export const otherApps = (apps: readonly JgbStoreApp[], currentProductId: string
 /** The categories' names in other languages, by the English name products carry: `{ Games: { fr: 'Jeux' } }`. */
 export type JgbCategoryNames = Readonly<Record<string, Readonly<Record<string, string>>>>
 
-/** Reads the feed's optional `categories`. It never throws: an older feed gives none, and a malformed name is left out. */
+/**
+ * Reads the feed's optional `categories`, or the ones from a saved copy. It never throws: an older feed gives none, and a malformed
+ * name is left out.
+ */
 export function parseCategoryNames(feed: unknown): JgbCategoryNames {
-  const names: Record<string, Record<string, string>> = Object.create(null)
-  if (!isRecord(feed) || !isRecord(feed.categories)) return { ...names }
-  for (const [category, entry] of Object.entries(feed.categories).slice(0, MAX_CATEGORIES)) {
-    const translated = Object.entries(isRecord(entry) && isRecord(entry.names) ? entry.names : {}).slice(0, MAX_TAGLINES)
-    const good = translated.flatMap(([code, name]) => {
-      const text = optionalText(name, 40)
-      return text && /^[a-z]{2,3}$/.test(code) ? [[code, text] as const] : []
-    })
-    if (good.length > 0) names[category.slice(0, 40)] = Object.fromEntries(good)
-  }
-  return { ...names }
+  if (!isRecord(feed) || !isRecord(feed.categories)) return {}
+  const categories = Object.entries(feed.categories).slice(0, MAX_CATEGORIES)
+  return Object.fromEntries(
+    categories.flatMap(([category, entry]) => {
+      // The feed has them under `names`, a saved copy directly
+      const names = isRecord(entry) ? (isRecord(entry.names) ? entry.names : entry) : {}
+      const good = Object.entries(names).flatMap(([code, name]) => {
+        const text = optionalText(name, 40)
+        return text && /^[a-z]{2,3}$/.test(code) ? [[code, text] as const] : []
+      })
+      const key = optionalText(category, 40)
+      return key && good.length > 0 ? [[key, Object.fromEntries(good.slice(0, MAX_TAGLINES))] as const] : []
+    }),
+  )
 }
 
 /** Products grouped by category, in the order categories first appear in the feed. */
@@ -309,6 +315,9 @@ export function byCategory(products: readonly JgbProduct[]): { category: string;
 export const otherProducts = (products: readonly JgbProduct[], currentId: string): JgbProduct[] =>
   products.filter((product) => product.id !== currentId)
 
+/** The part of `fetch` used here: the global one, or a test's own function without a cast. */
+export type Fetch = (url: string, init: RequestInit) => Promise<Response>
+
 export type FetchProductsOptions = {
   /** Defaults to PRODUCTS_FEED_URL. */
   url?: string
@@ -317,7 +326,7 @@ export type FetchProductsOptions = {
   /** Cancels the request (a screen that closes). */
   signal?: AbortSignal
   /** Defaults to the global `fetch`. */
-  fetch?: typeof fetch
+  fetch?: Fetch
 }
 
 /** Reads the live feed's JSON, with the limits fetchProducts describes. */

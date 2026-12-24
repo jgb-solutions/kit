@@ -1,5 +1,6 @@
 /** One download, for the feed and its icons: with a time limit, a size limit and more tries, all with the same typed errors. */
 import { Data, type Duration, Effect, Schedule } from 'effect'
+import type { Fetch } from './feed'
 
 /** No answer: the network failed, or the answer broke off. */
 export class ProductsUnreachable extends Data.TaggedError('ProductsUnreachable')<{ readonly message: string; readonly cause: unknown }> {}
@@ -11,9 +12,6 @@ export class ProductsRefused extends Data.TaggedError('ProductsRefused')<{ reado
 export class ProductsInvalid extends Data.TaggedError('ProductsInvalid')<{ readonly message: string }> {}
 
 export type ProductsError = ProductsUnreachable | ProductsTimeout | ProductsRefused | ProductsInvalid
-
-/** The part of `fetch` used here: the global one, or a test's own function without a cast. */
-export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
 type Download = {
   /** What it is, for the messages: "products feed". */
@@ -39,7 +37,14 @@ const mayPass = (error: ProductsError): boolean => {
   }
 }
 
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export function messageOf(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') return error.message
+  try {
+    return String(error)
+  } catch {
+    return 'an error without words'
+  }
+}
 /** The body, or null once it is over the limit: no more than that is ever kept in memory. */
 async function readBody(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const reader = body.getReader()

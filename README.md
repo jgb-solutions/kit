@@ -592,7 +592,7 @@ The list of JGB Solutions products, read from `https://jgb.solutions/products.js
 - `parseProductsFeed(json)` checks the feed and returns typed `JgbProduct`s. It refuses a wrong version, a duplicate or badly formed id, and any site that isn't plain https. Text is trimmed and capped. An icon that isn't an https SVG or PNG becomes `null`. An app block with a bad or system scheme (`tel`, `sms`, `intent`, `https`…), or a store page outside the App Store and Google Play, counts as no app.
 - `fetchProducts({ url?, timeoutMs?, signal?, fetch? })` downloads and checks the feed. It follows no redirects, accepts only 200, reads 256 kB at most and gives up after 8 seconds. It works on Hermes, which has no `AbortSignal.timeout`.
 - `parseApps(json)` reads the feed's optional `apps` list (the Apps section, next to the websites): typed `JgbStoreApp`s with `id`, `product` (its website's id), `name`, `tagline`, `taglines`, `icon` and `stores`: an ordered list of `{ store, url }` (`googlePlay`, `appStore`, `galaxyStore`, `amazonAppstore`), one badge each in that order. It never throws; an older feed gives `[]`, an unknown store, a repeated one or a URL outside that store's own app pages (`APP_STORE_PREFIXES`) is dropped, and an app with a bad field, a repeated id or no store left is left out. `otherApps(apps, currentProductId)` hides your own app.
-- `fetchProductsFeed(options)` downloads the feed once and returns `{ products, apps }`, with the same limits as `fetchProducts`. Show the apps in their own "Apps" section, each with one official store badge per store (full, in the page's language, each store's own size rules), never the Play logo alone.
+- `fetchProductsFeed(options)` downloads the feed once and returns `{ products, apps, categories }`, with the same limits as `fetchProducts`. Show the apps in their own "Apps" section, each with one official store badge per store (full, in the page's language, each store's own size rules), never the Play logo alone.
 - `productTagline(product, locale)` gives a product's (or an app's) tagline in the screen's language: the feed's optional `taglines` map (`{ "fr": "…", "es": "…" }`, parsed into `product.taglines`) for that language or its main one (`es-MX` → `es`), else the English `tagline`. A malformed map or entry is left out, and each text is capped at 160 characters like `tagline`.
 - `otherProducts(products, currentId)` drops the app you're in. `byCategory(products)` groups the rest in feed order.
 - `productsText(locale, appName)` gives the screen's words in English, French, Spanish and Haitian Creole, with the app's name in the intro. Its `locale` field tells the screen which taglines to show; a hand-built text without it shows the English ones.
@@ -606,7 +606,7 @@ import { readProductsFeed } from '@jgb-solutions/kit/products/effect'
 const program = readProductsFeed().pipe(Effect.catch((error) => Effect.logWarning(error.message).pipe(Effect.as(savedCopy))))
 ```
 
-- `readProductsFeed({ url?, timeout?, retries?, fetch? })` gives `{ products, apps }`, checked by the same code as `kit/products`, with the same limits. No answer, a slow one, a 429 or a 5xx is tried again, twice unless `retries` says otherwise.
+- `readProductsFeed({ url?, timeout?, retries?, fetch? })` gives `{ products, apps, categories }`, checked by the same code as `kit/products`, with the same limits. No answer, a slow one, a 429 or a 5xx is tried again, twice unless `retries` says otherwise.
 - A feed without a single product is refused: it would empty a footer. `categories` holds the categories' names in other languages (`{ Games: { fr: 'Jeux' } }`), for `kit/products` too.
 - Its errors have a type each: `ProductsUnreachable`, `ProductsTimeout`, `ProductsRefused` (with the `status`) and `ProductsInvalid`.
 - Never for a page or a phone, where Effect would weigh more than the feed: `kit/products` needs none.
@@ -614,18 +614,22 @@ const program = readProductsFeed().pipe(Effect.catch((error) => Effect.logWarnin
 **In a build script** (Bun), `copyProducts` puts the products, the apps and their icons into the app's own files, so a page loads nothing from another site:
 
 ```ts
+import { otherProducts } from '@jgb-solutions/kit/products'
+import { copyProducts } from '@jgb-solutions/kit/products/effect'
+
 await Effect.runPromise(
   copyProducts({
     icons: 'public/jgb-products',
-    save: (list) => Bun.write('src/jgb-products.json', JSON.stringify(list, null, 2)),
+    files: (list) => ({ 'src/jgb-products.json': { ...list, products: otherProducts(list.products, 'my-app') } }),
   }),
 )
 ```
 
-- It never fails a build. When the feed can't be read, is empty, or `save` fails, the copy from last time stays and a warning says why. It gives whether the list was saved.
-- Each product and app has an `iconFile` (`musivo.svg`), or null when there is no icon to show. An icon that can't be copied keeps the one from last time.
-- Icons come from jgb.solutions only, as SVG or PNG, with the feed's time limit and more tries, up to 200 kB each. `icon(bytes, file)` can change one before it is saved, such as a smaller PNG.
-- `save` gets everything in the feed: the app leaves itself out (`otherProducts`, `otherApps`) and keeps only the fields it shows.
+- It never fails a build. When the feed can't be read or is empty, or a file can't be written, the files from last time stay whole and a warning says why. It gives whether the files are new.
+- `files` gets everything in the feed and gives the JSON files to write, by their path, with only what the app shows. To keep the ones from last time, such as when nothing would be left to show, it throws.
+- Each product and app has an `iconFile` (`musivo.svg`), or null when there is no icon to show. An icon that can't be copied keeps the one from last time. An app without an icon of its own gets its website's.
+- Icons come from jgb.solutions only, as SVG or PNG, up to 200 KiB each. An SVG with a script or anything else that does more than draw is refused. `icon(bytes, file)` can change one before it is saved, such as a smaller PNG.
+- The list keeps the feed's shape, so `parseProductsFeed`, `parseApps` and `parseCategoryNames` read a saved copy.
 
 Needs `effect`, exactly 4.2.2 (an optional peer dependency).
 

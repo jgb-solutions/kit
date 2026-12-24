@@ -549,6 +549,42 @@ describe('when something goes wrong halfway (security review, 2026-12-22)', () =
     expect(await later.me()).toBe(first)
   })
 
+  test('"no" wins while another "no" is under way, whose notes then fail: the first is still told and still gets in', async () => {
+    const { auth, ana, other, first, browser } = await asked()
+    const twin = browser()
+    await twin.google(ANA)
+    const { adapter, internalAdapter } = await auth.$context
+    const { create } = adapter
+    const { consumeVerificationValue } = internalAdapter
+    internalAdapter.consumeVerificationValue = async (identifier) => {
+      const spent = await consumeVerificationValue(identifier)
+      internalAdapter.consumeVerificationValue = consumeVerificationValue
+      expect((await twin.post('/google-address/new')).status).toBe(200)
+      adapter.create = async (input) => {
+        if (input.model === 'verification') throw new Error('disk full')
+        return create(input)
+      }
+      return spent
+    }
+    expect((await ana.post('/google-address/new')).status).toBe(500)
+    adapter.create = create
+    expect(await other.accounts.addressNotice()).toBe(true)
+    const later = browser()
+    expect((await later.signIn('ana@example.com')).status).toBe(200)
+    expect(await later.me()).toBe(first)
+  })
+
+  test('"yes" can’t end the other sessions: the address stays unconfirmed', async () => {
+    const { auth, ana, first, row, waysIn } = await asked()
+    const { internalAdapter } = await auth.$context
+    internalAdapter.deleteUserSessions = async () => {
+      throw new Error('disk full')
+    }
+    expect((await ana.post('/google-address/connect', { password: PASSWORD })).status).toBe(500)
+    expect(row(first)?.emailVerified).toBe(0)
+    expect(waysIn(first)).toEqual(['credential'])
+  })
+
   test('any answers at once, with one database error anywhere: one account has the address, and the first owner is told and gets in', async () => {
     const answer = fc.record({ yes: fc.boolean(), wait: fc.nat(6) })
     await fc.assert(
@@ -599,7 +635,7 @@ describe('when something goes wrong halfway (security review, 2026-12-22)', () =
     )
   }, 120_000)
 
-  test('"no" lands while "yes" is being checked: "yes" is refused and changes nothing', async () => {
+  test('"no" lands while "yes" is being checked: "yes" is refused and connects nothing', async () => {
     const { auth, ana, first, row, waysIn, browser } = await asked()
     const twin = browser()
     await twin.google(ANA)

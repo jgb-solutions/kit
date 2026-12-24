@@ -235,6 +235,74 @@ describe('a change that fails at the last moment', () => {
   })
 })
 
+describe('changes that fail on purpose', () => {
+  /** The database refuses the change after both names are claimed. */
+  const failing = async (options?: UsernameChangeOptions) => {
+    const all = await site(options)
+    all.begin()
+    const breaks = (on: boolean) =>
+      all.db.run(
+        on ? "CREATE TRIGGER broken BEFORE UPDATE OF username ON user BEGIN SELECT RAISE(ABORT, 'no'); END" : 'DROP TRIGGER broken',
+      )
+    return { ...all, breaks }
+  }
+
+  test('keep two names from others at most, one after the other or all at once', async () => {
+    for (const atOnce of [false, true]) {
+      const { breaks, db, edit } = await failing()
+      breaks(true)
+      const names = Array.from({ length: 8 }, (_, i) => `name-${i}`.replace('-', ''))
+      if (atOnce) await Promise.all(names.map((username) => edit('bob', { username })))
+      else for (const username of names) await edit('bob', { username })
+      const claimed = db.query<{ username: string }, []>("SELECT username FROM usernameHold WHERE username <> 'bob'").all()
+      expect(claimed.length).toBeLessThanOrEqual(2)
+    }
+  })
+
+  test('don’t end somebody else’s wait', async () => {
+    const { breaks, edit } = await failing({ holdDays: 7, changeEveryDays: 30 })
+    expect(await edit('ana', { username: 'dora' })).toBe(200)
+    setSystemTime(new Date(START + 8 * DAY))
+    breaks(true)
+    expect(await edit('bob', { username: 'ana' })).toBe(500)
+    breaks(false)
+    expect(await edit('ana', { username: 'elif' })).toBe(400)
+  })
+
+  test('lock nobody out, however long the wait is', async () => {
+    for (const changeEveryDays of [36_500, Infinity]) {
+      const { breaks, edit } = await failing({ changeEveryDays })
+      breaks(true)
+      expect(await edit('ana', { username: 'dora' })).toBe(500)
+      breaks(false)
+      expect(await edit('ana', { username: 'dora' })).toBe(200)
+      expect(await edit('ana', { username: 'elif' })).toBe(400)
+    }
+  })
+})
+
+test('a change that takes more than a minute still holds the name and counts', async () => {
+  const { begin, db, edit, ids } = await site()
+  begin()
+  // The claims are over by the time the change is done
+  db.run(`CREATE TRIGGER late AFTER UPDATE OF username ON user BEGIN
+    UPDATE usernameHold SET until = '${new Date(START - DAY).toISOString()}'; END`)
+  expect(await edit('ana', { username: 'dora' })).toBe(200)
+  db.run('DROP TRIGGER late')
+  expect(db.query('SELECT username, userId FROM usernameHold').all()).toEqual([{ username: 'ana', userId: ids.get('ana') }])
+  expect(await edit('bob', { username: 'ana' })).toBe(400)
+  expect(await edit('ana', { username: 'elif' })).toBe(400)
+})
+
+test('a name somebody gets between the two checks is taken, not an error', async () => {
+  const { begin, db, edit, ids, nameOf } = await site()
+  begin()
+  db.run(`CREATE TRIGGER first AFTER INSERT ON usernameHold WHEN NEW.username = 'dora'
+    BEGIN UPDATE user SET username = 'dora' WHERE id = '${ids.get('bob')}'; END`)
+  expect(await edit('ana', { username: 'dora' })).toBe(400)
+  expect(nameOf('ana')).toBe('ana')
+})
+
 test('a name an admin gave to somebody else stays held for the one who left it', async () => {
   const { begin, edit, rename, signUp } = await site()
   begin()

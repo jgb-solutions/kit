@@ -7,8 +7,9 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 - **`kit/auth` and `kit/auth/server` need `effect` 4.2.2** (an optional peer dependency): add it before you take this version. Username changes run on Effect inside. Same options, error codes and table. What changes:
   - The name someone leaves is held for them before it is free, and the one they take is claimed first. Before, somebody else could take a name in between, and of two people who wanted the same one the second got a server error. They now hear that it is taken.
   - A change that fails at the last moment keeps both names for a minute, and doesn't count as the month's change.
-  - With `holdDays` shorter than `changeEveryDays`, the wait between changes is kept after the hold is over.
-  - A name an admin gives to somebody else stays held for the person who left it.
+  - With `holdDays` shorter than `changeEveryDays`, the wait between changes is kept after the hold is over, unless somebody else takes that name.
+  - A name an admin gives to somebody else stays held for the person who left it. When that somebody changes it again, there is no room to note the day, so their next change doesn't have to wait.
+  - Changes that fail keep two wanted names at most from others, for a minute.
 - **`kit/speed`:** a cancelled call frees the circuit breaker's trial only when it is the trial.
 
 ## 0.9.0-beta.26

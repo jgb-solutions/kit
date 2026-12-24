@@ -19,8 +19,9 @@
  */
 import type { AuthContext, BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
-import { Cause, Clock, Data, Effect, Exit } from 'effect'
+import { Clock, Data, Effect } from 'effect'
 import { isReservedUsername, USERNAME_CHANGE_CODES } from './rules'
+import { runFor } from './run'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -65,13 +66,7 @@ function answerTo({ why }: Refused): APIError {
   }
 }
 
-/** Runs it for Better Auth: a refusal is thrown as its answer, and what broke, such as the database, as it came. */
-async function run<A>(effect: Effect.Effect<A, Refused>): Promise<A> {
-  const exit = await Effect.runPromiseExit(effect)
-  if (Exit.isSuccess(exit)) return exit.value
-  const cause = Cause.squash(exit.cause)
-  throw cause instanceof Refused ? answerTo(cause) : cause
-}
+const run = runFor(answerTo)
 
 /**
  * The signed-in person behind a request, from the session cookie or the app's Bearer token. Before

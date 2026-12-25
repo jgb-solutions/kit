@@ -152,6 +152,17 @@ describe('createAllLoader', () => {
     await tick()
     expect(loader.get()).toEqual({ value: { tv: [hit('tv', 'a')] }, isFetching: false, isError: false })
   })
+  test('a failed query leaves no answer of the query before', async () => {
+    const loader = createAllLoader<string>(async (query) => {
+      if (query === 'france') throw new Error('down')
+      return { tv: [hit('tv', query)] }
+    })
+    loader.run('bbc')
+    await tick()
+    loader.run('france')
+    await tick()
+    expect(loader.get()).toEqual({ value: undefined, isFetching: false, isError: true })
+  })
   test('an aborted request never shows as an error', async () => {
     const loader = createAllLoader<string>(
       (_, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
@@ -200,5 +211,38 @@ describe('createListLoader', () => {
     release()
     await tick()
     expect(loader.get().hits).toEqual([hit('tv', 'slow')])
+  })
+  test('a failed query leaves no rows and no next page of the query before; retry starts at page 1', async () => {
+    let down = false
+    const calls: string[] = []
+    const loader = createListLoader<string>(async (kind, query, page) => {
+      calls.push(`${query}:${page}`)
+      if (down) throw new Error('down')
+      return { hits: [hit(kind, `${query}${page}`)], nextPage: page + 1 }
+    })
+    loader.start('tv', 'bbc')
+    await tick()
+    loader.loadMore()
+    await tick()
+    down = true
+    loader.start('tv', 'france')
+    expect(loader.get().next).toBeNull()
+    await tick()
+    expect(loader.get()).toMatchObject({ hits: undefined, next: null, isError: true })
+    down = false
+    loader.loadMore()
+    expect(calls).toEqual(['bbc:1', 'bbc:2', 'france:1'])
+    loader.retry()
+    await tick()
+    expect(loader.get()).toMatchObject({ hits: [hit('tv', 'france1')], next: 2, isError: false })
+    // A later page that fails keeps the rows, and retry asks for that page.
+    down = true
+    loader.loadMore()
+    await tick()
+    expect(loader.get()).toMatchObject({ hits: [hit('tv', 'france1')], next: 2, isError: true })
+    down = false
+    loader.retry()
+    await tick()
+    expect(loader.get().hits).toEqual([hit('tv', 'france1'), hit('tv', 'france2')])
   })
 })

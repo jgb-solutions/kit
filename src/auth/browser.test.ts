@@ -79,6 +79,13 @@ describe('passkeyClient', () => {
   })
 })
 
+test('a passkey whose code can’t be loaded is NETWORK, not CANCELLED', async () => {
+  const fetch = (async () => Response.json({ challenge: 'c' })) as unknown as typeof globalThis.fetch
+  const gone = passkeyClient({ webauthn: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')), fetch })
+  expect(await gone.signIn()).toEqual({ ok: false, code: 'NETWORK' })
+  expect(await gone.add('Laptop')).toEqual({ ok: false, code: 'NETWORK' })
+})
+
 describe('createPendingAction', () => {
   test('runs what the visitor tapped once, then forgets it', async () => {
     const pending = createPendingAction<'favorite' | 'follow'>()

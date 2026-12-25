@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PASSWORD, USERNAME } from '../auth/rules'
+import { useBusy } from './busy'
 import { errorText, type AccountText } from './text'
 import {
   AccountButton,
@@ -32,11 +33,11 @@ type Shared = {
 
 /**
  * The state of a panel: one action at a time, its error worded by the app's text. A successful action
- * keeps the panel busy: the app is taking the person somewhere else.
+ * keeps the panel busy: the app is taking the person somewhere else, until they come back.
  */
 function usePanel(text: AccountText, initialError: string | undefined) {
   const [error, setError] = useState<string | null>(initialError ? errorText(text, initialError) : null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useBusy()
   // Bumped on every failure, so a form can move the focus back even when the words are the same.
   const [failures, setFailures] = useState(0)
   async function run(action: () => Promise<AccountResult>) {
@@ -44,7 +45,7 @@ function usePanel(text: AccountText, initialError: string | undefined) {
     setError(null)
     const result = await attempt(action)
     if (result.ok) return
-    setError(errorText(text, result.code))
+    setError(errorText(text, result.code, result.retryAfter))
     setFailures((n) => n + 1)
     setBusy(false)
   }

@@ -10,7 +10,7 @@
  *   export const signIn = createServerFn({ method: 'POST' }).validator(…).handler(({ data }) => accounts.signIn(data))
  */
 import type { BetterAuthRateLimitStorage } from 'better-auth'
-import { APIError, getIP } from 'better-auth/api'
+import { getIP, isAPIError } from 'better-auth/api'
 import { Clock, Data, Effect } from 'effect'
 import { RATE_LIMIT_RULES, type SessionUser, toAuthUser } from '../auth'
 import type { RecentPasskey } from './recent-passkey'
@@ -38,10 +38,10 @@ const refuse = (code: string) => Effect.fail(new Refused({ code }))
 
 /** Something of the app or of Better Auth. An app may give a plain value. What it throws comes out as it is. */
 const ask = <A>(action: () => A | Promise<A>) => Effect.promise(async () => action())
-/** The same, where Better Auth's own no is an answer: its APIError becomes a code. */
+/** The same, where Better Auth's own no is an answer: its APIError becomes a code, also the one of its check of what was sent. */
 const attempt = <A>(action: () => A | Promise<A>): Effect.Effect<A, Refused> =>
   Effect.tryPromise({ try: async () => action(), catch: (error) => ({ error }) }).pipe(
-    Effect.catch(({ error }) => (error instanceof APIError ? refuse(String(error.body?.code ?? error.status)) : Effect.die(error))),
+    Effect.catch(({ error }) => (isAPIError(error) ? refuse(String(error.body?.code ?? error.status)) : Effect.die(error))),
   )
 
 /** A new one for each answer: an app may add to it. */
@@ -106,6 +106,8 @@ export type AuthApi<Role extends string = string> = {
   deleteUser(input: Call<{ password?: string }>): Promise<unknown>
   isUsernameAvailable(input: Call<{ username: string }>): Promise<{ available: boolean }>
   updateUser(input: Call<{ username?: string; displayUsername?: string; name?: string }>): Promise<unknown>
+  /** standardAuthOptions' check of a sign-up form, before it counts as a sign-up. */
+  signUpProblem?(input: Call<{ username: string; password: string; email?: string; name?: string }>): Promise<{ code: string | null }>
   /** standardAuthOptions' recent-passkey rules. */
   recentPasskeySignIn?(input: { headers: Headers_ }): Promise<RecentPasskey>
   newPasswordByPasskey?(input: Call<{ newPassword: string }>): Promise<unknown>
@@ -336,11 +338,25 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
   type SignUp = { username: string; password: string; email?: string | undefined; name?: string | undefined }
   const signUp = Effect.fnUntraced(function* (input: SignUp) {
     if (input.email && isPlaceholderEmail(input.email)) return yield* refuse('INVALID_EMAIL')
-    yield* limited('/sign-up/email')
     const { auth, headers } = yield* request
+    const { username, password } = input
+    if (auth.signUpProblem) {
+      // A try that is refused here isn't a sign-up. It counts with the live check too: this is no faster way to list usernames.
+      yield* limited('/sign-up/tries')
+      yield* limited('/is-username-available')
+      const form = { username, password, ...(input.email ? { email: input.email } : {}), ...(input.name ? { name: input.name } : {}) }
+      const problem = yield* attempt(() => auth.signUpProblem?.({ body: form, headers }))
+      if (problem?.code) return yield* refuse(problem.code)
+    }
+    yield* limited('/sign-up/email')
     const email = input.email || placeholderEmail(config.randomId)
-    const body = { name: input.name || input.username, username: input.username, email, password: input.password }
-    yield* attempt(() => auth.signUpEmail({ body, headers }))
+    const body = { name: input.name || username, username, email, password }
+    yield* attempt(() => auth.signUpEmail({ body, headers })).pipe(
+      // Better Auth's check of what was sent: every field is text by its type, so an address it can't read or an empty password.
+      Effect.catchTag('Refused', (refused) =>
+        refused.code === 'VALIDATION_ERROR' ? refuse(password ? 'INVALID_EMAIL' : 'PASSWORD_TOO_SHORT') : Effect.fail(refused),
+      ),
+    )
     return done()
   })
 

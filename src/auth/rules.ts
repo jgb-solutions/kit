@@ -134,6 +134,17 @@ export function avatarSrc(image: string | null | undefined, px: number): string 
   }
 }
 
+/** A Google account's picture: https, on Google's own host, at most 2,000 characters. */
+export function isGooglePicture(image: unknown): image is string {
+  if (typeof image !== 'string' || image.length > 2000) return false
+  try {
+    const { protocol, hostname, port, username, password } = new URL(image)
+    return protocol === 'https:' && hostname.endsWith('.googleusercontent.com') && !port && !username && !password
+  } catch {
+    return false
+  }
+}
+
 /** Up to two letters for an avatar without a picture: "Maria Lopez" or "maria_lopez" → "ML". */
 export function avatarInitials(user: { name: string; username: string }): string {
   const words = (user.name.trim() || user.username)
@@ -221,16 +232,26 @@ export function usernameErrorCode(username: string): UsernameErrorCode | null {
   return problem ? USERNAME_ERROR_CODES[problem] : null
 }
 
-/** Letters and marks people use in names; no control characters, no angle brackets. */
-const NAME_UNSAFE = /[\u0000-\u001f\u007f<>]/
+/**
+ * Letters and marks people use in names; no control characters, no angle brackets, and nothing that turns the text around it
+ * (U+202E and the like: a name could rewrite the line it stands in).
+ */
+const NAME_UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069<>]/
 
 /** Why a display name can't be used (after trimming), or null when it can. The app words the message. */
 export function displayNameProblem(name: string, max = 50): 'empty' | 'too-long' | 'characters' | null {
   const trimmed = name.trim()
   if (!trimmed) return 'empty'
-  if ([...trimmed].length > max) return 'too-long'
+  // A character is one or two of JavaScript's: megabytes are never taken apart to count them.
+  if (trimmed.length > max * 2 || [...trimmed].length > max) return 'too-long'
   if (NAME_UNSAFE.test(trimmed)) return 'characters'
   return null
+}
+
+/** The code for a display name's problem, or null when it's fine. */
+export function displayNameErrorCode(name: string, max?: number): 'NAME_EMPTY' | 'NAME_TOO_LONG' | 'NAME_CHARACTERS' | null {
+  const problem = displayNameProblem(name, max)
+  return problem && ({ empty: 'NAME_EMPTY', 'too-long': 'NAME_TOO_LONG', characters: 'NAME_CHARACTERS' } as const)[problem]
 }
 
 /**

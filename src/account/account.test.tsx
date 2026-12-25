@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { contrastRatio } from '../admin/contrast'
 import { AccountPage, type AccountPageProps } from './AccountPage'
 import { SignInPanel, SignUpPanel } from './SignIn'
+import { ACCOUNT_ERROR_TEXT } from './error-text'
+import { PASSKEY_PASSWORD_TEXT } from './passkey-text'
 import { accountTextEn, errorText } from './text'
 import { AccountRoot, accountTheme } from './theme'
 
@@ -17,6 +19,30 @@ describe('kit/account text', () => {
     // Own keys only: a code can't reach Object.prototype.
     expect(errorText(accountTextEn, 'toString')).toBe(accountTextEn.errors.fallback)
     expect(errorText(accountTextEn, '__proto__')).toBe(accountTextEn.errors.fallback)
+  })
+
+  test('a limit that lasts says how long; a short one, or an app with its own words, stays as it was', () => {
+    expect(errorText(accountTextEn, 'TOO_MANY_REQUESTS', 2378)).toBe('Too many tries. Try again in 40 minutes.')
+    expect(errorText(accountTextEn, 'TOO_MANY_REQUESTS', 60)).toBe(accountTextEn.errors.TOO_MANY_REQUESTS!)
+    const errors = { fallback: 'Réessayez.', TOO_MANY_REQUESTS: 'Trop d’essais.' }
+    expect(errorText({ ...accountTextEn, errors }, 'TOO_MANY_REQUESTS', 2378)).toBe('Trop d’essais.')
+    expect(errorText({ ...accountTextEn, errors, moreErrors: ACCOUNT_ERROR_TEXT.fr }, 'TOO_MANY_REQUESTS', 2378)).toContain('40 minutes')
+  })
+
+  test('new codes: the app’s words, then the kit’s in its language, and never English in another language', () => {
+    const french = { ...accountTextEn, errors: { fallback: 'Réessayez.', USER_ALREADY_EXISTS: 'Adresse déjà utilisée.' } }
+    for (const code of ['INVALID_EMAIL', 'SESSION_NOT_FRESH']) {
+      expect(errorText(accountTextEn, code), code).not.toBe(accountTextEn.errors.fallback)
+      expect(errorText(french, code), code).toBe('Réessayez.')
+      expect(errorText({ ...french, errors: { ...french.errors, [code]: 'À nous' } }, code)).toBe('À nous')
+    }
+    expect(errorText(french, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL')).toBe('Adresse déjà utilisée.')
+    for (const lang of ['en', 'fr', 'es'] as const) {
+      const text = { ...french, moreErrors: ACCOUNT_ERROR_TEXT[lang], passkeyPassword: PASSKEY_PASSWORD_TEXT[lang] }
+      expect(errorText(text, 'INVALID_EMAIL')).toBe(ACCOUNT_ERROR_TEXT[lang].errors.INVALID_EMAIL)
+      expect(errorText(text, 'SESSION_NOT_FRESH')).toBe(PASSKEY_PASSWORD_TEXT[lang].addAgain!)
+      expect(errorText(text, 'SESSION_NOT_FRESH')).toContain('Google')
+    }
   })
 
   test('dates print the same on the server and in the browser (UTC), and a bad one prints nothing', () => {

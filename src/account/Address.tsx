@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { ADDRESS_TEXT } from '../auth/address-text'
 import { PASSWORD } from '../auth/rules'
+import { useBusy } from './busy'
 import { errorText, type AccountText } from './text'
 import { AccountButton, AuthCard, AuthField, FormMessage, GoogleButton, KeyIcon, attempt, passwordWords, type AccountResult } from './ui'
 
 /** One action at a time; a success keeps the panel busy, as the app is taking the person somewhere else. */
 function useAnswer(text: AccountText) {
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useBusy()
   async function run(action: () => Promise<AccountResult>) {
     setBusy(true)
     setError(null)
@@ -15,7 +16,7 @@ function useAnswer(text: AccountText) {
     if (result.ok) return
     const { address = ADDRESS_TEXT.en } = text
     const own = Object.hasOwn(address.errors, result.code) ? address.errors[result.code as keyof typeof address.errors] : undefined
-    setError(own ?? errorText(text, result.code))
+    setError(own ?? errorText(text, result.code, result.retryAfter))
     setBusy(false)
   }
   return { error, busy, run }

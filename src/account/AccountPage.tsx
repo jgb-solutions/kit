@@ -3,6 +3,7 @@ import { ADDRESS_TEXT } from '../auth/address-text'
 import { PASSKEY_PASSWORD_TEXT } from './passkey-text'
 import { displayNameProblem, PASSWORD, USERNAME, usernameErrorCode } from '../auth/rules'
 import { AddressRemovedNotice } from './Address'
+import { useBusy } from './busy'
 import { errorText, type AccountText } from './text'
 import {
   AccountAvatar,
@@ -277,9 +278,11 @@ export function PasskeysSection({ text, passkeys, googleOnly, onAdd, onRemove }:
     setBusy(true)
     setMessage(null)
     const result = await attempt(action)
-    const refusal = (code: string) =>
-      code === 'REAUTH_REQUIRED' ? (text.passkeyPassword ?? PASSKEY_PASSWORD_TEXT.en).removeAgain : errorText(text, code)
-    setMessage(result.ok ? (done ? { kind: 'success', text: done } : null) : { kind: 'error', text: refusal(result.code) })
+    const refusal = (code: string, retryAfter?: number) =>
+      code === 'REAUTH_REQUIRED' ? (text.passkeyPassword ?? PASSKEY_PASSWORD_TEXT.en).removeAgain : errorText(text, code, retryAfter)
+    setMessage(
+      result.ok ? (done ? { kind: 'success', text: done } : null) : { kind: 'error', text: refusal(result.code, result.retryAfter) },
+    )
     setBusy(false)
   }
 
@@ -338,7 +341,7 @@ export type GoogleSectionProps = {
 export function GoogleSection({ text, connected, justConnected = false, initialError, onConnect }: GoogleSectionProps) {
   const t = text.page
   const [failed, setFailed] = useState<string | null>(initialError ? errorText(text, initialError) : null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useBusy()
   const section = useRef<HTMLElement>(null)
   const fresh = justConnected && connected
   // Back from Google: its answer is far down the page, so the section comes into view.
@@ -527,7 +530,7 @@ export type DangerSectionProps = {
 export function DangerSection({ text, confirm, onDelete }: DangerSectionProps) {
   const t = text.page
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useBusy()
   const [asking, setAsking] = useState(false)
 
   async function run(action: () => Promise<AccountResult>) {

@@ -35,6 +35,7 @@ export {
 } from './SignIn'
 export { AddressInUsePanel, AddressRemovedNotice, RecoveryPanel, type AddressInUsePanelProps, type RecoveryPanelProps } from './Address'
 export { ADDRESS_TEXT, type AddressText } from '../auth/address-text'
+export { ACCOUNT_ERROR_TEXT, type AccountErrorText } from './error-text'
 export { PASSKEY_PASSWORD_TEXT, type PasskeyPasswordText } from './passkey-text'
 export {
   AccountHeader,

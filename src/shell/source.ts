@@ -52,7 +52,7 @@ type Snapshot<T> = { value: T; isFetching: boolean; isError: boolean }
 
 /**
  * One request at a time for the grouped results: a new query aborts the one in flight, and the last
- * answer stays shown while the next loads. Plain object (no React), so it's tested on its own.
+ * answer stays shown while the next loads, until that one fails: then only the error is left. Plain object (no React), so it's tested on its own.
  */
 export function createAllLoader<K extends string>(fetchAll: FetchAll<K>) {
   let snapshot: Snapshot<AllResults<K>['data']> = { value: undefined, isFetching: false, isError: false }
@@ -79,7 +79,7 @@ export function createAllLoader<K extends string>(fetchAll: FetchAll<K>) {
         if (controller === mine) emit({ value, isFetching: false })
       },
       () => {
-        if (controller === mine && !mine.signal.aborted) emit({ isFetching: false, isError: true })
+        if (controller === mine && !mine.signal.aborted) emit({ value: undefined, isFetching: false, isError: true })
       },
     )
   }
@@ -125,7 +125,9 @@ export function createListLoader<K extends string>(fetchList: FetchList<K>) {
         })
       },
       () => {
-        if (controller === mine && !mine.signal.aborted) emit({ isFetching: false, isFetchingMore: false, isError: true })
+        if (controller !== mine || mine.signal.aborted) return
+        // A failed first page leaves no rows: those on screen answer an earlier query. A failed next page keeps them.
+        emit({ ...(page === 1 ? { hits: undefined } : {}), isFetching: false, isFetchingMore: false, isError: true })
       },
     )
   }
@@ -141,7 +143,8 @@ export function createListLoader<K extends string>(fetchList: FetchList<K>) {
       const sameKind = current?.kind === kind
       current = { kind, query }
       // A new kind clears the list; a new query on the same kind keeps it shown while the next loads.
-      if (!sameKind) emit({ hits: undefined, next: null })
+      // Its next page goes at once: it belongs to the query before.
+      emit(sameKind ? { next: null } : { hits: undefined, next: null })
       load(1)
     },
     loadMore() {

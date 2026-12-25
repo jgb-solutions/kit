@@ -183,6 +183,53 @@ describe('authServer', () => {
   })
 })
 
+describe("the admin's search", () => {
+  async function people() {
+    const site = await setup()
+    for (const name of ['boss', 'maria']) await site.accounts.signUp({ username: name, password: PASSWORD })
+    /** `made` orders them: a later one is newer. */
+    const add = (id: string, name: string, username: string, made: number) =>
+      site.db.run(
+        "insert into user (id, name, email, emailVerified, createdAt, updatedAt, username, displayUsername, role) values (?, ?, ?, 1, ?, ?, ?, ?, 'user')",
+        [id, name, `${id}@example.com`, ...Array<string>(2).fill(new Date(Date.UTC(2030, 0, made)).toISOString()), username, username],
+      )
+    site.db.run("update user set role = 'admin' where username = 'boss'")
+    await site.as('boss')
+    const search = async (text: string, page = 1, pageSize = 20) => {
+      const found = await site.accounts.admin.listUsers({ page, pageSize, search: text })
+      if (!found.ok) throw new Error(found.code)
+      return { total: found.total, users: found.users.map((user) => user.username) }
+    }
+    return { ...site, add, search }
+  }
+
+  test('finds a person by username: a Google account, and one that changed it', async () => {
+    const { db, add, search } = await people()
+    add('g1', 'Ana López', 'analopez', 1)
+    db.run("update user set username = 'zoe99', displayUsername = 'Zoe99' where username = 'maria'")
+    for (const text of ['zoe99', ' ZOE99 ', 'maria']) expect(await search(text)).toEqual({ total: 1, users: ['Zoe99'] })
+    for (const text of ['analopez', 'Ana', 'ana lópez', 'g1@example']) expect(await search(text)).toEqual({ total: 1, users: ['analopez'] })
+    expect(await search('nobody')).toEqual({ total: 0, users: [] })
+  })
+
+  test('a person found both ways is there once, and the pages hold everybody, newest first', async () => {
+    const { add, search } = await people()
+    const names = ['sam one', 'x', 'sam', 'y', 'Sam two', 'z', 'sam']
+    names.forEach((name, i) => add(`s${i}`, name, i % 2 ? `sam${i}` : i === 0 ? 'first' : `sam.${i}`, i + 1))
+    const all = ['sam.6', 'sam5', 'sam.4', 'sam3', 'sam.2', 'sam1', 'first']
+    expect(await search('sam')).toEqual({ total: 7, users: all })
+    const pages = [await search('sam', 1, 3), await search('sam', 2, 3), await search('sam', 3, 3), await search('sam', 4, 3)]
+    expect(pages.map((page) => page.total)).toEqual([7, 7, 7, 7])
+    expect(pages.map((page) => page.users)).toEqual([all.slice(0, 3), all.slice(3, 6), all.slice(6), []])
+  })
+
+  test('nobody but an admin searches', async () => {
+    const { accounts, as } = await people()
+    await as('maria')
+    expect(await accounts.admin.listUsers({ page: 1, pageSize: 20, search: 'boss' })).toEqual({ ok: false, code: 'UNAUTHORIZED' })
+  })
+})
+
 describe('authServer rate limits (Better Auth skips them on direct auth.api calls)', () => {
   const tooMany = { ok: false, code: AUTH_SERVER_CODES.tooManyRequests }
 

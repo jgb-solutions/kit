@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Button, Input, NativeSelect } from '../../ui'
 import { ArrowUpDownIcon, CloseIcon as XIcon } from '../frame/icons'
 import { activeFilterCount, changeList, type ListQuery, type ListSpec, type SortDirection } from './query'
+import { createSentSearches } from './sent'
 import { adminListTextEn, type AdminListText } from './text'
 
 export type ListFilter = {
@@ -56,19 +57,26 @@ export function FilterBar({
   const [search, setSearch] = useState(query.search)
   const latest = useRef({ query, onQueryChange })
   latest.current = { query, onQueryChange }
-  // A change from elsewhere (Clear all, Back) shows in the field; typing isn't overwritten.
+  const [sent] = useState(() => createSentSearches())
+  // A change from elsewhere (Back, a link) shows in the field. The answer to the field's own search never overwrites what was typed since.
   useEffect(() => {
-    setSearch((typed) => (typed.trim() === query.search ? typed : query.search))
-  }, [query.search])
+    if (!sent.answered(query.search)) setSearch((typed) => (typed.trim() === query.search ? typed : query.search))
+  }, [query.search, sent])
+  const send = (next: ListQuery) => {
+    if (next.search !== sent.next(latest.current.query.search)) sent.add(next.search)
+    latest.current.onQueryChange(next)
+  }
+  const sendRef = useRef(send)
+  sendRef.current = send
   // The list follows the typing, a moment after the last key.
   useEffect(() => {
-    if (search.trim() === latest.current.query.search) return
     const timer = setTimeout(() => {
-      const { query: current, onQueryChange: change } = latest.current
-      change(changeList(current, { type: 'search', search }, spec))
+      const { query: current } = latest.current
+      const next = changeList(current, { type: 'search', search }, spec)
+      if (next.search !== sent.next(current.search)) sendRef.current(next)
     }, searchDelay)
     return () => clearTimeout(timer)
-  }, [search, searchDelay, spec])
+  }, [search, searchDelay, spec, sent])
 
   const chips = filters.flatMap((filter) =>
     (query.filters[filter.key] ?? []).map((value) => ({
@@ -98,11 +106,11 @@ export function FilterBar({
           maxLength={spec.maxSearch ?? 200}
           onChange={(event) => setSearch(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') apply(changeList(query, { type: 'search', search }, spec))
+            if (event.key === 'Enter') send(changeList(query, { type: 'search', search }, spec))
             if (event.key === 'Escape' && search) {
               event.preventDefault()
               setSearch('')
-              apply(changeList(query, { type: 'search', search: '' }, spec))
+              send(changeList(query, { type: 'search', search: '' }, spec))
             }
           }}
         />
@@ -192,7 +200,7 @@ export function FilterBar({
               size="sm"
               onClick={() => {
                 setSearch('')
-                apply(changeList(query, { type: 'clearFilters' }, spec))
+                send(changeList(query, { type: 'clearFilters' }, spec))
               }}
             >
               {text.clearAll}

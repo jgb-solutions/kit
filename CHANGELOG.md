@@ -10,6 +10,20 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - `AddressInUse` in `kit/account/native` is the screen, in the app's theme and with the website's words.
   - App builds that don't ask, and sign-ins without a nonce, keep getting `ACCOUNT_NOT_LINKED`, whatever the server allows.
 
+- **Phone sign-in (`kit/auth/expo`) says what really happened.**
+  - A connection lost right after signing in or up no longer deletes the new session. The app gets `{ ok: true }` with a session that is `unverified`, and `restore()` finishes the sign-in. An app whose sign-in screen closes on `ok` handles `unverified` already.
+  - A late answer about an earlier session signs nobody out, or back in. **To adopt:** give `handleUnauthorized(error, sent)` the headers the call was sent with.
+  - Only a passkey sheet that was closed is `CANCELLED`; a call without a connection is `NETWORK`.
+  - When the phone's secure storage refuses the token, the person is signed in until the app closes (`notSaved: true`). `signIn` threw.
+  - Too many tries: the answer has `retryAfter` when the server says how long.
+- **Sign-in and sign-up tell people what is wrong.**
+  - A form that is refused before an account is made (a taken username, a short password, half an email address) counts as a try, not as a sign-up, so it no longer closes sign-up. For phone apps this needs `rateLimitStorage`.
+  - `errorText(text, code, retryAfter)` says how many minutes to wait. An email address in use, or half of one, has words, and so has adding a passkey long after signing in. **To adopt** in French or Spanish: `moreErrors: ACCOUNT_ERROR_TEXT.fr` (or `.es`) in the account text.
+  - A sign-up's name follows `displayNameProblem`, and its picture is kept only when it is Google's. Existing accounts don't change.
+  - Back from Google, a page the browser kept in memory has its buttons again.
+- **Admin lists:** `listUsers` finds people by username too, each once, with the right total. In `kit/admin/frame`, letters typed while a slow list loads stay in the field.
+- **`createFetchSource`:** a failed search leaves no rows of the search before, so the error and Retry show.
+
 ## 0.9.0-beta.36
 
 - **`kit/auth/redis`** runs on Effect inside, so an app that uses it installs `effect`. Same functions, names and answers.

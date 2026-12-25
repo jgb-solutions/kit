@@ -1,4 +1,5 @@
-import type { PasskeyPasswordText } from './passkey-text'
+import { ACCOUNT_ERROR_TEXT, type AccountErrorText } from './error-text'
+import { PASSKEY_PASSWORD_TEXT, type PasskeyPasswordText } from './passkey-text'
 import type { AddressText } from '../auth/address-text'
 
 /**
@@ -107,6 +108,8 @@ export type AccountText = {
   address?: AddressText | undefined
   /** The words of a forgotten password when a passkey can stand in (`PASSKEY_PASSWORD_TEXT[language]`); English when left out. */
   passkeyPassword?: PasskeyPasswordText | undefined
+  /** Words for ordinary mistakes and for a longer wait (`ACCOUNT_ERROR_TEXT[language]`); see there for an app that leaves it out. */
+  moreErrors?: AccountErrorText | undefined
   /** A date from the server (ISO), as the page shows it ("Dec 5, 2026"). */
   date: (iso: string) => string
 }
@@ -251,7 +254,30 @@ export const accountTextEn: AccountText = {
   },
 }
 
-/** The words for an action's error code: the app's own, or `fallback` for a code it doesn't word. */
-export function errorText(text: AccountText, code: string | undefined): string {
-  return (code !== undefined && Object.hasOwn(text.errors, code) ? text.errors[code] : undefined) ?? text.errors.fallback
+const wordIn = (words: Readonly<Record<string, string>> | undefined, code: string) =>
+  words && Object.hasOwn(words, code) ? words[code] : undefined
+
+/**
+ * The words for an action's error code: the app's own, then the kit's in the app's language, or `fallback`. With `retryAfter`
+ * (seconds, from the action's answer), a limit that lasts longer than a minute says how long.
+ */
+export function errorText(text: AccountText, code: string | undefined, retryAfter?: number): string {
+  if (code === undefined) return text.errors.fallback
+  // An app that words `fallback` itself may speak another language: it gets no English it didn't ask for.
+  const english = text.errors.fallback === accountTextEn.errors.fallback
+  const own = wordIn(text.errors, code)
+  if (code === 'TOO_MANY_REQUESTS' && retryAfter !== undefined && retryAfter > 60) {
+    const more = text.moreErrors ?? (english && own === accountTextEn.errors.TOO_MANY_REQUESTS ? ACCOUNT_ERROR_TEXT.en : undefined)
+    if (more) return more.wait(Math.ceil(retryAfter / 60))
+  }
+  if (own !== undefined) return own
+  if (code === 'SESSION_NOT_FRESH')
+    return text.passkeyPassword?.addAgain ?? (english ? PASSKEY_PASSWORD_TEXT.en.addAgain : undefined) ?? text.errors.fallback
+  return (
+    wordIn(text.moreErrors?.errors, code) ??
+    // Better Auth's newer name for the same refusal
+    (code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL' ? wordIn(text.errors, 'USER_ALREADY_EXISTS') : undefined) ??
+    (english ? wordIn(ACCOUNT_ERROR_TEXT.en.errors, code) : undefined) ??
+    text.errors.fallback
+  )
 }

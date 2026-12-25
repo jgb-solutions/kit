@@ -329,7 +329,7 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
       )
     },
 
-    /** After ADDRESS_IN_USE: the address, and whether "No" can make a new account. Null when nothing waits any more (10 minutes). */
+    /** After ADDRESS_IN_USE: the address, and whether "No" can make a new account. Null when nothing waits any more (10 minutes), or the server can't be reached. */
     async googleAddress(): Promise<{ email: string; canCreate: boolean } | null> {
       const { body } = await call('/google-address').catch(() => ({ body: null }))
       if (typeof body !== 'object' || body === null || !('email' in body) || typeof body.email !== 'string') return null

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   AccountPage,
   AccountRoot,
+  ACCOUNT_ERROR_TEXT,
   accountTextEn,
   ADDRESS_TEXT,
   PASSKEY_PASSWORD_TEXT,
@@ -25,11 +26,18 @@ const look = THEMES[themeOf(params.get('theme'))]
 const view = params.get('view') ?? 'sign-in'
 const lang = params.get('lang')
 const words = lang === 'fr' || lang === 'es' ? lang : 'en'
-const text = { ...accountTextEn, address: ADDRESS_TEXT[words], passkeyPassword: PASSKEY_PASSWORD_TEXT[words] }
+const text = {
+  ...accountTextEn,
+  address: ADDRESS_TEXT[words],
+  passkeyPassword: PASSKEY_PASSWORD_TEXT[words],
+  moreErrors: ACCOUNT_ERROR_TEXT[words],
+}
 
 const wait = (ms = 400) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 /** The demo answers like authServer: a wrong password is refused, anything else goes through. */
 const answer = async (code?: string): Promise<AccountResult> => (await wait(), code ? { ok: false, code } : { ok: true })
+/** `?leaving`: going to Google works, so the page is being left. */
+const toGoogle = (code: string) => () => answer(params.has('leaving') ? undefined : code)
 
 function Account({ google, removed = false, usedPasskey = false }: { google: boolean; removed?: boolean; usedPasskey?: boolean }) {
   const [recent, setRecent] = useState(usedPasskey)
@@ -67,17 +75,18 @@ function Account({ google, removed = false, usedPasskey = false }: { google: boo
       }
       passkeys={{
         passkeys,
-        onAdd: async (name) => (
-          await wait(),
-          setPasskeys((list) => [{ id: crypto.randomUUID(), name, createdAt: new Date().toISOString() }, ...list]),
-          { ok: true }
-        ),
+        onAdd: async (name) =>
+          params.has('late')
+            ? answer('SESSION_NOT_FRESH')
+            : (await wait(),
+              setPasskeys((list) => [{ id: crypto.randomUUID(), name, createdAt: new Date().toISOString() }, ...list]),
+              { ok: true }),
         onRemove: async (id) =>
           params.has('late')
             ? answer('REAUTH_REQUIRED')
             : (await wait(), setPasskeys((list) => list.filter((p) => p.id !== id)), { ok: true }),
       }}
-      google={{ connected: google, onConnect: () => answer('GOOGLE_ALREADY_LINKED') }}
+      google={{ connected: google, onConnect: toGoogle('GOOGLE_ALREADY_LINKED') }}
       password={{
         hasPassword: !google,
         onChange: ({ currentPassword }) => answer(currentPassword === 'right password' ? undefined : 'INVALID_PASSWORD'),
@@ -119,7 +128,7 @@ function Playground() {
         ) : view === 'recovery' ? (
           <RecoveryPanel
             text={text}
-            google={() => answer('google')}
+            google={toGoogle('google')}
             passkey={() => answer('passkeyCancelled')}
             onSkip={() => location.assign(signInHref)}
           />
@@ -141,7 +150,7 @@ function Playground() {
           <SignInPanel
             text={text}
             reason="Sign in to save Morning Jazz to your favorites."
-            google={() => answer('google')}
+            google={toGoogle('google')}
             passkey={() => answer('passkeyCancelled')}
             onSignIn={() => answer('INVALID_EMAIL_OR_PASSWORD')}
             signUpHref={signUpHref}

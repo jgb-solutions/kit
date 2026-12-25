@@ -37,6 +37,7 @@ import { ADDRESS_QUESTION_PATHS, onlyOpenPaths } from './auth/open-paths'
 import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
 import { runFor, settle } from './auth/run'
 import { givenUsername, sameNameAtOnce } from './auth/same-name'
+import { signUpFields, signUpTries } from './auth/sign-up'
 import { LOCAL_HOSTS, siteOriginsOnly } from './auth/site-origins'
 import { type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
@@ -162,6 +163,8 @@ export const RATE_LIMIT_RULES = {
   '/sign-in/email': { window: 60, max: 10 },
   '/sign-in/username': { window: 60, max: 10 },
   '/sign-up/email': { window: 60 * 60, max: 5 },
+  // Every press of the sign-up button, refused or not: enough to find a free username. Not an address (auth/sign-up.ts).
+  '/sign-up/tries': { window: 60 * 60, max: 30 },
   '/sign-in/social': { window: 60, max: 10 },
   '/callback/*': { window: 60, max: 10 },
   '/passkey/*': { window: 60, max: 20 },
@@ -700,7 +703,8 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       enabled: settings.rateLimit,
       window: 60,
       max: 60,
-      customRules: { ...RATE_LIMIT_RULES },
+      // With a store of the app's, a phone's sign-ups are counted by signUpTries.
+      customRules: { ...RATE_LIMIT_RULES, ...(input.rateLimitStorage ? { '/sign-up/email': false as const } : {}) },
       ...(input.rateLimitStorage ? { customStorage: input.rateLimitStorage } : { storage: 'database' as const }),
     },
     databaseHooks: {
@@ -722,6 +726,8 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
               )
               Object.assign(data, givenUsername(name, ctx?.path))
             }
+            // What a form sent, or anybody else through its address. Google's own answers don't come this way.
+            if (ctx?.path === '/sign-up/email') Object.assign(data, signUpFields(user, data.username))
             return { data }
           },
         },
@@ -740,6 +746,14 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
     advanced: { ipAddress: { ipAddressHeaders: input.ipAddressHeaders ?? ['cf-connecting-ip'] } },
     plugins: [
       onlyOpenPaths([...(question && phoneAsks ? ADDRESS_QUESTION_PATHS : []), ...(input.openPaths ?? [])]),
+      signUpTries({
+        rules: RATE_LIMIT_RULES,
+        reserved: input.reservedUsernames ?? [],
+        holds: Boolean(input.usernameChanges),
+        asksEmail: input.signUpEmail !== 'none',
+        open: settings.signUp,
+        storage: settings.rateLimit ? (input.rateLimitStorage ?? null) : null,
+      }),
       siteOriginsOnly(),
       username({
         minUsernameLength: USERNAME.min,

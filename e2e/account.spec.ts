@@ -99,6 +99,34 @@ test('passkeys: add one, remove one, each named for screen readers', async ({ pa
   await expect(page.getByRole('button', { name: 'Remove MacBook Air' })).toBeVisible()
 })
 
+test('a passkey refused because the sign-in is old: says to sign in again first', async ({ page }) => {
+  await openAccount(page, 'tidepool', 'account&late')
+  await page.getByRole('button', { name: 'Add a passkey' }).click()
+  await expect(page.getByRole('alert')).toContainText('sign in again with your password or Google, then add the passkey')
+})
+
+for (const [view, google] of [
+  ['sign-in', 'Continue with Google'],
+  ['recovery', 'Connect Google'],
+  ['account', 'Connect Google'],
+  // Deleting asks a Google account to sign in again.
+  ['account-google', 'Sign in with Google again'],
+] as const)
+  test(`back from Google (${view}): a page the browser kept has its buttons again`, async ({ page }) => {
+    await openAccount(page, 'nightcast', `${view}&leaving`)
+    const button = page.getByRole('button', { name: google })
+    await button.click()
+    await expect(button).toBeDisabled()
+    // The action is done, and the panel stays busy: the page is being left.
+    await page.waitForTimeout(600)
+    await expect(button).toBeDisabled()
+    // A page loaded anew says the same event, without "persisted".
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })))
+    await expect(button).toBeDisabled()
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await expect(button).toBeEnabled()
+  })
+
 test('deleting: a password account types it; a Google account signs in with Google again first', async ({ page }) => {
   await openAccount(page, 'nightcast', 'account')
   const danger = page.getByRole('region', { name: 'Delete account' })

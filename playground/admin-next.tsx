@@ -1,6 +1,7 @@
 /**
  * The new admin (kit 0.9.0, in progress): the frame with sample data. `?path=/admin/users` picks the
- * page, `?scheme=dark|light` forces a scheme, `?long=1` tries long names. Links stay in the playground.
+ * page, `?scheme=dark|light` forces a scheme, `?long=1` tries long names, `?slow=600` changes the address that many ms after it was
+ * asked to, as a router that waits for the page's data. Links stay in the playground.
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -15,8 +16,9 @@ const params = new URLSearchParams(location.search)
 const scheme = params.get('scheme') === 'dark' ? 'dark' : params.get('scheme') === 'light' ? 'light' : undefined
 const long = params.has('long')
 const empty = params.has('empty')
+const slow = Number(params.get('slow') ?? 0)
 // The playground's own settings stay in the URL; the page's path and the list's query sit beside them.
-const own = ['scheme', 'long', 'empty'].flatMap((key) => (params.has(key) ? [[key, params.get(key)!]] : []))
+const own = ['scheme', 'long', 'empty', 'slow'].flatMap((key) => (params.has(key) ? [[key, params.get(key)!]] : []))
 const toPlayground = (href: string) => {
   const [path = '', search = ''] = href.split('?')
   const next = new URLSearchParams([...own, ['path', path]])
@@ -102,8 +104,12 @@ function App() {
     return () => removeEventListener('popstate', onPop)
   }, [])
   const go = (href: string) => {
-    history.pushState(null, '', toPlayground(href))
-    setLocation(fromLocation())
+    const arrive = () => {
+      history.pushState(null, '', toPlayground(href))
+      setLocation(fromLocation())
+    }
+    if (slow) setTimeout(arrive, slow)
+    else arrive()
   }
   // Links stay in the playground: the path and query go in the URL, the page doesn't reload.
   const link: AdminLink = ({ href, onClick, ...props }) => (

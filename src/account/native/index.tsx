@@ -311,7 +311,7 @@ function useRun(text: AccountText) {
     setError(null)
     const result = await attempt(action)
     setBusy(false)
-    if (!result.ok) setError(errorText(text, result.code))
+    if (!result.ok) setError(errorText(text, result.code, result.retryAfter))
     return result.ok
   }
   return { error, setError, busy, run }
@@ -804,4 +804,6 @@ export function AccountProfile({
 }
 
 export { accountTextEn, errorText, type AccountText } from '../text'
+export { ACCOUNT_ERROR_TEXT, type AccountErrorText } from '../error-text'
+export { PASSKEY_PASSWORD_TEXT, type PasskeyPasswordText } from '../passkey-text'
 export type { AccountResult } from '../result'

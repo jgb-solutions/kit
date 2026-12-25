@@ -172,6 +172,9 @@ export const GOOGLE_EMAIL_NOT_CONFIRMED = 'GOOGLE_EMAIL_NOT_CONFIRMED'
 /** Google's `?error=` when the sign-in page should ask "An account already uses this address. Is it yours?". */
 export const ADDRESS_IN_USE_ERROR = 'address_in_use'
 
+/** A phone app that can ask that question says so with this header (kit/auth/expo sends it). */
+export const ASK_ADDRESS_HEADER = 'x-ask-address'
+
 /** What answering that question can say, besides a wrong password. */
 export const ADDRESS_CODES = {
   /** Show the question (kit/auth/server's `googleAddress`), not an error. */

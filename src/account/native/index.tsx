@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
+import { ADDRESS_TEXT } from '../../auth/address-text'
 import { avatarInitials, avatarSrc, displayNameProblem, PASSWORD, USERNAME, usernameErrorCode } from '../../auth/rules'
 import { attempt, type AccountResult } from '../result'
 import { errorText, passwordWords, type AccountText } from '../text'
@@ -302,6 +303,12 @@ function Muted({ theme, children }: Themed & { children: ReactNode }) {
   return <Text style={[{ color: theme.colors.muted, fontSize: 14, lineHeight: 20 }, font(theme, 'body')]}>{children}</Text>
 }
 
+/** The question's own errors, worded by the app or by the kit. */
+function addressError(text: AccountText, code: string): string | undefined {
+  const { errors } = text.address ?? ADDRESS_TEXT.en
+  return Object.entries(errors).find(([name]) => name === code)?.[1]
+}
+
 /** One action at a time; its error worded by the app's text. A success leaves the rest to the app. */
 function useRun(text: AccountText) {
   const [error, setError] = useState<string | null>(null)
@@ -311,7 +318,7 @@ function useRun(text: AccountText) {
     setError(null)
     const result = await attempt(action)
     setBusy(false)
-    if (!result.ok) setError(errorText(text, result.code, result.retryAfter))
+    if (!result.ok) setError(addressError(text, result.code) ?? errorText(text, result.code, result.retryAfter))
     return result.ok
   }
   return { error, setError, busy, run }
@@ -439,6 +446,63 @@ export function SignInOrUp({
           <Text style={{ color: c.accent, fontWeight: '700' }}>{mode === 'in' ? text.signIn.createOne : text.signUp.signIn}</Text>
         </Text>
       </Pressable>
+    </View>
+  )
+}
+
+export type AddressInUseProps = Themed & {
+  text: AccountText
+  /** The address Google confirmed (kit/auth/expo's `googleAddress`). */
+  email: string
+  /** "Yes", with the account's password: `connectGoogleAddress({ password })`. */
+  onConnect: Action<{ password: string }>
+  /** "Yes", with its passkey: `connectGoogleAddress({ passkeys })`. Leave out where passkeys can't work on this device. */
+  passkey?: Action | undefined
+  /** "No": `newGoogleAddressAccount()`. Leave out when new accounts are closed (`canCreate`). */
+  onNew?: Action | undefined
+  /** Back to the sign-in screen, with nothing changed. */
+  onBack: () => void
+  /** The words on the way back, such as "Back". */
+  back: string
+}
+
+/** "An account already uses this address. Is it yours?": yes, with its password or passkey, or no. */
+export function AddressInUse({ theme, text, email, onConnect, passkey, onNew, onBack, back }: AddressInUseProps) {
+  const t = (text.address ?? ADDRESS_TEXT.en).question
+  const [password, setPassword] = useState('')
+  const { error, busy, run } = useRun(text)
+  const c = theme.colors
+  return (
+    <View style={{ gap: 16 }}>
+      <Heading theme={theme}>{t.title}</Heading>
+      <Text style={[{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '700' }, font(theme, 'body')]}>{email}</Text>
+      <Heading theme={theme} size={18}>
+        {t.yes}
+      </Heading>
+      <Muted theme={theme}>{t.yesBody}</Muted>
+      <NativeField
+        theme={theme}
+        label={text.fields.password}
+        value={password}
+        onChangeText={setPassword}
+        secure
+        reveal={passwordWords(text.fields)}
+        autoComplete="current-password"
+        maxLength={PASSWORD.max}
+      />
+      <NativeError theme={theme} message={error} />
+      <NativeButton theme={theme} variant="primary" busy={busy} label={t.submit} onPress={() => void run(() => onConnect({ password }))} />
+      {passkey ? <NativeButton theme={theme} label={t.passkey} disabled={busy} onPress={() => void run(passkey)} /> : null}
+      {onNew ? (
+        <>
+          <Heading theme={theme} size={18}>
+            {t.no}
+          </Heading>
+          <Muted theme={theme}>{t.noBody}</Muted>
+          <NativeButton theme={theme} label={t.create} disabled={busy} onPress={() => void run(onNew)} />
+        </>
+      ) : null}
+      <NativeButton theme={theme} label={back} disabled={busy} onPress={onBack} />
     </View>
   )
 }

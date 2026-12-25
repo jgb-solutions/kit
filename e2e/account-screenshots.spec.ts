@@ -45,7 +45,7 @@ for (const theme of ['nightcast', 'tidepool'] as const) {
       await page.getByRole('alert').waitFor()
       await page.screenshot({ path: `${DIR}/web-sign-in-error-${label}-${theme}.png`, fullPage: true })
       if (mobile)
-        for (const view of ['sign-in', 'sign-up', 'profile']) {
+        for (const view of ['sign-in', 'sign-up', 'address', 'profile']) {
           await page.goto(`/account-native?theme=${theme}&view=${view}`)
           await page.evaluate(() => document.fonts.ready)
           await page.waitForTimeout(200)

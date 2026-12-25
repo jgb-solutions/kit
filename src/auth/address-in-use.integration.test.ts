@@ -11,7 +11,8 @@ import { createAccessControl } from 'better-auth/plugins/access'
 import { adminAc, defaultStatements, userAc } from 'better-auth/plugins/admin/access'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ACCOUNT_SIGN_IN_RULE, authSettings, memoryRateLimit, standardAuthOptions } from '../auth'
-import { ACCOUNT_NOT_LINKED, ADDRESS_CODES, authErrorCode, defineRoles } from './rules'
+import { ACCOUNT_NOT_LINKED, ADDRESS_CODES, ASK_ADDRESS_HEADER, authErrorCode, defineRoles } from './rules'
+import { createMobileAuth, type MobileAuth, type PasskeysModule } from './expo'
 import { authServer } from './server'
 
 const SITE = 'http://localhost:3000'
@@ -26,21 +27,24 @@ const keys = await generateKeyPair('RS256')
 const realFetch = globalThis.fetch
 let googleUser: GoogleUser = { email: '', sub: '' }
 
+/** What Google signs, for the website and for a phone's own Google sheet. */
+const idToken = ({ email, sub, verified = true, name = 'Ana Lopez' }: GoogleUser, { key = keys.privateKey, nonce = '' } = {}) =>
+  new SignJWT({ email, email_verified: verified, name, picture: PICTURE, ...(nonce && { nonce }) })
+    .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+    .setIssuer('https://accounts.google.com')
+    .setAudience('web-client')
+    .setSubject(sub)
+    .setIssuedAt()
+    .setExpirationTime('10m')
+    .sign(key)
+
 beforeAll(async () => {
   const jwk = { ...(await exportJWK(keys.publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' }
   const fake = async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input)
     if (url.startsWith('https://www.googleapis.com/oauth2/v3/certs')) return Response.json({ keys: [jwk] })
     if (url.startsWith('https://oauth2.googleapis.com/token')) {
-      const { email, sub, verified = true, name = 'Ana Lopez' } = googleUser
-      const token = await new SignJWT({ email, email_verified: verified, name, picture: PICTURE })
-        .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
-        .setIssuer('https://accounts.google.com')
-        .setAudience('web-client')
-        .setSubject(sub)
-        .setIssuedAt()
-        .setExpirationTime('10m')
-        .sign(keys.privateKey)
+      const token = await idToken(googleUser)
       return Response.json({ access_token: 'a', token_type: 'Bearer', expires_in: 3600, scope: 'openid email profile', id_token: token })
     }
     return realFetch(input, init)
@@ -51,9 +55,15 @@ afterAll(() => {
   globalThis.fetch = realFetch
 })
 
-type Setup = { env?: Record<string, string>; ask?: boolean; signUpEmail?: 'none' | 'optional'; limits?: boolean }
+type Setup = {
+  env?: Record<string, string>
+  ask?: boolean | { phone: boolean }
+  signUpEmail?: 'none' | 'optional'
+  limits?: boolean
+  opened?: boolean
+}
 
-async function setup({ env = {}, ask = true, signUpEmail = 'optional', limits = false }: Setup = {}) {
+async function setup({ env = {}, ask = true, signUpEmail = 'optional', limits = false, opened = true }: Setup = {}) {
   const db = new Database(':memory:')
   const google = { GOOGLE_CLIENT_ID: 'web-client', GOOGLE_CLIENT_SECRET: 'secret' }
   const storage = memoryRateLimit(() => 1_800_000_000_000)
@@ -61,9 +71,7 @@ async function setup({ env = {}, ask = true, signUpEmail = 'optional', limits = 
   const options = standardAuthOptions({
     // The second lock: what each address does if an app opens it.
     openPaths: [
-      '/google-address',
-      '/google-address/connect',
-      '/google-address/new',
+      ...(opened ? ['/google-address', '/google-address/connect', '/google-address/new'] : []),
       '/address-notice',
       '/address-notice/seen',
       '/delete-user',
@@ -667,6 +675,158 @@ describe('when something goes wrong halfway (security review, 2026-12-22)', () =
     const ana = app.browser()
     await ana.google(ANA, { callbackURL: '/', errorCallbackURL: '/.//evil.example' })
     expect(await ana.question()).toBeNull()
+  })
+})
+
+describe('in a phone app', () => {
+  /** Somebody typed ana@example.com on the account "first"; Ana then uses Google's sheet in the app. */
+  async function phoneAsked(options: Setup = {}) {
+    const app = await setup({ ask: { phone: true }, opened: false, ...options })
+    const other = app.browser('198.51.100.7')
+    const first = await other.signUp('first', 'ana@example.com')
+    return { ...app, other, first, ...phone(app) }
+  }
+  /** The kit's own client, on a phone that keeps cookies as React Native does. */
+  function phone(app: Awaited<ReturnType<typeof setup>>) {
+    const device = app.browser('203.0.113.9')
+    const kept = new Map<string, string>()
+    const send = async (input: string | URL | Request, init?: RequestInit) => {
+      const { pathname } = new URL(String(input))
+      const path = pathname.replace('/api/auth', '')
+      const extra = Object.fromEntries(new Headers(init?.headers))
+      const answer = await (init?.method === 'POST' ? device.post(path, JSON.parse(String(init.body ?? '{}')), extra) : device.get(path))
+      statuses.push(answer.status)
+      // Who it is comes from the app's token alone, never from a cookie left on the phone
+      for (const name of [...device.jar.keys()]) if (/session/.test(name)) device.jar.delete(name)
+      return answer
+    }
+    const statuses: number[] = []
+    const signedIn: boolean[] = []
+    const mobile: MobileAuth<string> = createMobileAuth<string>({
+      origin: SITE,
+      tokenKey: 'example.session',
+      storage: {
+        getItemAsync: async (key) => kept.get(key) ?? null,
+        setItemAsync: async (key, value) => void kept.set(key, value),
+        deleteItemAsync: async (key) => void kept.delete(key),
+      },
+      fetchMe: async () => {
+        const session = await app.auth.api.getSession({ headers: new Headers(mobile.authHeaders()) })
+        if (!session) throw new Error('UNAUTHORIZED')
+        return session.user.id
+      },
+      onSignedIn: async (first) => void signedIn.push(first),
+      fetch: Object.assign(send, { preconnect: realFetch.preconnect }),
+    })
+    return { mobile, device, kept, signedIn, statuses }
+  }
+  const sheet = async (mobile: ReturnType<typeof phone>['mobile'], user = ANA, options: { key?: CryptoKey; askAddress?: boolean } = {}) => {
+    const asked = await mobile.googleNonce()
+    const nonce = asked.ok ? asked.nonce : ''
+    return mobile.signInWithGoogle(await idToken(user, { ...options, nonce }), { nonce, askAddress: options.askAddress ?? true })
+  }
+  /** A passkey that opens this account: Better Auth's own answer to one, without a device. */
+  const passkeyOf = (device: ReturnType<typeof phone>['device'], login: string) => {
+    const real = device.post
+    device.post = async (path, body, extra) => (path === '/passkey/verify-authentication' ? device.signIn(login) : real(path, body, extra))
+    return { get: async () => ({ id: 'x' }), create: async () => null } as unknown as PasskeysModule
+  }
+
+  test('asks, and changes nothing; "yes" with the password connects Google and signs the phone in', async () => {
+    const { mobile, other, first, row, waysIn, users, kept, signedIn } = await phoneAsked()
+    expect(await sheet(mobile)).toEqual({ ok: false, code: ADDRESS_CODES.inUse })
+    expect([kept.size, users(), row(first)?.emailVerified, waysIn(first)]).toEqual([0, 1, 0, ['credential']])
+    expect(await mobile.googleAddress()).toEqual({ email: 'ana@example.com', canCreate: true })
+    expect(await mobile.connectGoogleAddress({ password: 'not the password' })).toEqual({ ok: false, code: 'INVALID_PASSWORD' })
+    expect(kept.size).toBe(0)
+    expect(await mobile.connectGoogleAddress({ password: PASSWORD })).toEqual({ ok: true })
+    expect(mobile.getSession()).toEqual({ status: 'in', user: first })
+    expect([signedIn, row(first)?.emailVerified, waysIn(first)]).toEqual([[true], 1, ['credential', 'google']])
+    expect(await other.me()).toBeNull()
+    expect(await mobile.googleAddress()).toBeNull()
+    // From now on Google opens it at once
+    expect(await sheet(mobile)).toEqual({ ok: true })
+  })
+
+  test('"yes" with a passkey: only the session it ends with is the app’s, and another account’s is refused and ended', async () => {
+    const asked = await phoneAsked()
+    const { mobile, device, first, kept, signedIn, db } = asked
+    const sessions = () =>
+      db
+        .query<{ u: string }, []>('select userId as u from session')
+        .all()
+        .map(({ u }) => u)
+    const stranger = await asked.other.signUp('stranger', 'stranger@example.com')
+    const before = sessions().length
+    expect(await sheet(mobile)).toMatchObject({ code: ADDRESS_CODES.inUse })
+    expect(await mobile.connectGoogleAddress({ passkeys: passkeyOf(device, 'stranger') })).toEqual({
+      ok: false,
+      code: ADDRESS_CODES.otherAccount,
+    })
+    expect([kept.size, signedIn, mobile.getSession().status, sessions().length]).toEqual([0, [], 'loading', before])
+    expect(sessions()).toContain(stranger)
+    expect(await mobile.connectGoogleAddress({ passkeys: passkeyOf(device, 'first') })).toEqual({ ok: true })
+    expect(mobile.getSession()).toEqual({ status: 'in', user: first })
+    expect([signedIn, sessions().filter((user) => user === first)]).toEqual([[true], [first]])
+  })
+
+  test("a passkey's session ends with a refusal: that account already has another Google account", async () => {
+    const { mobile, device, db, first, kept } = await phoneAsked()
+    db.run("insert into account (id, accountId, providerId, userId, createdAt, updatedAt) values ('g', 'g-other', 'google', ?, 0, 0)", [
+      first,
+    ])
+    const sessions = () => db.query('select 1 from session').all().length
+    const before = sessions()
+    await sheet(mobile)
+    expect(await mobile.connectGoogleAddress({ passkeys: passkeyOf(device, 'first') })).toEqual({
+      ok: false,
+      code: 'GOOGLE_ALREADY_CONNECTED',
+    })
+    expect([sessions(), kept.size]).toEqual([before, 0])
+  })
+
+  test('"no": a new account gets the address, and the first keeps the rest', async () => {
+    const { mobile, other, first, row, users } = await phoneAsked()
+    await sheet(mobile)
+    expect(await mobile.newGoogleAddressAccount()).toEqual({ ok: true })
+    const session = mobile.getSession()
+    expect(session.status === 'in' && row(session.user)?.email).toBe('ana@example.com')
+    expect([users(), await other.me()]).toEqual([2, first])
+    expect(await mobile.newGoogleAddressAccount()).toEqual({ ok: false, code: ADDRESS_CODES.expired })
+  })
+
+  test('an app that doesn’t ask, and a server that doesn’t allow it, refuse as always, and keep nothing', async () => {
+    const old = await phoneAsked()
+    expect(await old.mobile.signInWithGoogle(await idToken(ANA))).toEqual({ ok: false, code: ACCOUNT_NOT_LINKED })
+    expect(await sheet(old.mobile, ANA, { askAddress: false })).toEqual({ ok: false, code: ACCOUNT_NOT_LINKED })
+    // A token without a nonce could be one that someone got hold of
+    expect(await old.mobile.signInWithGoogle(await idToken(ANA), { askAddress: true })).toEqual({ ok: false, code: ACCOUNT_NOT_LINKED })
+    expect(old.statuses.filter((status) => status !== 200)).toEqual([401, 401, 401])
+    const closed = await phoneAsked({ ask: true })
+    expect(await sheet(closed.mobile)).toEqual({ ok: false, code: ACCOUNT_NOT_LINKED })
+    expect((await closed.device.get('/google-address')).status).toBe(404)
+    for (const path of ['connect', 'new'])
+      expect((await closed.device.post(`/google-address/${path}`, { password: PASSWORD })).status).toBe(404)
+    for (const { db } of [old, closed])
+      expect(db.query("select 1 from verification where identifier like 'google-address:%'").all()).toEqual([])
+  })
+
+  test('a token Google didn’t sign, or an address it didn’t confirm, asks nothing', async () => {
+    const { mobile, device, db } = await phoneAsked()
+    expect(await sheet(mobile, ANA, { key: (await generateKeyPair('RS256')).privateKey })).not.toMatchObject({ code: ADDRESS_CODES.inUse })
+    expect(await sheet(mobile, { ...ANA, verified: false })).not.toMatchObject({ code: ADDRESS_CODES.inUse })
+    // Another way in than Google, and no token at all
+    await device.post('/sign-in/social', { provider: 'google' }, { [ASK_ADDRESS_HEADER]: '1' })
+    expect(await mobile.googleAddress()).toBeNull()
+    expect(db.query("select 1 from verification where identifier like 'google-address:%'").all()).toEqual([])
+  })
+
+  test('a confirmed address is never up for the question', async () => {
+    const { mobile, db, first } = await phoneAsked()
+    db.run('update user set emailVerified = 1 where id = ?', [first])
+    db.run('delete from account where userId = ?', [first])
+    expect(await sheet(mobile)).toEqual({ ok: true })
+    expect(await mobile.googleAddress()).toBeNull()
   })
 })
 

@@ -227,10 +227,22 @@ const nonce = await auth.googleNonce() // { ok: true, nonce } (single use) or { 
 await auth.signInWithGoogle(idToken, nonce.ok ? { nonce: nonce.nonce } : {}) // from the app's Google Sign-In SDK, asked with the nonce
 await auth.linkGoogle(idToken) // signed in: connect Google from the account screen
 await auth.signInWithPasskey(Passkeys)
-new RPCLink({ url, headers: auth.authHeaders }) // Bearer on every RPC call; in its error interceptor: auth.handleUnauthorized(error)
+new RPCLink({ url, headers: auth.authHeaders, interceptors: [forgetDeadToken] }) // Bearer on every RPC call
+
+async function forgetDeadToken(options) {
+  const sent = auth.authHeaders()
+  try {
+    return await options.next()
+  } catch (error) {
+    await auth.handleUnauthorized(error, sent)
+    throw error
+  }
+}
 ```
 
-`restore()` at launch checks the saved token with the server. Offline, the session is `unverified`: never signed in (show signed-out or cached screens) and `restore()` again when back online. Any UNAUTHORIZED answer passed to `handleUnauthorized` forgets the token.
+`restore()` at launch checks the saved token with the server. Offline, the session is `unverified`: never signed in (show signed-out or cached screens) and `restore()` again when back online. Any UNAUTHORIZED answer passed to `handleUnauthorized` forgets the token. Give it the headers the call was sent with: an answer that comes after a new sign-in then leaves the new session alone.
+
+A sign-in or sign-up the server accepted answers `{ ok: true }`, even when the connection drops before the app knows who it is. The session is then `unverified`, and `restore()` finishes the sign-in. `{ ok: true, notSaved: true }` means the phone's secure storage refused the token: they are signed in until the app is closed.
 
 On Android, `googleIdToken(nativeModule, webClientId, nonce)` gets the ID token from the phone's Google account sheet (the app's own Credential Manager module: `signIn(serverClientId)` answering `{ idToken }`, rejecting with `ERR_CANCELLED` or `ERR_NO_ACCOUNT`). It answers `{ ok: true, idToken }`, or `CANCELLED`, `NO_GOOGLE_ACCOUNT`, `GOOGLE_UNAVAILABLE` (no module or client ID), or `GOOGLE_FAILED` with a `detail` for the error tracker.
 

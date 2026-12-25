@@ -58,10 +58,17 @@ export function passkeyClient(config: { webauthn: () => Promise<WebAuthnBrowser>
     if (!options) return { ok: false, code: 'NETWORK' }
     if (!options.ok) return { ok: false, code: codeOf(options.body, 'FAILED') }
     if (!looksLikeOptions(options.body)) return { ok: false, code: 'INVALID_OPTIONS' }
+    let webauthn: WebAuthnBrowser
+    try {
+      webauthn = await config.webauthn()
+    } catch {
+      // Its code couldn't be loaded (no connection, or gone after a deploy): nobody cancelled anything.
+      return { ok: false, code: 'NETWORK' }
+    }
     let response: unknown
     try {
       // Checked above as Better Auth's options, which it builds for @simplewebauthn/browser.
-      response = await run(await config.webauthn(), options.body as never)
+      response = await run(webauthn, options.body as never)
     } catch {
       return { ok: false, code: 'CANCELLED' }
     }

@@ -37,11 +37,18 @@ export type PasskeysModule = {
 /**
  * The app's session. `unverified`: a saved token the server couldn't check (offline at launch). It
  * is never signed in: show signed-out or cached screens and call `restore()` again when back online.
+ * A sign-in whose first check found no connection answers `{ ok: true }` and is `unverified` too.
  * The token is kept for that retry, and dropped as soon as the server says it is dead.
  */
 export type MobileSession<U> = { status: 'loading' } | { status: 'out' } | { status: 'unverified' } | { status: 'in'; user: U }
 
-export type AuthResult = { ok: true } | { ok: false; code: string }
+/**
+ * `notSaved`: signed in, but the phone's secure storage refused the token, so the next launch starts signed out.
+ * An app may say so; one that doesn't know the field goes on as signed in.
+ */
+export type AuthResult = { ok: true; notSaved?: true } | No
+/** `retryAfter`: with TOO_MANY_REQUESTS from a sign-in or sign-up, how many seconds to wait, when the server says so. */
+type No = { ok: false; code: string; retryAfter?: number }
 
 export type MobileAuthConfig<U> = {
   /** The website's origin, `https://…`: Better Auth checks sign-ins come from it. */
@@ -63,7 +70,7 @@ export type MobileAuthConfig<U> = {
   fetch?: typeof fetch
 }
 
-type Opened = { ok: true; token: string } | { ok: false; code: string }
+type Opened = { ok: true; token: string } | No
 
 function codeOf(body: unknown, fallback: string): string {
   return authErrorCode(body) || fallback
@@ -77,6 +84,13 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
   const doFetch = config.fetch ?? fetch
   let token: string | null = null
   let session: MobileSession<U> = { status: 'loading' }
+  /** Goes up with every sign-in and sign-out, so an answer about an earlier session is told apart and dropped. */
+  let turn = 0
+  /** The `fetchMe` calls that haven't answered yet, each with the turn it asks about. */
+  const checking = new Set<{ turn: number }>()
+  /** The turn of a sign-in the server couldn't confirm yet: `onSignedIn(true)` still has to run for it. */
+  let firstTimeDue: number | null = null
+  let writes: Promise<unknown> = Promise.resolve()
   const listeners = new Set<() => void>()
 
   function set(next: MobileSession<U>) {
@@ -84,10 +98,45 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
     for (const listener of listeners) listener()
   }
 
+  /** Changes to the storage, one after the other: a sign-out never overtakes the sign-in before it. False when refused. */
+  function write(change: () => Promise<void>): Promise<boolean> {
+    const done = writes.then(change).then(
+      () => true,
+      () => false,
+    )
+    writes = done
+    return done
+  }
+
   async function forget() {
+    turn += 1
     token = null
-    await config.storage.deleteItemAsync(config.tokenKey).catch(() => {})
     set({ status: 'out' })
+    await write(() => config.storage.deleteItemAsync(config.tokenKey))
+  }
+
+  /** Who is signed in, for the token of this turn. `late` when the session changed while the server was answering. */
+  async function check(): Promise<'in' | 'dead' | 'unreachable' | 'late'> {
+    const mine = turn
+    const asked = { turn: mine }
+    let user: U
+    checking.add(asked)
+    try {
+      user = await config.fetchMe()
+    } catch (error) {
+      if (turn !== mine) return 'late'
+      if (isUnauthorized(error)) {
+        await forget()
+        return 'dead'
+      }
+      set({ status: 'unverified' })
+      return 'unreachable'
+    } finally {
+      checking.delete(asked)
+    }
+    if (turn !== mine) return 'late'
+    set({ status: 'in', user })
+    return 'in'
   }
 
   /** The header the RPC client adds: the session's token, when signed in. */
@@ -109,25 +158,36 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
     return { response, body: await response.json().catch(() => null) }
   }
 
-  /** Starts a session from a token Better Auth gave. */
-  async function start(newToken: string, firstTime: boolean): Promise<AuthResult> {
+  /**
+   * Starts a session from a token Better Auth gave. The server has signed them in by then (and made the account), so only its own
+   * "no" undoes it: when it can't be reached the token stays, the session is `unverified`, and `restore()` finishes the sign-in.
+   */
+  async function start(newToken: string): Promise<AuthResult> {
+    turn += 1
+    const mine = turn
     token = newToken
-    await config.storage.setItemAsync(config.tokenKey, newToken)
-    try {
-      set({ status: 'in', user: await config.fetchMe() })
-    } catch {
-      await forget()
-      return { ok: false, code: 'NO_SESSION' }
+    firstTimeDue = mine
+    const saved = await write(() => config.storage.setItemAsync(config.tokenKey, newToken))
+    // Not the token of an earlier session either: the next launch would open that one.
+    if (!saved && turn === mine) await write(() => config.storage.deleteItemAsync(config.tokenKey))
+    const found = turn === mine ? await check() : 'late'
+    if (found === 'dead' || (found === 'late' && !token)) return { ok: false, code: 'NO_SESSION' }
+    // Unless a restore() at the same moment ran it already.
+    if (found === 'in' && firstTimeDue === mine) {
+      firstTimeDue = null
+      await config.onSignedIn?.(true).catch(() => {})
     }
-    await config.onSignedIn?.(firstTime).catch(() => {})
-    return { ok: true }
+    return saved ? { ok: true } : { ok: true, notSaved: true }
   }
 
   /** POSTs a sign-in or sign-up: the session's token, from the `set-auth-token` header it answers with. */
   async function tokenFrom(path: string, body: unknown, headers: Record<string, string> = {}): Promise<Opened> {
     try {
       const { response, body: answer } = await call(path, { method: 'POST', body, headers })
-      if (response.status === 429) return { ok: false, code: 'TOO_MANY_REQUESTS' }
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get('x-retry-after'))
+        return { ok: false, code: 'TOO_MANY_REQUESTS', ...(seconds > 0 ? { retryAfter: seconds } : {}) }
+      }
       const newToken = response.headers.get('set-auth-token')
       if (response.ok && newToken) return { ok: true, token: newToken }
       return { ok: false, code: codeOf(answer, response.ok ? 'NO_TOKEN' : String(response.status)) }
@@ -138,17 +198,30 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
 
   async function signInWith(path: string, body: unknown, headers?: Record<string, string>): Promise<AuthResult> {
     const opened = await tokenFrom(path, body, headers)
-    return opened.ok ? start(opened.token, true) : opened
+    return opened.ok ? start(opened.token) : opened
   }
 
   /** The session a passkey opens. The caller decides whether it becomes this app's. */
   async function passkeyToken(passkeys: PasskeysModule): Promise<Opened> {
+    const made = await passkeySheet('/passkey/generate-authenticate-options', (options) => passkeys.get(options))
+    return made.ok ? tokenFrom('/passkey/verify-authentication', { response: made.credential }) : made
+  }
+
+  /** The server's options, then the phone's passkey sheet. Only the sheet can be CANCELLED: a call that fails is NETWORK. */
+  async function passkeySheet(
+    path: string,
+    open: (options: unknown) => Promise<unknown>,
+  ): Promise<{ ok: true; credential: unknown } | { ok: false; code: string }> {
+    let options: Awaited<ReturnType<typeof call>>
     try {
-      const options = await call('/passkey/generate-authenticate-options')
-      if (!options.response.ok) return { ok: false, code: codeOf(options.body, String(options.response.status)) }
-      const assertion = await passkeys.get(options.body)
-      if (!assertion) return { ok: false, code: 'CANCELLED' }
-      return tokenFrom('/passkey/verify-authentication', { response: assertion })
+      options = await call(path)
+    } catch {
+      return { ok: false, code: 'NETWORK' }
+    }
+    if (!options.response.ok) return { ok: false, code: codeOf(options.body, String(options.response.status)) }
+    try {
+      const credential = await open(options.body)
+      return credential ? { ok: true, credential } : { ok: false, code: 'CANCELLED' }
     } catch {
       return { ok: false, code: 'CANCELLED' }
     }
@@ -167,23 +240,31 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
      * is dropped; when the server can't be reached the session is `unverified`, never signed in.
      */
     async restore(): Promise<void> {
-      token = await config.storage.getItemAsync(config.tokenKey).catch(() => null)
-      if (!token) return set({ status: 'out' })
-      try {
-        set({ status: 'in', user: await config.fetchMe() })
-        void config.onSignedIn?.(false).catch(() => {})
-      } catch (error) {
-        if (isUnauthorized(error)) return forget()
-        set({ status: 'unverified' })
+      const mine = turn
+      if (!token) {
+        const saved = await config.storage.getItemAsync(config.tokenKey).catch(() => null)
+        if (turn !== mine) return
+        token = saved
       }
+      if (!token) return set({ status: 'out' })
+      if ((await check()) !== 'in') return
+      const firstTime = firstTimeDue === mine
+      firstTimeDue = null
+      void config.onSignedIn?.(firstTime).catch(() => {})
     },
 
     /**
      * For the app's RPC client's error interceptor: an UNAUTHORIZED answer to any call means the
      * token is dead (expired, revoked, account deleted), so it is forgotten at once. True when it was.
+     *
+     * `sent` is what `authHeaders()` gave when the call was made. With it, a late answer to a call
+     * from before a new sign-in leaves the new session alone.
      */
-    async handleUnauthorized(error: unknown): Promise<boolean> {
+    async handleUnauthorized(error: unknown, sent?: Readonly<Record<string, string>>): Promise<boolean> {
       if (!isUnauthorized(error) || !token) return false
+      if (sent && sent.authorization !== authHeaders().authorization) return false
+      // Without `sent`, this may be the answer about the session before: a token that is dead too is found by its own next call.
+      if (!sent && [...checking].some((asked) => asked.turn !== turn)) return false
       await forget()
       return true
     },
@@ -296,27 +377,27 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
     /** Signs in with a passkey saved on the phone (or in the person's Google or Apple account). */
     async signInWithPasskey(passkeys: PasskeysModule): Promise<AuthResult> {
       const opened = await passkeyToken(passkeys)
-      return opened.ok ? start(opened.token, true) : opened
+      return opened.ok ? start(opened.token) : opened
     },
 
     /** Adds a passkey to the signed-in account: the way back in if the password is forgotten. */
     async addPasskey(passkeys: PasskeysModule, name: string): Promise<AuthResult> {
+      const made = await passkeySheet('/passkey/generate-register-options', (options) => passkeys.create(options))
+      if (!made.ok) return made
       try {
-        const options = await call('/passkey/generate-register-options')
-        if (!options.response.ok) return { ok: false, code: codeOf(options.body, String(options.response.status)) }
-        const credential = await passkeys.create(options.body)
-        if (!credential) return { ok: false, code: 'CANCELLED' }
-        const verified = await call('/passkey/verify-registration', { method: 'POST', body: { response: credential, name } })
+        const verified = await call('/passkey/verify-registration', { method: 'POST', body: { response: made.credential, name } })
         return verified.response.ok ? { ok: true } : { ok: false, code: codeOf(verified.body, String(verified.response.status)) }
       } catch {
-        return { ok: false, code: 'CANCELLED' }
+        return { ok: false, code: 'NETWORK' }
       }
     },
 
     /** Ends the session on the server too, then forgets it. */
     async signOut(): Promise<void> {
+      const mine = turn
       if (token) await call('/sign-out', { method: 'POST' }).catch(() => {})
-      await forget()
+      // Signed in again while the server was slow to answer: that session stays.
+      if (turn === mine) await forget()
     },
 
     /** Forgets the session without calling the server: after the account was deleted. */

@@ -210,6 +210,195 @@ describe('createMobileAuth', () => {
   })
 })
 
+describe('what the phone says is what happened', () => {
+  const unauthorized = () => Object.assign(new Error('no'), { code: 'UNAUTHORIZED' })
+  const offline = () => new TypeError('Network request failed')
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+  /** A `fetchMe` whose answers the test gives, in the order it wants. */
+  function heldFetchMe() {
+    const asked: { answer: (user: User) => void; refuse: (error: unknown) => void }[] = []
+    return { asked, fetchMe: () => new Promise<User>((answer, refuse) => void asked.push({ answer, refuse })) }
+  }
+
+  test('a connection lost right after sign-up keeps the new account’s token, and restore() signs in', async () => {
+    const { fetch } = fakeFetch({ '/sign-up/email': () => withToken('new') })
+    const storage = memoryStorage()
+    let online = false
+    const signedIn: boolean[] = []
+    const auth = createMobileAuth<User>({
+      origin: ORIGIN,
+      storage,
+      tokenKey: 'k',
+      fetch,
+      fetchMe: () => (online ? Promise.resolve({ id: 'u1' }) : Promise.reject(offline())),
+      onSignedIn: async (firstTime) => void signedIn.push(firstTime),
+    })
+    expect(await auth.signUp({ username: 'maria', password: 'pw' })).toEqual({ ok: true })
+    expect([auth.getSession().status, storage.data.get('k'), signedIn]).toEqual(['unverified', 'new', []])
+    online = true
+    await auth.restore()
+    expect(auth.getSession()).toEqual({ status: 'in', user: { id: 'u1' } })
+    // What the phone holds is still synced as after a first sign-in, once.
+    await auth.restore()
+    expect(signedIn).toEqual([true, false])
+  })
+
+  test('too many tries: how long to wait, when the server says so', async () => {
+    const make = (headers: Record<string, string>) => {
+      const { fetch } = fakeFetch({ '/sign-up/email': () => new Response('{}', { status: 429, headers }) })
+      return createMobileAuth<User>({ origin: ORIGIN, storage: memoryStorage(), tokenKey: 'k', fetch, fetchMe: async () => ({ id: 'u' }) })
+    }
+    const signUp = { username: 'maria', password: 'pw' }
+    expect(await make({ 'x-retry-after': '2378' }).signUp(signUp)).toEqual({ ok: false, code: 'TOO_MANY_REQUESTS', retryAfter: 2378 })
+    expect(await make({ 'x-retry-after': 'soon' }).signUp(signUp)).toEqual({ ok: false, code: 'TOO_MANY_REQUESTS' })
+  })
+
+  test('a token the server itself refuses is still dropped', async () => {
+    const { fetch } = fakeFetch({ '/sign-in/username': () => withToken('dead') })
+    const storage = memoryStorage()
+    const auth = createMobileAuth<User>({
+      origin: ORIGIN,
+      storage,
+      tokenKey: 'k',
+      fetch,
+      fetchMe: () => Promise.reject(unauthorized()),
+    })
+    expect(await auth.signIn('maria', 'pw')).toEqual({ ok: false, code: 'NO_SESSION' })
+    expect([auth.getSession().status, storage.data.size]).toEqual(['out', 0])
+  })
+
+  /** With the app's error interceptor or without; the interceptor may say which token the call was sent with. */
+  for (const interceptor of ['none', 'as before', 'with the headers sent'] as const)
+    test(`a late "unauthorized" about the old token leaves the new session alone (interceptor: ${interceptor})`, async () => {
+      const { fetch } = fakeFetch({ '/sign-in/username': () => withToken('new') })
+      const storage = memoryStorage({ k: 'dead' })
+      const held = heldFetchMe()
+      const auth = createMobileAuth<User>({
+        origin: ORIGIN,
+        storage,
+        tokenKey: 'k',
+        fetch,
+        fetchMe: async () => {
+          const sent = auth.authHeaders()
+          try {
+            return await held.fetchMe()
+          } catch (error) {
+            if (interceptor === 'as before') await auth.handleUnauthorized(error)
+            if (interceptor === 'with the headers sent') await auth.handleUnauthorized(error, sent)
+            throw error
+          }
+        },
+      })
+      const launch = auth.restore()
+      await tick()
+      const signIn = auth.signIn('maria', 'pw')
+      await tick()
+      held.asked[1]?.answer({ id: 'u1' })
+      expect(await signIn).toEqual({ ok: true })
+      held.asked[0]?.refuse(unauthorized())
+      await launch
+      expect(auth.getSession()).toEqual({ status: 'in', user: { id: 'u1' } })
+      expect(storage.data.get('k')).toBe('new')
+    })
+
+  test('handleUnauthorized with the headers sent: another token’s answer is ignored, this one’s forgets it', async () => {
+    const auth = createMobileAuth<User>({
+      origin: ORIGIN,
+      storage: memoryStorage({ k: 't1' }),
+      tokenKey: 'k',
+      fetchMe: async () => ({ id: 'u1' }),
+    })
+    await auth.restore()
+    expect(await auth.handleUnauthorized(unauthorized(), { authorization: 'Bearer t0' })).toBe(false)
+    expect(await auth.handleUnauthorized(unauthorized(), {})).toBe(false)
+    expect(auth.getSession().status).toBe('in')
+    expect(await auth.handleUnauthorized(unauthorized(), auth.authHeaders())).toBe(true)
+    expect(auth.getSession().status).toBe('out')
+  })
+
+  test('signed out while the check is on its way: they stay out', async () => {
+    const { fetch } = fakeFetch({ '/sign-out': () => new Response('{}') })
+    const held = heldFetchMe()
+    const auth = createMobileAuth<User>({
+      origin: ORIGIN,
+      storage: memoryStorage({ k: 't1' }),
+      tokenKey: 'k',
+      fetch,
+      fetchMe: held.fetchMe,
+    })
+    const launch = auth.restore()
+    await tick()
+    await auth.signOut()
+    held.asked[0]?.answer({ id: 'u1' })
+    await launch
+    expect([auth.getSession(), auth.authHeaders()]).toEqual([{ status: 'out' }, {}])
+  })
+
+  test('signed in while the storage is still being read, or while a sign-out waits for the server: the new session stays', async () => {
+    const { fetch: answers } = fakeFetch({ '/sign-in/username': () => withToken('new'), '/sign-out': () => new Response('{}') })
+    let endSignOut = () => {}
+    const fetch = (async (input: string, init?: RequestInit) => {
+      if (input.endsWith('/sign-out')) await new Promise<void>((resolve) => (endSignOut = resolve))
+      return answers(input, init)
+    }) as unknown as typeof globalThis.fetch
+    const storage = memoryStorage({ k: 'old' })
+    let read = (_: string | null) => {}
+    storage.getItemAsync = () => new Promise((resolve) => (read = resolve))
+    const auth = createMobileAuth<User>({ origin: ORIGIN, storage, tokenKey: 'k', fetch, fetchMe: async () => ({ id: 'u1' }) })
+    const launch = auth.restore()
+    expect(await auth.signIn('maria', 'pw')).toEqual({ ok: true })
+    read('old')
+    await launch
+    expect(auth.authHeaders()).toEqual({ authorization: 'Bearer new' })
+    const signOut = auth.signOut()
+    await tick()
+    expect(await auth.signIn('maria', 'pw')).toEqual({ ok: true })
+    endSignOut()
+    await signOut
+    expect([auth.getSession().status, storage.data.get('k')]).toEqual(['in', 'new'])
+  })
+
+  test('secure storage that refuses: signed in, with a word that it won’t last, and no older token left', async () => {
+    const { fetch } = fakeFetch({ '/sign-in/username': () => withToken('new') })
+    const storage = memoryStorage({ k: 'someone else’s' })
+    storage.setItemAsync = () => Promise.reject(new Error('Keystore: could not encrypt'))
+    const auth = createMobileAuth<User>({ origin: ORIGIN, storage, tokenKey: 'k', fetch, fetchMe: async () => ({ id: 'u1' }) })
+    expect(await auth.signIn('maria', 'pw')).toEqual({ ok: true, notSaved: true })
+    expect(auth.getSession()).toEqual({ status: 'in', user: { id: 'u1' } })
+    expect(storage.data.size).toBe(0)
+    // Back online, the check doesn't take the empty storage for a sign-out.
+    await auth.restore()
+    expect(auth.getSession().status).toBe('in')
+  })
+
+  test('passkeys: only the sheet is CANCELLED; a call without a connection is NETWORK', async () => {
+    const make = (failing: string) => {
+      const routes = {
+        '/passkey/generate-register-options': () => Response.json({ challenge: 'c' }),
+        '/passkey/generate-authenticate-options': () => Response.json({ challenge: 'c' }),
+        '/passkey/verify-registration': () => new Response('{}'),
+      }
+      const { fetch } = fakeFetch({
+        ...routes,
+        [failing]: () => {
+          throw offline()
+        },
+      })
+      return createMobileAuth<User>({ origin: ORIGIN, storage: memoryStorage(), tokenKey: 'k', fetch, fetchMe: async () => ({ id: 'u' }) })
+    }
+    const sheet = { get: async () => ({ id: 'p' }), create: async () => ({ id: 'p' }) }
+    const closed = { get: () => Promise.reject(new Error('closed')), create: () => Promise.reject(new Error('closed')) }
+    const network = { ok: false, code: 'NETWORK' }
+    expect(await make('/passkey/verify-registration').addPasskey(sheet, 'Phone')).toEqual(network)
+    expect(await make('/passkey/generate-register-options').addPasskey(sheet, 'Phone')).toEqual(network)
+    expect(await make('/passkey/generate-authenticate-options').signInWithPasskey(sheet)).toEqual(network)
+    expect(await make('/passkey/verify-authentication').signInWithPasskey(sheet)).toEqual(network)
+    expect(await make('none').addPasskey(sheet, 'Phone')).toEqual({ ok: true })
+    expect(await make('none').addPasskey(closed, 'Phone')).toEqual({ ok: false, code: 'CANCELLED' })
+    expect(await make('none').signInWithPasskey(closed)).toEqual({ ok: false, code: 'CANCELLED' })
+  })
+})
+
 test('googleNonce: the nonce, or a code saying why not', async () => {
   const make = (fetch: typeof globalThis.fetch) =>
     createMobileAuth<User>({ origin: ORIGIN, storage: memoryStorage(), tokenKey: 'k', fetchMe: async () => ({ id: 'u' }), fetch })

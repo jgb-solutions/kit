@@ -243,6 +243,16 @@ describe('what the phone says is what happened', () => {
     expect(signedIn).toEqual([true, false])
   })
 
+  test('too many tries: how long to wait, when the server says so', async () => {
+    const make = (headers: Record<string, string>) => {
+      const { fetch } = fakeFetch({ '/sign-up/email': () => new Response('{}', { status: 429, headers }) })
+      return createMobileAuth<User>({ origin: ORIGIN, storage: memoryStorage(), tokenKey: 'k', fetch, fetchMe: async () => ({ id: 'u' }) })
+    }
+    const signUp = { username: 'maria', password: 'pw' }
+    expect(await make({ 'x-retry-after': '2378' }).signUp(signUp)).toEqual({ ok: false, code: 'TOO_MANY_REQUESTS', retryAfter: 2378 })
+    expect(await make({ 'x-retry-after': 'soon' }).signUp(signUp)).toEqual({ ok: false, code: 'TOO_MANY_REQUESTS' })
+  })
+
   test('a token the server itself refuses is still dropped', async () => {
     const { fetch } = fakeFetch({ '/sign-in/username': () => withToken('dead') })
     const storage = memoryStorage()

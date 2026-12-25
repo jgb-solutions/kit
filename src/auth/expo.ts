@@ -46,7 +46,9 @@ export type MobileSession<U> = { status: 'loading' } | { status: 'out' } | { sta
  * `notSaved`: signed in, but the phone's secure storage refused the token, so the next launch starts signed out.
  * An app may say so; one that doesn't know the field goes on as signed in.
  */
-export type AuthResult = { ok: true; notSaved?: true } | { ok: false; code: string }
+export type AuthResult = { ok: true; notSaved?: true } | No
+/** `retryAfter`: with TOO_MANY_REQUESTS from a sign-in or sign-up, how many seconds to wait, when the server says so. */
+type No = { ok: false; code: string; retryAfter?: number }
 
 export type MobileAuthConfig<U> = {
   /** The website's origin, `https://…`: Better Auth checks sign-ins come from it. */
@@ -177,7 +179,10 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
   async function signInWith(path: string, body: unknown): Promise<AuthResult> {
     try {
       const { response, body: answer } = await call(path, { method: 'POST', body })
-      if (response.status === 429) return { ok: false, code: 'TOO_MANY_REQUESTS' }
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get('x-retry-after'))
+        return { ok: false, code: 'TOO_MANY_REQUESTS', ...(seconds > 0 ? { retryAfter: seconds } : {}) }
+      }
       const newToken = response.headers.get('set-auth-token')
       if (response.ok && newToken) return await start(newToken)
       return { ok: false, code: codeOf(answer, response.ok ? 'NO_TOKEN' : String(response.status)) }

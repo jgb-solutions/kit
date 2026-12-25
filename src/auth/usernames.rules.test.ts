@@ -24,7 +24,7 @@ const ac = createAccessControl({ ...defaultStatements })
 const roles = { user: ac.newRole({ ...userAc.statements }), admin: ac.newRole({ ...adminAc.statements }) }
 
 /** A site of its own: three people signed in, and a database as slow as asked. */
-async function site(usernameChanges: UsernameChangeOptions = {}) {
+async function site(usernameChanges: UsernameChangeOptions = {}, refuses: (username: unknown) => boolean = () => false) {
   const db = new Database(':memory:')
   const options = standardAuthOptions({
     openPaths: ['/is-username-available', '/update-user', '/username-change-status'],
@@ -36,6 +36,17 @@ async function site(usernameChanges: UsernameChangeOptions = {}) {
     takenUsernames: async () => new Set(),
     usernameFallback: 'member',
     usernameChanges,
+  })
+  // An app's own rule, asked after the kit's
+  options.plugins.push({
+    id: 'app-rule',
+    init: () => ({
+      options: {
+        databaseHooks: {
+          user: { update: { before: async (user: Record<string, unknown>) => (refuses(user.username) ? false : undefined) } },
+        },
+      },
+    }),
   })
   await (await getMigrations(options)).runMigrations()
   const auth = betterAuth(options)
@@ -74,6 +85,26 @@ async function site(usernameChanges: UsernameChangeOptions = {}) {
   return {
     db,
     ids,
+    /** The server stops before this question to the database, and none of its later ones arrive. Gives how many it asked before. */
+    async stopAt(step: number) {
+      const { adapter } = await auth.$context
+      let asked = 0
+      const back: (() => void)[] = []
+      for (const name of ['findOne', 'findMany', 'create', 'update', 'updateMany', 'deleteMany', 'delete', 'count'] as const) {
+        const real: (...args: never[]) => Promise<unknown> = adapter[name]
+        Object.assign(adapter, {
+          [name]: async (...args: never[]) => {
+            if (asked++ >= step) throw new Error('stopped')
+            return real(...args)
+          },
+        })
+        back.push(() => void Object.assign(adapter, { [name]: real }))
+      }
+      return () => {
+        for (const one of back) one()
+        return asked
+      }
+    },
     /** Each question to the database takes a moment, another each time: requests come in between each other. */
     async slow() {
       const { adapter } = await auth.$context
@@ -223,15 +254,101 @@ describe('a change that fails at the last moment', () => {
     expect(await edit('ana', { username: 'elif' })).toBe(400)
   })
 
-  test('keeps the two names for a minute, whatever happens to the account', async () => {
+  test('keeps the new name for a minute, and the one they had for its owner, whatever happens to the account', async () => {
     const { edit, rename } = await failed()
     rename('ana', 'zed')
-    expect(await edit('bob', { username: 'ana' })).toBe(400)
+    expect(await edit('cleo', { username: 'dora' })).toBe(400)
     setSystemTime(new Date(START + 61_000))
-    expect(await edit('bob', { username: 'ana' })).toBe(200)
+    expect(await edit('bob', { username: 'ana' })).toBe(400)
     expect(await edit('cleo', { username: 'dora' })).toBe(200)
     expect(await edit('ana', { username: 'elif' })).toBe(200)
+    setSystemTime(new Date(START + 31 * DAY))
+    expect(await edit('bob', { username: 'ana' })).toBe(200)
   })
+})
+
+describe('a server that stops halfway', () => {
+  test.each([
+    { holdDays: 30, changeEveryDays: 30 },
+    { holdDays: 7, changeEveryDays: 30 },
+    { holdDays: 30, changeEveryDays: 0 },
+  ])(
+    'before any step: the name they leave is never free, and they are never stopped by their own hold: %o',
+    async (days) => {
+      let [before, after] = [0, 0]
+      for (let step = 0, done = false; !done; step++) {
+        // What they do next: keep the name, take the old one back, or change (again)
+        for (const next of ['keep', 'back', 'again'] as const) {
+          const { begin, db, edit, ids, nameOf, signUp, stopAt, wrong } = await site(days)
+          begin()
+          const goOn = await stopAt(step)
+          const status = await edit('ana', { username: 'dora' })
+          done = goOn() < step
+          const label = `step ${step}, ${next}`
+          const now = nameOf('ana')
+          if (status !== 200) now === 'ana' ? before++ : after++
+          expect(wrong(), label).toEqual([])
+          // Later than any claim
+          setSystemTime(new Date(START + 2 * 60_000))
+          for (const status of [await edit('bob', { username: 'ana' }), await signUp('ana')]) expect(status, label).toBe(400)
+          if (now === 'ana') {
+            expect(await signUp('dora'), label).toBe(200)
+            if (next === 'keep') expect(await edit('ana', { username: 'Ana' }), label).toBe(200)
+            if (next !== 'keep') expect(await edit('ana', { username: 'elif' }), label).toBe(200)
+            if (next === 'back') expect(await edit('ana', { username: 'ana' }), label).toBe(200)
+          } else {
+            if (next === 'back') expect(await edit('ana', { username: 'ana' }), label).toBe(200)
+            // Only a change that was finished counts as the month's
+            const last = db.query("SELECT 1 FROM usernameHold WHERE userId = ? AND changedAt > '1971-01-01'").all(ids.get('ana') ?? '')
+            if (next === 'again')
+              expect(await edit('ana', { username: 'elif' }), label).toBe(last.length > 0 && days.changeEveryDays > 0 ? 400 : 200)
+            setSystemTime(new Date(START + (days.holdDays - 1) * DAY))
+            if (next === 'keep') expect(await edit('bob', { username: 'ana' }), label).toBe(400)
+            setSystemTime(new Date(START + (days.holdDays + 1) * DAY))
+            if (next === 'keep') expect(await edit('bob', { username: 'ana' }), label).toBe(200)
+          }
+        }
+      }
+      expect(before).toBeGreaterThan(0)
+      expect(after).toBeGreaterThan(0)
+    },
+    60_000,
+  )
+})
+
+test('a change that stopped halfway doesn’t stop the person an admin gave the name to', async () => {
+  const { begin, edit, nameOf, rename, stopAt } = await site()
+  for (let step = 0, left = false; !left; step++) {
+    begin()
+    const goOn = await stopAt(step)
+    await edit('ana', { username: 'dora' })
+    goOn()
+    left = nameOf('ana') === 'dora'
+  }
+  rename('bob', 'ana')
+  setSystemTime(new Date(START + 61_000))
+  expect(await edit('bob', { username: 'elif' })).toBe(200)
+  expect(await edit('cleo', { username: 'ana' })).toBe(400)
+})
+
+test('a change the app refuses after all is undone: the hold on the name they keep is over in a minute', async () => {
+  const { begin, db, edit, nameOf, rename } = await site({}, (username) => username === 'dora')
+  begin()
+  await edit('ana', { username: 'dora' })
+  expect(nameOf('ana')).toBe('ana')
+  const longest = db.query<{ until: string }, []>('SELECT max(until) AS until FROM usernameHold').get()?.until ?? ''
+  expect(new Date(longest).getTime()).toBeLessThanOrEqual(START + 60_000)
+  setSystemTime(new Date(START + 61_000))
+  rename('ana', 'zed')
+  expect(await edit('bob', { username: 'ana' })).toBe(200)
+  expect(await edit('ana', { username: 'elif' })).toBe(200)
+})
+
+test('after a change the app refused, another name is theirs at once', async () => {
+  const { begin, edit } = await site({}, (username) => username === 'dora')
+  begin()
+  await edit('ana', { username: 'dora' })
+  expect(await edit('ana', { username: 'elif' })).toBe(200)
 })
 
 describe('changes that fail on purpose', () => {
@@ -256,6 +373,17 @@ describe('changes that fail on purpose', () => {
       const claimed = db.query<{ username: string }, []>("SELECT username FROM usernameHold WHERE username <> 'bob'").all()
       expect(claimed.length).toBeLessThanOrEqual(2)
     }
+  })
+
+  test('leave a second try to a person whose first one failed', async () => {
+    const { breaks, edit } = await failing()
+    breaks(true)
+    const answers = [
+      await edit('bob', { username: 'dora' }),
+      await edit('bob', { username: 'elif' }),
+      await edit('bob', { username: 'fred' }),
+    ]
+    expect(answers).toEqual([500, 500, 400])
   })
 
   test('don’t end somebody else’s wait', async () => {

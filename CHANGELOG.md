@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- **A username someone leaves is held before the new one is saved** (it was held right after). A server that stopped in the middle of a change left the old name free a minute later. Now at most a hold on the name they still have is left: it stops nobody but others, and counts as no change. A change that an app's own hook refuses is undone. Nothing to adopt, no new columns.
+
 ## 0.9.0-beta.37
 
 - **"An account already uses this address. Is it yours?" in phone apps too** (tracker #302). Google's native sheet ended in "sign in with your password first"; an app can now ask, as the website does. Same rules, limits and 10 minutes.

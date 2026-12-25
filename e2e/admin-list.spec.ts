@@ -55,6 +55,27 @@ test('the search follows the typing; / jumps to it; Escape clears it', async ({ 
   expect(await stayed(page)).toBe(true)
 })
 
+test('letters typed while a slow list loads stay; Back and Clear all still change the field', async ({ page }) => {
+  await openList(page, 'slow=600')
+  const search = page.getByRole('searchbox', { name: 'Search users' })
+  await search.pressSequentially('a')
+  // Long enough to be sent, not to be answered.
+  await page.waitForTimeout(350)
+  await search.pressSequentially('da lov', { delay: 90 })
+  await expect(page).toHaveURL(/q=ada(\+|%20)lov/)
+  await page.waitForTimeout(700)
+  await expect(search).toHaveValue('ada lov')
+  await page.goBack()
+  await expect(search).toHaveValue('a')
+  await page.waitForTimeout(400)
+  await expect(search).toHaveValue('a')
+  await page.getByRole('button', { name: 'Clear all' }).click()
+  await expect(search).toHaveValue('')
+  await expect(page).not.toHaveURL(/q=/)
+  await page.waitForTimeout(700)
+  await expect(search).toHaveValue('')
+})
+
 test('chips come off by keyboard; Clear all removes the rest; Back brings them back', async ({ page }) => {
   await openList(page, 'status=suspended,banned&role=user')
   const remove = page.getByRole('button', { name: 'Remove filter Status: Suspended' })

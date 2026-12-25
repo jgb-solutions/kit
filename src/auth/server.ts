@@ -127,6 +127,9 @@ export type AuthApi<Role extends string = string> = {
       searchValue?: string
       searchField?: 'email' | 'name'
       searchOperator?: 'contains'
+      filterField?: 'username'
+      filterValue?: string
+      filterOperator?: 'contains'
     }
   }): Promise<{ users: readonly (SessionUser & { createdAt: Date | string })[]; total: number }>
   setRole(input: Call<{ userId: string; role: Role }>): Promise<unknown>
@@ -439,18 +442,34 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
     if (!(yield* adminViewer)) return yield* refuse(AUTH_SERVER_CODES.unauthorized)
     const search = input.search?.trim()
     const { auth, headers } = yield* request
-    const result = yield* ask(() =>
-      auth.listUsers({
-        headers,
-        query: {
-          limit: input.pageSize,
-          offset: (Math.max(1, input.page) - 1) * input.pageSize,
-          sortBy: 'createdAt',
-          sortDirection: 'desc',
-          ...(search ? { searchValue: search, searchField: search.includes('@') ? 'email' : 'name', searchOperator: 'contains' } : {}),
-        },
-      }),
-    )
+    const { pageSize } = input
+    const offset = (Math.max(1, input.page) - 1) * pageSize
+    type Query = Parameters<typeof auth.listUsers>[0]['query']
+    const list = (limit: number, from: number, where: Partial<Query>) =>
+      auth.listUsers({ headers, query: { limit, offset: from, sortBy: 'createdAt', sortDirection: 'desc', ...where } })
+    const byAddress = search?.includes('@')
+    const named: Partial<Query> = search
+      ? { searchValue: search, searchField: byAddress ? 'email' : 'name', searchOperator: 'contains' }
+      : {}
+    // Kept in lower case; a search with anything else in it can't be part of one.
+    const username = search && !byAddress && /^[\w.]+$/.test(search) ? search.toLowerCase() : null
+    const result = yield* ask(async () => {
+      if (username === null) return list(pageSize, offset, named)
+      /**
+       * Better Auth looks in one field, or for people who match two. So: those by name, those by username, and how many are both.
+       * Everything up to this page is asked of each, since a page of the two together can hold any of them.
+       */
+      const called: Partial<Query> = { filterField: 'username', filterValue: username, filterOperator: 'contains' }
+      const [names, usernames, both] = await Promise.all([
+        list(offset + pageSize, 0, named),
+        list(offset + pageSize, 0, called),
+        list(1, 0, { ...named, ...called }),
+      ])
+      const newest = [...new Map([...names.users, ...usernames.users].map((user) => [user.id, user])).values()].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      )
+      return { users: newest.slice(offset, offset + pageSize), total: names.total + usernames.total - both.total }
+    })
     const users = result.users.map((user): AdminUserRow<Role> => ({
       id: user.id,
       name: user.name,
@@ -609,7 +628,7 @@ export function authServer<Role extends string>(config: AuthServerConfig<Role>) 
 
       /**
        * One page of accounts, newest first. A search with "@" looks in addresses, anything else in
-       * names (an account's name is its username when made with one). Placeholder addresses are never shown.
+       * names and usernames. Placeholder addresses are never shown.
        */
       listUsers: (input: UserList): Promise<{ ok: true; total: number; users: AdminUserRow<Role>[] } | { ok: false; code: string }> =>
         answer(listUsers(input)),

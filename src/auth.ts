@@ -33,7 +33,7 @@ import {
 import { addressInUse, noEmailAtSignUp } from './auth/address-in-use'
 import { countIn } from './auth/count-in'
 import { heldByOthers } from './auth/held-names'
-import { onlyOpenPaths } from './auth/open-paths'
+import { ADDRESS_QUESTION_PATHS, onlyOpenPaths } from './auth/open-paths'
 import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
 import { runFor, settle } from './auth/run'
 import { givenUsername, sameNameAtOnce } from './auth/same-name'
@@ -624,9 +624,11 @@ export type StandardAuthInput<A extends AdminOptions> = {
   reservedUsernames?: readonly string[]
   /**
    * When Google confirms an address already typed on an account that never confirmed it, ask "Is it yours?"
-   * instead of refusing (kit/auth/server's `googleAddress`). Turn it on with the page that asks.
+   * instead of refusing (kit/auth/server's `googleAddress`). Turn it on with the page that asks. `{ phone: true }`: the
+   * phone app may ask it too (kit/auth/expo's `askAddress`), and the question's answers open under /api/auth. An app build
+   * that doesn't ask still gets the refusal.
    */
-  askAddressOwner?: boolean
+  askAddressOwner?: boolean | { phone: boolean }
   /**
    * `'none'` in an app that sends no email: sign-up asks for no address, and one sent anyway is dropped.
    * `'optional'` (the default) keeps the field.
@@ -657,9 +659,10 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
     throw new Error("passkeyOrigin 'request' can't take androidCertSha256 or localOrigins: use 'listed'.")
   const days = input.sessionDays ?? 30
   const counts = input.rateLimitStorage ?? memoryRateLimit()
+  const phoneAsks = typeof input.askAddressOwner === 'object' && input.askAddressOwner.phone
   const question =
     settings.google && input.askAddressOwner
-      ? addressInUse({ signUp: settings.signUp, storage: counts, ...(settings.rateLimit ? { countSignIn } : {}) })
+      ? addressInUse({ signUp: settings.signUp, storage: counts, phone: phoneAsks, ...(settings.rateLimit ? { countSignIn } : {}) })
       : null
   /** Of these names, the ones used by an account, reserved, or held by someone who left them. */
   const taken = Effect.fnUntraced(function* (names: string[], adapter: Pick<Adapter, 'findMany'> | null) {
@@ -736,7 +739,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
     ...(input.signedInFlag ? { hooks: { after: signedInFlagHook(input.signedInFlag) } } : {}),
     advanced: { ipAddress: { ipAddressHeaders: input.ipAddressHeaders ?? ['cf-connecting-ip'] } },
     plugins: [
-      onlyOpenPaths(input.openPaths),
+      onlyOpenPaths([...(question && phoneAsks ? ADDRESS_QUESTION_PATHS : []), ...(input.openPaths ?? [])]),
       siteOriginsOnly(),
       username({
         minUsernameLength: USERNAME.min,

@@ -2,6 +2,14 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.37
+
+- **"An account already uses this address. Is it yours?" in phone apps too** (tracker #302). Google's native sheet ended in "sign in with your password first"; an app can now ask, as the website does. Same rules, limits and 10 minutes.
+  - **To adopt, the server first:** `standardAuthOptions({ askAddressOwner: { phone: true } })`. It also opens `/google-address`, `/google-address/connect` and `/google-address/new` under `/api/auth`. With `true`, as before, they stay closed.
+  - **Then the app** (`kit/auth/expo`): `signInWithGoogle(idToken, { nonce, askAddress: true })`. When the code is `ADDRESS_IN_USE`, `googleAddress()` gives the address, and the answers are `connectGoogleAddress({ password })`, `connectGoogleAddress({ passkeys })` and `newGoogleAddressAccount()`. Each signs the phone in.
+  - `AddressInUse` in `kit/account/native` is the screen, in the app's theme and with the website's words.
+  - App builds that don't ask keep getting `ACCOUNT_NOT_LINKED`, whatever the server allows.
+
 ## 0.9.0-beta.36
 
 - **`kit/auth/redis`** runs on Effect inside, so an app that uses it installs `effect`. Same functions, names and answers.

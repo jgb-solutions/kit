@@ -19,7 +19,7 @@
  * ACCOUNT_NOT_LINKED and GOOGLE_ALREADY_LINKED from kit/auth/rules; or NETWORK, TOO_MANY_REQUESTS,
  * CANCELLED, NO_TOKEN, NO_RANDOM_ID): the app words them.
  */
-import { authErrorCode, isPlaceholderEmail, placeholderEmail } from './rules'
+import { ASK_ADDRESS_HEADER, authErrorCode, isPlaceholderEmail, placeholderEmail } from './rules'
 
 /** What the app passes as `storage`: `expo-secure-store` has exactly this shape. */
 export type SecureStorage = {
@@ -63,6 +63,8 @@ export type MobileAuthConfig<U> = {
   fetch?: typeof fetch
 }
 
+type Opened = { ok: true; token: string } | { ok: false; code: string }
+
 function codeOf(body: unknown, fallback: string): string {
   return authErrorCode(body) || fallback
 }
@@ -94,11 +96,14 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
   }
 
   /** A call to Better Auth, the way the website's server makes one; the passkey challenge rides on a cookie. */
-  async function call(path: string, init: { method?: string; body?: unknown } = {}): Promise<{ response: Response; body: unknown }> {
+  async function call(
+    path: string,
+    init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  ): Promise<{ response: Response; body: unknown }> {
     const response = await doFetch(`${config.origin}/api/auth${path}`, {
       method: init.method ?? 'GET',
       credentials: 'include',
-      headers: { 'content-type': 'application/json', origin: config.origin, ...authHeaders() },
+      headers: { 'content-type': 'application/json', origin: config.origin, ...authHeaders(), ...init.headers },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     })
     return { response, body: await response.json().catch(() => null) }
@@ -118,16 +123,34 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
     return { ok: true }
   }
 
-  /** POSTs a sign-in or sign-up and starts the session from the `set-auth-token` header it answers with. */
-  async function signInWith(path: string, body: unknown): Promise<AuthResult> {
+  /** POSTs a sign-in or sign-up: the session's token, from the `set-auth-token` header it answers with. */
+  async function tokenFrom(path: string, body: unknown, headers: Record<string, string> = {}): Promise<Opened> {
     try {
-      const { response, body: answer } = await call(path, { method: 'POST', body })
+      const { response, body: answer } = await call(path, { method: 'POST', body, headers })
       if (response.status === 429) return { ok: false, code: 'TOO_MANY_REQUESTS' }
       const newToken = response.headers.get('set-auth-token')
-      if (response.ok && newToken) return start(newToken, true)
+      if (response.ok && newToken) return { ok: true, token: newToken }
       return { ok: false, code: codeOf(answer, response.ok ? 'NO_TOKEN' : String(response.status)) }
     } catch {
       return { ok: false, code: 'NETWORK' }
+    }
+  }
+
+  async function signInWith(path: string, body: unknown, headers?: Record<string, string>): Promise<AuthResult> {
+    const opened = await tokenFrom(path, body, headers)
+    return opened.ok ? start(opened.token, true) : opened
+  }
+
+  /** The session a passkey opens. The caller decides whether it becomes this app's. */
+  async function passkeyToken(passkeys: PasskeysModule): Promise<Opened> {
+    try {
+      const options = await call('/passkey/generate-authenticate-options')
+      if (!options.response.ok) return { ok: false, code: codeOf(options.body, String(options.response.status)) }
+      const assertion = await passkeys.get(options.body)
+      if (!assertion) return { ok: false, code: 'CANCELLED' }
+      return tokenFrom('/passkey/verify-authentication', { response: assertion })
+    } catch {
+      return { ok: false, code: 'CANCELLED' }
     }
   }
 
@@ -186,11 +209,6 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
     },
 
     /**
-     * "Continue with Google" with the ID token from the app's Google Sign-In SDK. Better Auth checks it
-     * with Google (its audience must be one of GOOGLE_CLIENT_ID or GOOGLE_MOBILE_CLIENT_IDS) and signs
-     * in, links or creates the account by the server's rules.
-     */
-    /**
      * A single-use nonce from the server (kit's googleIdTokenNonce), for Google's sheet and then
      * `signInWithGoogle` / `linkGoogle`: a stolen ID token can't be replayed. Without one the answer
      * says why, for the app's error tracker: NONCE_UNAVAILABLE (a server without the plugin), NETWORK,
@@ -210,13 +228,47 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
       }
     },
 
-    signInWithGoogle(idToken: string, options: { nonce?: string } = {}): Promise<AuthResult> {
-      return signInWith('/sign-in/social', {
-        provider: 'google',
-        disableRedirect: true,
-        idToken: { token: idToken, ...(options.nonce ? { nonce: options.nonce } : {}) },
-      })
+    /**
+     * "Continue with Google" with the ID token from the app's Google Sign-In SDK. Better Auth checks it
+     * with Google (its audience must be one of GOOGLE_CLIENT_ID or GOOGLE_MOBILE_CLIENT_IDS) and signs
+     * in, links or creates the account by the server's rules.
+     * `askAddress`: only in an app that can then show "An account already uses this address. Is it yours?" when the answer is
+     * ADDRESS_IN_USE (`googleAddress`, and the two answers below). The server must allow it: `askAddressOwner: { phone: true }`.
+     * Without either, ACCOUNT_NOT_LINKED, as always.
+     */
+    signInWithGoogle(idToken: string, options: { nonce?: string; askAddress?: boolean } = {}): Promise<AuthResult> {
+      return signInWith(
+        '/sign-in/social',
+        {
+          provider: 'google',
+          disableRedirect: true,
+          idToken: { token: idToken, ...(options.nonce ? { nonce: options.nonce } : {}) },
+        },
+        options.askAddress ? { [ASK_ADDRESS_HEADER]: '1' } : {},
+      )
     },
+
+    /** After ADDRESS_IN_USE: the address, and whether "No" can make a new account. Null when nothing waits any more (10 minutes). */
+    async googleAddress(): Promise<{ email: string; canCreate: boolean } | null> {
+      const { body } = await call('/google-address').catch(() => ({ body: null }))
+      if (typeof body !== 'object' || body === null || !('email' in body) || typeof body.email !== 'string') return null
+      return { email: body.email, canCreate: 'canCreate' in body && body.canCreate === true }
+    },
+
+    /** "Yes, it's mine", with the account's password or its passkey. Google is connected to it, and this phone is signed in. */
+    async connectGoogleAddress(proof: { password: string } | { passkeys: PasskeysModule }): Promise<AuthResult> {
+      if ('password' in proof) return signInWith('/google-address/connect', { password: proof.password })
+      const opened = await passkeyToken(proof.passkeys)
+      if (!opened.ok) return opened
+      // A session that only proves who answers: it is never this app's, and the server ends it when Google is connected
+      const headers = { authorization: `Bearer ${opened.token}` }
+      const answer = await signInWith('/google-address/connect', {}, headers)
+      if (!answer.ok) await call('/sign-out', { method: 'POST', headers }).catch(() => {})
+      return answer
+    },
+
+    /** "No, or I can't get into it": a new account with that address, signed in here. The other one keeps everything else. */
+    newGoogleAddressAccount: (): Promise<AuthResult> => signInWith('/google-address/new', {}),
 
     /**
      * Connects Google to the signed-in account (its account page), with an ID token from the app's
@@ -243,15 +295,8 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
 
     /** Signs in with a passkey saved on the phone (or in the person's Google or Apple account). */
     async signInWithPasskey(passkeys: PasskeysModule): Promise<AuthResult> {
-      try {
-        const options = await call('/passkey/generate-authenticate-options')
-        if (!options.response.ok) return { ok: false, code: codeOf(options.body, String(options.response.status)) }
-        const assertion = await passkeys.get(options.body)
-        if (!assertion) return { ok: false, code: 'CANCELLED' }
-        return signInWith('/passkey/verify-authentication', { response: assertion })
-      } catch {
-        return { ok: false, code: 'CANCELLED' }
-      }
+      const opened = await passkeyToken(passkeys)
+      return opened.ok ? start(opened.token, true) : opened
     },
 
     /** Adds a passkey to the signed-in account: the way back in if the password is forgotten. */

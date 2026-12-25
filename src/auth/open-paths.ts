@@ -25,6 +25,9 @@ export const OPEN_AUTH_PATHS = [
   '/error',
 ] as const
 
+/** The answers to "Is it yours?", for a phone app: open only with `askAddressOwner: { phone: true }`. A website answers through its own server code. */
+export const ADDRESS_QUESTION_PATHS = ['/google-address', '/google-address/connect', '/google-address/new'] as const
+
 /** Better Auth's own groups of addresses: what follows is a word of theirs, never somebody's. */
 const GROUPS = ['sign-in', 'sign-up', 'passkey', 'admin', 'google']
 /** A path as it may be logged: its first word, and the second in a group. Anything else could be a token or a name. */

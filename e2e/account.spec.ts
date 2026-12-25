@@ -124,6 +124,17 @@ test('the Expo screen renders on react-native-web, in both modes', async ({ page
   await expectFitsScreen(page)
 })
 
+test('the Expo screen asks "Is it yours?", and says why an answer is refused', async ({ page }) => {
+  await page.goto('/account-native?theme=tidepool&view=address')
+  await expect(page.getByRole('heading', { name: 'An account already uses this address. Is it yours?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Use its passkey' }).click()
+  await expect(page.getByRole('alert')).toHaveText('That passkey opens another account. Use the one for this address.')
+  await page.getByLabel('Password', { exact: true }).fill('not the password')
+  await page.getByRole('button', { name: 'Connect Google' }).click()
+  await expect(page.getByRole('alert')).toHaveText('That password is wrong.')
+  await expectFitsScreen(page)
+})
+
 for (const lang of ['en', 'fr', 'es'] as const) {
   test(`"Is it yours?" fits a phone with a long address, in ${lang}`, async ({ page }) => {
     await openAccount(page, 'tidepool', `address&lang=${lang}&email=a.very.long.first.and.last.name.together@subdomain.example-company.com`)

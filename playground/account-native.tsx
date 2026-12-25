@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { ScrollView, View } from 'react-native'
 import {
   AccountProfile,
+  AddressInUse,
   accountNativeDark,
   accountNativeLight,
   accountTextEn,
@@ -13,7 +14,7 @@ import {
 
 /**
  * kit/account/native on react-native-web, for the review screenshots of the Expo screen.
- * `?theme=nightcast|tidepool`, `?view=sign-in|sign-up|profile`.
+ * `?theme=nightcast|tidepool`, `?view=sign-in|sign-up|address|profile`.
  */
 const params = new URLSearchParams(location.search)
 const view = params.get('view') ?? 'sign-in'
@@ -49,6 +50,17 @@ function Screen() {
             onSignOut={() => {}}
             deleteConfirm={{ mode: 'password' }}
             onDelete={() => answer('INVALID_PASSWORD')}
+          />
+        ) : view === 'address' ? (
+          <AddressInUse
+            theme={theme}
+            text={accountTextEn}
+            email="ada@example.com"
+            onConnect={() => answer('INVALID_PASSWORD')}
+            passkey={() => answer('ADDRESS_OTHER_ACCOUNT')}
+            onNew={() => answer()}
+            onBack={() => {}}
+            back="Back"
           />
         ) : (
           <SignInOrUp

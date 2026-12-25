@@ -21,7 +21,17 @@ import { createAuthEndpoint, createAuthMiddleware, getOAuthState, getSessionFrom
 import { deleteSessionCookie, setSessionCookie } from 'better-auth/cookies'
 import { handleOAuthUserInfo } from 'better-auth/oauth2'
 import { Clock, Effect } from 'effect'
-import { ADDRESS_CODES, ADDRESS_IN_USE_ERROR, isPlaceholderEmail, PASSWORD, placeholderEmail, safeRedirect } from './rules'
+import {
+  ACCOUNT_NOT_LINKED,
+  ADDRESS_CODES,
+  ADDRESS_IN_USE_ERROR,
+  ASK_ADDRESS_HEADER,
+  authErrorCode,
+  isPlaceholderEmail,
+  PASSWORD,
+  placeholderEmail,
+  safeRedirect,
+} from './rules'
 import { Refused, run } from './run'
 
 /** How long the question waits for an answer. */
@@ -44,6 +54,16 @@ function confirmedProfile(raw: unknown): Profile | null {
   if (typeof raw.sub !== 'string' || !raw.sub || typeof raw.email !== 'string' || !raw.email) return null
   const picture = typeof raw.picture === 'string' && raw.picture.startsWith('https://') && raw.picture.length <= 2000 ? raw.picture : null
   return { sub: raw.sub, email: raw.email.toLowerCase(), name: typeof raw.name === 'string' ? raw.name : '', picture }
+}
+
+/** What a token says. It proves nothing by itself: only for one that Better Auth has checked. */
+function claimsOf(token: string): unknown {
+  try {
+    const part = (token.split('.')[1] ?? '').replaceAll('-', '+').replaceAll('_', '/')
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (char) => char.charCodeAt(0))))
+  } catch {
+    return null
+  }
 }
 
 function readQuestion(value: string): Question | null {
@@ -121,6 +141,8 @@ export type AddressInUseOptions = {
   /** New accounts are open (`SIGN_UP`): "No" makes one. */
   signUp: boolean
   /** Counts password tries on an account, in the same count as sign-in with that address (accountSignInLimit). */
+  /** Phone apps may ask it too: kit/auth/expo's `signInWithGoogle(token, { askAddress: true })`. */
+  phone?: boolean | undefined
   countSignIn?: ((login: string, storage: BetterAuthRateLimitStorage) => Promise<boolean>) | undefined
   storage: BetterAuthRateLimitStorage
 }
@@ -324,6 +346,33 @@ export function addressInUse(options: AddressInUseOptions) {
     return old && isPlaceholderEmail(old.email) ? old.email : null
   })
 
+  /** Keeps Google's answer for this browser or phone, when the address it confirms is up for the question. */
+  const keep = Effect.fnUntraced(function* (ctx: Ctx, profile: Profile, callbackURL: string) {
+    const { context } = ctx
+    const holder = yield* Effect.promise(() => context.internalAdapter.findUserByEmail(profile.email, { includeAccounts: false }))
+    // A confirmed address is never up for the question: the refusal stays.
+    if (!holder || holder.user.emailVerified) return false
+    const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll('-', '')
+    const now = yield* Clock.currentTimeMillis
+    const question: Question = {
+      ...profile,
+      userId: holder.user.id,
+      askedAt: now,
+      callbackURL,
+    }
+    const identifier = yield* questionKey(token)
+    yield* Effect.promise(() =>
+      context.internalAdapter.createVerificationValue({
+        identifier,
+        value: JSON.stringify(question),
+        expiresAt: new Date(now + ADDRESS_QUESTION_MINUTES * MINUTE),
+      }),
+    )
+    const cookie = context.createAuthCookie(COOKIE, { maxAge: ADDRESS_QUESTION_MINUTES * 60 })
+    yield* Effect.promise(async () => ctx.setSignedCookie(cookie.name, token, context.secret, cookie.attributes))
+    return true
+  })
+
   /** Turns the refusal in Better Auth's redirect into the question. Gives where to go instead, or null to leave it. */
   const ask = Effect.fnUntraced(function* (ctx: Ctx, returned: unknown) {
     const { context } = ctx
@@ -336,29 +385,21 @@ export function addressInUse(options: AddressInUseOptions) {
     const state: unknown = yield* Effect.promise(() => getOAuthState().catch(() => null))
     const profile = isRecord(state) ? profiles.get(state) : undefined
     if (!isRecord(state) || !profile || state.link) return null
-    const holder = yield* Effect.promise(() => context.internalAdapter.findUserByEmail(profile.email, { includeAccounts: false }))
-    // A confirmed address is never up for the question: the refusal stays.
-    if (!holder || holder.user.emailVerified) return null
-    const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll('-', '')
-    const now = yield* Clock.currentTimeMillis
-    const question: Question = {
-      ...profile,
-      userId: holder.user.id,
-      askedAt: now,
-      callbackURL: safeRedirect(state.callbackURL) ?? '/',
-    }
-    const identifier = yield* questionKey(token)
-    yield* Effect.promise(() =>
-      context.internalAdapter.createVerificationValue({
-        identifier,
-        value: JSON.stringify(question),
-        expiresAt: new Date(now + ADDRESS_QUESTION_MINUTES * MINUTE),
-      }),
-    )
-    const cookie = context.createAuthCookie(COOKIE, { maxAge: ADDRESS_QUESTION_MINUTES * 60 })
-    yield* Effect.promise(async () => ctx.setSignedCookie(cookie.name, token, context.secret, cookie.attributes))
+    if (!(yield* keep(ctx, profile, safeRedirect(state.callbackURL) ?? '/'))) return null
     target.searchParams.set('error', ADDRESS_IN_USE_ERROR)
     return target.origin === base ? `${target.pathname}${target.search}${target.hash}` : target.href
+  })
+
+  /**
+   * The same for a phone app, which hands over Google's ID token itself. Better Auth gives this refusal only once it has checked the
+   * token, so what the token says is Google's word. Only an app that can ask gets the question: an older one keeps the refusal.
+   */
+  const askPhone = Effect.fnUntraced(function* (ctx: Ctx & { body?: unknown }, returned: unknown) {
+    if (!options.phone || (ctx.request?.headers ?? ctx.headers)?.get(ASK_ADDRESS_HEADER) !== '1') return
+    if (!isAPIError(returned) || authErrorCode(returned.body) !== ACCOUNT_NOT_LINKED) return
+    const given = isRecord(ctx.body) && ctx.body.provider === 'google' && isRecord(ctx.body.idToken) ? ctx.body.idToken.token : null
+    const profile = typeof given === 'string' ? confirmedProfile(claimsOf(given)) : null
+    if (profile && (yield* keep(ctx, profile, '/'))) return yield* refuse(ADDRESS_CODES.inUse, 'UNAUTHORIZED')
   })
 
   /** Nothing about an address outlives either account. */
@@ -438,6 +479,10 @@ export function addressInUse(options: AddressInUseOptions) {
             const to = await run(ask(ctx, ctx.context.returned))
             if (to !== null) throw ctx.redirect(to)
           }),
+        },
+        {
+          matcher: (ctx) => ctx.path === '/sign-in/social',
+          handler: createAuthMiddleware(async (ctx) => run(askPhone(ctx, ctx.context.returned))),
         },
       ],
     },

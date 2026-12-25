@@ -234,7 +234,7 @@ export function createMobileAuth<U>(config: MobileAuthConfig<U>) {
      * in, links or creates the account by the server's rules.
      * `askAddress`: only in an app that can then show "An account already uses this address. Is it yours?" when the answer is
      * ADDRESS_IN_USE (`googleAddress`, and the two answers below). The server must allow it: `askAddressOwner: { phone: true }`.
-     * Without either, ACCOUNT_NOT_LINKED, as always.
+     * It takes a nonce (`googleNonce`). Without all three, ACCOUNT_NOT_LINKED, as always.
      */
     signInWithGoogle(idToken: string, options: { nonce?: string; askAddress?: boolean } = {}): Promise<AuthResult> {
       return signInWith(

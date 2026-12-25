@@ -28,8 +28,8 @@ const realFetch = globalThis.fetch
 let googleUser: GoogleUser = { email: '', sub: '' }
 
 /** What Google signs, for the website and for a phone's own Google sheet. */
-const idToken = ({ email, sub, verified = true, name = 'Ana Lopez' }: GoogleUser, key = keys.privateKey) =>
-  new SignJWT({ email, email_verified: verified, name, picture: PICTURE })
+const idToken = ({ email, sub, verified = true, name = 'Ana Lopez' }: GoogleUser, { key = keys.privateKey, nonce = '' } = {}) =>
+  new SignJWT({ email, email_verified: verified, name, picture: PICTURE, ...(nonce && { nonce }) })
     .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
     .setIssuer('https://accounts.google.com')
     .setAudience('web-client')
@@ -694,8 +694,13 @@ describe('in a phone app', () => {
       const { pathname } = new URL(String(input))
       const path = pathname.replace('/api/auth', '')
       const extra = Object.fromEntries(new Headers(init?.headers))
-      return init?.method === 'POST' ? device.post(path, JSON.parse(String(init.body ?? '{}')), extra) : device.get(path)
+      const answer = await (init?.method === 'POST' ? device.post(path, JSON.parse(String(init.body ?? '{}')), extra) : device.get(path))
+      statuses.push(answer.status)
+      // Who it is comes from the app's token alone, never from a cookie left on the phone
+      for (const name of [...device.jar.keys()]) if (/session/.test(name)) device.jar.delete(name)
+      return answer
     }
+    const statuses: number[] = []
     const signedIn: boolean[] = []
     const mobile: MobileAuth<string> = createMobileAuth<string>({
       origin: SITE,
@@ -713,10 +718,13 @@ describe('in a phone app', () => {
       onSignedIn: async (first) => void signedIn.push(first),
       fetch: Object.assign(send, { preconnect: realFetch.preconnect }),
     })
-    return { mobile, device, kept, signedIn }
+    return { mobile, device, kept, signedIn, statuses }
   }
-  const sheet = async (mobile: ReturnType<typeof phone>['mobile'], user = ANA) =>
-    mobile.signInWithGoogle(await idToken(user), { askAddress: true })
+  const sheet = async (mobile: ReturnType<typeof phone>['mobile'], user = ANA, options: { key?: CryptoKey; askAddress?: boolean } = {}) => {
+    const asked = await mobile.googleNonce()
+    const nonce = asked.ok ? asked.nonce : ''
+    return mobile.signInWithGoogle(await idToken(user, { ...options, nonce }), { nonce, askAddress: options.askAddress ?? true })
+  }
   /** A passkey that opens this account: Better Auth's own answer to one, without a device. */
   const passkeyOf = (device: ReturnType<typeof phone>['device'], login: string) => {
     const real = device.post
@@ -762,6 +770,21 @@ describe('in a phone app', () => {
     expect([signedIn, sessions().filter((user) => user === first)]).toEqual([[true], [first]])
   })
 
+  test("a passkey's session ends with a refusal: that account already has another Google account", async () => {
+    const { mobile, device, db, first, kept } = await phoneAsked()
+    db.run("insert into account (id, accountId, providerId, userId, createdAt, updatedAt) values ('g', 'g-other', 'google', ?, 0, 0)", [
+      first,
+    ])
+    const sessions = () => db.query('select 1 from session').all().length
+    const before = sessions()
+    await sheet(mobile)
+    expect(await mobile.connectGoogleAddress({ passkeys: passkeyOf(device, 'first') })).toEqual({
+      ok: false,
+      code: 'GOOGLE_ALREADY_CONNECTED',
+    })
+    expect([sessions(), kept.size]).toEqual([before, 0])
+  })
+
   test('"no": a new account gets the address, and the first keeps the rest', async () => {
     const { mobile, other, first, row, users } = await phoneAsked()
     await sheet(mobile)
@@ -775,6 +798,10 @@ describe('in a phone app', () => {
   test('an app that doesn’t ask, and a server that doesn’t allow it, refuse as always, and keep nothing', async () => {
     const old = await phoneAsked()
     expect(await old.mobile.signInWithGoogle(await idToken(ANA))).toEqual({ ok: false, code: ACCOUNT_NOT_LINKED })
+    expect(await sheet(old.mobile, ANA, { askAddress: false })).toEqual({ ok: false, code: ACCOUNT_NOT_LINKED })
+    // A token without a nonce could be one that someone got hold of
+    expect(await old.mobile.signInWithGoogle(await idToken(ANA), { askAddress: true })).toEqual({ ok: false, code: ACCOUNT_NOT_LINKED })
+    expect(old.statuses.filter((status) => status !== 200)).toEqual([401, 401, 401])
     const closed = await phoneAsked({ ask: true })
     expect(await sheet(closed.mobile)).toEqual({ ok: false, code: ACCOUNT_NOT_LINKED })
     expect((await closed.device.get('/google-address')).status).toBe(404)
@@ -786,8 +813,7 @@ describe('in a phone app', () => {
 
   test('a token Google didn’t sign, or an address it didn’t confirm, asks nothing', async () => {
     const { mobile, device, db } = await phoneAsked()
-    const forged = await idToken(ANA, (await generateKeyPair('RS256')).privateKey)
-    expect(await mobile.signInWithGoogle(forged, { askAddress: true })).not.toMatchObject({ code: ADDRESS_CODES.inUse })
+    expect(await sheet(mobile, ANA, { key: (await generateKeyPair('RS256')).privateKey })).not.toMatchObject({ code: ADDRESS_CODES.inUse })
     expect(await sheet(mobile, { ...ANA, verified: false })).not.toMatchObject({ code: ADDRESS_CODES.inUse })
     // Another way in than Google, and no token at all
     await device.post('/sign-in/social', { provider: 'google' }, { [ASK_ADDRESS_HEADER]: '1' })

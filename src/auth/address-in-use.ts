@@ -140,9 +140,9 @@ const passwordOf = (accounts: readonly Account[]) => accounts.find((account) => 
 export type AddressInUseOptions = {
   /** New accounts are open (`SIGN_UP`): "No" makes one. */
   signUp: boolean
-  /** Counts password tries on an account, in the same count as sign-in with that address (accountSignInLimit). */
-  /** Phone apps may ask it too: kit/auth/expo's `signInWithGoogle(token, { askAddress: true })`. */
+  /** Phone apps may ask it too: kit/auth/expo's `signInWithGoogle(token, { nonce, askAddress: true })`. */
   phone?: boolean | undefined
+  /** Counts password tries on an account, in the same count as sign-in with that address (accountSignInLimit). */
   countSignIn?: ((login: string, storage: BetterAuthRateLimitStorage) => Promise<boolean>) | undefined
   storage: BetterAuthRateLimitStorage
 }
@@ -392,13 +392,15 @@ export function addressInUse(options: AddressInUseOptions) {
 
   /**
    * The same for a phone app, which hands over Google's ID token itself. Better Auth gives this refusal only once it has checked the
-   * token, so what the token says is Google's word. Only an app that can ask gets the question: an older one keeps the refusal.
+   * token, so what the token says is Google's word. Only an app that can ask gets the question, and only with a nonce, which is spent
+   * once: a token someone got hold of never answers anything. An older app keeps the refusal.
    */
   const askPhone = Effect.fnUntraced(function* (ctx: Ctx & { body?: unknown }, returned: unknown) {
     if (!options.phone || (ctx.request?.headers ?? ctx.headers)?.get(ASK_ADDRESS_HEADER) !== '1') return
     if (!isAPIError(returned) || authErrorCode(returned.body) !== ACCOUNT_NOT_LINKED) return
-    const given = isRecord(ctx.body) && ctx.body.provider === 'google' && isRecord(ctx.body.idToken) ? ctx.body.idToken.token : null
-    const profile = typeof given === 'string' ? confirmedProfile(claimsOf(given)) : null
+    const given = isRecord(ctx.body) && ctx.body.provider === 'google' && isRecord(ctx.body.idToken) ? ctx.body.idToken : null
+    if (typeof given?.token !== 'string' || typeof given.nonce !== 'string' || !given.nonce) return
+    const profile = confirmedProfile(claimsOf(given.token))
     if (profile && (yield* keep(ctx, profile, '/'))) return yield* refuse(ADDRESS_CODES.inUse, 'UNAUTHORIZED')
   })
 

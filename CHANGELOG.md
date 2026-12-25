@@ -8,7 +8,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
   - **To adopt, the server first:** `standardAuthOptions({ askAddressOwner: { phone: true } })`. It also opens `/google-address`, `/google-address/connect` and `/google-address/new` under `/api/auth`. With `true`, as before, they stay closed.
   - **Then the app** (`kit/auth/expo`): `signInWithGoogle(idToken, { nonce, askAddress: true })`. When the code is `ADDRESS_IN_USE`, `googleAddress()` gives the address, and the answers are `connectGoogleAddress({ password })`, `connectGoogleAddress({ passkeys })` and `newGoogleAddressAccount()`. Each signs the phone in.
   - `AddressInUse` in `kit/account/native` is the screen, in the app's theme and with the website's words.
-  - App builds that don't ask keep getting `ACCOUNT_NOT_LINKED`, whatever the server allows.
+  - App builds that don't ask, and sign-ins without a nonce, keep getting `ACCOUNT_NOT_LINKED`, whatever the server allows.
 
 ## 0.9.0-beta.36
 

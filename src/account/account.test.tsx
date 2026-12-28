@@ -10,6 +10,14 @@ import { AccountRoot, accountTheme } from './theme'
 
 const ok = async () => ({ ok: true }) as const
 
+test('every account form is sent by POST: before the page’s code is up, a GET would put the password in the address', async () => {
+  for (const file of ['SignIn.tsx', 'Address.tsx', 'AccountPage.tsx']) {
+    const forms = (await Bun.file(new URL(file, import.meta.url)).text()).match(/<form\b[^>]*/g) ?? []
+    expect(forms.length, file).toBeGreaterThan(0)
+    for (const form of forms) expect(form, file).toContain('method="post"')
+  }
+})
+
 describe('kit/account text', () => {
   test('words a known code, and anything else as the fallback', () => {
     expect(errorText(accountTextEn, 'TOO_MANY_REQUESTS')).toBe(accountTextEn.errors.TOO_MANY_REQUESTS!)

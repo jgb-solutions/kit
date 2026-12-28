@@ -127,7 +127,7 @@ export function SignInPanel({
         )}
       </div>
       {(google || passkey) && <OrDivider label={t.or} />}
-      <form onSubmit={submit} noValidate>
+      <form method="post" onSubmit={submit} noValidate>
         {error && fromForm && <FormMessage kind="error">{error}</FormMessage>}
         <AuthField
           label={text.fields.login}
@@ -221,7 +221,7 @@ export function SignUpPanel({
           <OrDivider label={text.signIn.or} />
         </>
       )}
-      <form onSubmit={submit} noValidate>
+      <form method="post" onSubmit={submit} noValidate>
         <AuthField
           label={text.fields.username}
           hint={text.fields.usernameHint(rules.usernameMin, rules.usernameMax)}

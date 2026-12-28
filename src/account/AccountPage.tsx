@@ -129,6 +129,7 @@ function ProfileRow({ text, field, value, onSave, lockedUntil, usernameChangeDay
   if (editing)
     return (
       <form
+        method="post"
         noValidate
         className="jac-row"
         aria-label={editLabel}
@@ -472,7 +473,7 @@ export function PasswordSection({
         passkey?.code &&
         Object.hasOwn(words.errors, passkey.code) && <FormMessage kind="error">{wording(passkey.code)}</FormMessage>
       )}
-      <form noValidate onSubmit={submit}>
+      <form method="post" noValidate onSubmit={submit}>
         {hasPassword && !byPasskey && (
           <AuthField
             label={text.fields.currentPassword}
@@ -556,6 +557,7 @@ export function DangerSection({ text, confirm, onDelete }: DangerSectionProps) {
       {error && <FormMessage kind="error">{error}</FormMessage>}
       {confirm.mode === 'password' ? (
         <form
+          method="post"
           noValidate
           onSubmit={(event) => {
             event.preventDefault()

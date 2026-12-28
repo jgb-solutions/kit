@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.38
+
+- **A password can't end up in the page's address.** The account forms had no `method`, so one sent before the page's code was up (a quick press on a slow connection) went out as a GET, with the fields in the address, the browser's history and the logs. Every form of `kit/account` is now `method="post"`. Nothing to adopt.
+
 ## 0.9.0-beta.37
 
 - **"An account already uses this address. Is it yours?" in phone apps too** (tracker #302). Google's native sheet ended in "sign in with your password first"; an app can now ask, as the website does. Same rules, limits and 10 minutes.

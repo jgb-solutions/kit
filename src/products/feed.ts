@@ -36,7 +36,15 @@ export type JgbProduct = {
  * A product's mobile app: the link scheme that opens it when it's installed (`musivo` for `musivo://`),
  * its iOS bundle id and Android package, and its store pages once it's published (null until then).
  */
-export type JgbApp = { scheme: string; ios: string; android: string; appStore: string | null; googlePlay: string | null }
+export type JgbApp = {
+  scheme: string
+  ios: string
+  android: string
+  appStore: string | null
+  googlePlay: string | null
+  /** Its US Amazon Appstore page; absent when it isn't there. */
+  amazonAppstore?: string
+}
 
 /** Groups for products from an older feed without categories. */
 const KIND_CATEGORY: Record<JgbProductKind, string> = { 'web-app': 'Apps', game: 'Games', media: 'Media' }
@@ -109,7 +117,10 @@ function parseApp(value: unknown): JgbApp | null {
     !matches(android, /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/)
   )
     return null
+  // Amazon's badge may only link to the US store page.
+  const amazonAppstore = storeUrl(value.amazonAppstore, 'https://www.amazon.com/dp/')
   return {
+    ...(amazonAppstore ? { amazonAppstore } : {}),
     scheme,
     ios,
     android,

@@ -322,3 +322,29 @@ describe('fetchProductsFeed', () => {
     expect(fetchProductsFeed({ fetch: respond('{}') })).rejects.toThrow(/version: 1/)
   })
 })
+
+describe('a product’s Amazon Appstore page', () => {
+  const app = { scheme: 'onair', ios: 'solutions.jgb.onair', android: 'solutions.jgb.onair', appStore: null, googlePlay: null }
+  const parsed = (amazonAppstore: unknown) =>
+    parseProductsFeed({
+      version: 1,
+      products: [
+        {
+          id: 'on-air',
+          name: 'OnAir',
+          tagline: 'Live',
+          url: 'https://on-air.jgb.solutions/',
+          kind: 'web-app',
+          app: { ...app, amazonAppstore },
+        },
+      ],
+    })[0]?.app?.amazonAppstore
+
+  test('is kept when it is the US store page', () => {
+    expect(parsed('https://www.amazon.com/dp/B0HXT5TVJM')).toBe('https://www.amazon.com/dp/B0HXT5TVJM')
+  })
+  test('is left out otherwise', () => {
+    for (const url of [undefined, null, 'https://www.amazon.fr/dp/B0', 'https://www.amazon.com.evil.example/dp/B0', 'javascript:alert(1)'])
+      expect(parsed(url)).toBeUndefined()
+  })
+})

@@ -5,6 +5,7 @@ import { byCategory, productTagline, type JgbProduct } from '../feed'
 import { JGB_LOGO, jgbLogoSvg } from '../logo'
 import type { ProductsText } from '../text'
 import { openProduct, type OpenProductOptions } from './open'
+import { StoreBadges } from './store-badges'
 import { useJgbProducts, type ProductsStatus } from './use-products'
 
 /** The colours and spacing the products screen paints with: the app passes its own. */
@@ -267,7 +268,10 @@ export function ProductsShowcase({
               {text.categories[category] ?? category}
             </Text>
             {items.map((product) => (
-              <ProductCard key={product.id} product={product} theme={theme} text={text} openIcon={openIcon} icon={icon} onOpen={open} />
+              <View key={product.id} style={{ gap: 8 }}>
+                <ProductCard product={product} theme={theme} text={text} openIcon={openIcon} icon={icon} onOpen={open} />
+                <StoreBadges product={product} text={text} />
+              </View>
             ))}
           </View>
         ))

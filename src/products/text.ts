@@ -23,6 +23,9 @@ export type ProductsText = {
   /** What a tap does: when the product has an app, and when it only has a website. */
   hintApp: string
   hintWeb: string
+  /** A store badge's label for screen readers. Optional: without them, the English words. */
+  getOnGooglePlay?: (name: string) => string
+  getOnAmazonAppstore?: (name: string) => string
   /** The small badge on each card. */
   badgeApp: string
   badgeOpen: string
@@ -44,6 +47,8 @@ const en = (app: string): ProductsText => ({
   productOfHint: 'Opens jgb.solutions',
   hintApp: 'Opens its app if it’s installed, otherwise its website',
   hintWeb: 'Opens its website',
+  getOnGooglePlay: (name) => `Get ${name} on Google Play`,
+  getOnAmazonAppstore: (name) => `Get ${name} at Amazon Appstore`,
   badgeApp: 'App',
   badgeOpen: 'Open',
   productLabel: (name, tagline) => `${name}: ${tagline}`,
@@ -69,6 +74,8 @@ const fr = (app: string): ProductsText => ({
   productOfHint: 'Ouvre jgb.solutions',
   hintApp: 'Ouvre son appli si elle est installée, sinon son site web',
   hintWeb: 'Ouvre son site web',
+  getOnGooglePlay: (name) => `Téléchargez ${name} sur Google Play`,
+  getOnAmazonAppstore: (name) => `Téléchargez ${name} sur l’Amazon Appstore`,
   badgeApp: 'Appli',
   badgeOpen: 'Ouvrir',
   productLabel: (name, tagline) => `${name} : ${tagline}`,
@@ -94,6 +101,8 @@ const es = (app: string): ProductsText => ({
   productOfHint: 'Abre jgb.solutions',
   hintApp: 'Abre su app si está instalada y, si no, su sitio web',
   hintWeb: 'Abre su sitio web',
+  getOnGooglePlay: (name) => `Consigue ${name} en Google Play`,
+  getOnAmazonAppstore: (name) => `Consigue ${name} en Amazon Appstore`,
   badgeApp: 'App',
   badgeOpen: 'Abrir',
   productLabel: (name, tagline) => `${name}: ${tagline}`,
@@ -119,6 +128,8 @@ const ht = (app: string): ProductsText => ({
   productOfHint: 'Louvri jgb.solutions',
   hintApp: 'Louvri aplikasyon an si l enstale, sinon sit entènèt li',
   hintWeb: 'Louvri sit entènèt li',
+  getOnGooglePlay: (name) => `Telechaje ${name} sou Google Play`,
+  getOnAmazonAppstore: (name) => `Telechaje ${name} sou Amazon Appstore`,
   badgeApp: 'App',
   badgeOpen: 'Louvri',
   productLabel: (name, tagline) => `${name}: ${tagline}`,

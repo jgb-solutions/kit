@@ -49,6 +49,21 @@ const nativeHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 <style>html,body,#root{height:100%;margin:0;display:flex;flex-direction:column}#root{flex:1}</style></head>
 <body><div id="root"></div><script type="module" src="/account-native.js"></script></body></html>`
 
+const products = await Bun.build({
+  entrypoints: [`${import.meta.dir}/products-native.tsx`],
+  target: 'browser',
+  plugins: [reactNativeWeb],
+  define: { 'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development'), __DEV__: 'false' },
+})
+if (!products.success) {
+  for (const log of products.logs) console.error(log)
+  process.exit(1)
+}
+const productsJs = await products.outputs[0]!.text()
+const productsHtml = nativeHtml
+  .replace('kit/account/native playground', 'kit/products/native playground')
+  .replace('/account-native.js', '/products-native.js')
+
 const search = await searchPage()
 const theme = await themePage()
 const port = Number(process.env.PORT ?? 4400)
@@ -71,6 +86,8 @@ Bun.serve({
     '/theme-react': theme,
     '/theme-react.js': theme,
     '/account-native': () => new Response(nativeHtml, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    '/products-native': () => new Response(productsHtml, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    '/products-native.js': () => new Response(productsJs, { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
     '/account-native.js': () => new Response(nativeJs, { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),
   },
   development: process.env.NODE_ENV !== 'production',

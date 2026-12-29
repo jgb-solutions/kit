@@ -2,6 +2,10 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## Unreleased
+
+- **The Amazon Appstore badge on the products screen** (`kit/products/native`). A product that is also on the Amazon Appstore (today OnAir) has Google Play's and Amazon's official badges under its card, each opening its store when tapped. Not on iOS. A product's `app` gains the optional `amazonAppstore`. Nothing to adopt beyond the new version.
+
 ## 0.9.0-beta.38
 
 - **A password can't end up in the page's address.** The account forms had no `method`, so one sent before the page's code was up (a quick press on a slow connection) went out as a GET, with the fields in the address, the browser's history and the logs. Every form of `kit/account` is now `method="post"`. Nothing to adopt.

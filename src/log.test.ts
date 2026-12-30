@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { inspect } from 'node:util'
+import { runInNewContext } from 'node:vm'
 import { DrizzleQueryError, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { drizzle as drizzleD1 } from 'drizzle-orm/d1'
@@ -186,4 +187,8 @@ test('a very long one takes no time', () => {
     safeError(error)
   }
   expect(performance.now() - started).toBeLessThan(3000)
+})
+
+test('an error of another realm is an error', () => {
+  expect(forTheLog(runInNewContext("new TypeError('x is not a function')"))).toStartWith('TypeError: x is not a function')
 })

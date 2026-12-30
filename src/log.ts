@@ -20,6 +20,9 @@ const isLink = (value: unknown): value is Link => typeof value === 'object' && v
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
 
+/** An error of another realm too (a frame, a `node:vm` context), which is no instance of this one's `Error`. */
+const isError = (value: unknown): value is Error => value instanceof Error || Object.prototype.toString.call(value) === '[object Error]'
+
 /** The error and what it was caused by, outermost first. */
 function chain(error: unknown): Link[] {
   const links: Link[] = []
@@ -134,7 +137,7 @@ function tell(links: readonly Link[]): Told[] {
   }
   return links.map((link) => {
     // Anything can be thrown, a row of a table too: only an error's own fields say what it is
-    if (!(link instanceof Error) && text(link._tag) === '') return { head: 'a thrown object', frames: [] }
+    if (!isError(link) && text(link._tag) === '') return { head: 'a thrown object', frames: [] }
     const said = sayingOf(link, known)
     const code = [stateOf(link), text(link.code)].find((one) => /^[\w.-]{1,60}$/.test(one))
     const name = [text(link._tag), text(link.name)].find((one) => /^[\w$./@-]{1,80}$/.test(one)) ?? 'an error'
@@ -168,7 +171,7 @@ export function safeError(error: unknown): unknown {
     if (!links.some((link) => isQuery(link) || isPostgres(link) || isSqlite(link) || isCheck(link))) return error
     const told = tell(links)
     const safe = new Error(told.map(({ head }) => head).join(', because of '))
-    safe.name = links[0] instanceof Error && /^\w{1,80}$/.test(links[0].name) ? links[0].name : 'Error'
+    safe.name = isError(links[0]) && /^\w{1,80}$/.test(links[0].name) ? links[0].name : 'Error'
     const frames = told.map((one) => one.frames).find((lines) => lines.length > 0) ?? []
     safe.stack = [`${safe.name}: ${safe.message}`, ...frames].join('\n')
     return safe

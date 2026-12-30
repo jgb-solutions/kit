@@ -8,14 +8,15 @@ import { drizzleQuery, plainMessage, reasonWithout } from '../db/plain'
 export function why(error: unknown): string {
   if (!(error instanceof Error)) return part(error)
   const values = drizzleQuery(error)?.params ?? []
-  return error.cause === undefined ? part(error) : `${part(error)}, because of ${reasonWithout(part(error.cause), values)}`
+  return error.cause === undefined ? part(error) : `${part(error)}, because of ${part(error.cause, values)}`
 }
 
-function part(error: unknown): string {
-  if (typeof error === 'string') return error
+function part(error: unknown, values: readonly unknown[] = []): string {
+  const without = (message: string) => (values.length > 0 ? reasonWithout(message, values) : message)
+  if (typeof error === 'string') return without(error)
   if (typeof error !== 'object' || error === null) return `a thrown ${error === null ? 'null' : typeof error}`
   const text = (value: unknown, otherwise: string) => (typeof value === 'string' && value ? value : otherwise)
   const name = text('name' in error && error.name, 'an error')
   const code = text('code' in error && error.code, '')
-  return `${name}${code && ` (${code})`}: ${plainMessage(error) || 'no message'}`
+  return `${name}${code && ` (${code})`}: ${without(plainMessage(error)) || 'no message'}`
 }

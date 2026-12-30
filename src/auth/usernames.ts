@@ -193,6 +193,41 @@ const claim = Effect.fnUntraced(function* (
   }
 })
 
+type Where = NonNullable<Parameters<Adapter['updateMany']>[0]['where']>
+
+/**
+ * Holds a name for this account: `mine` is what changes in a row it has already, `hold` a row made or taken over. `over` finds somebody's
+ * row that may be replaced: it becomes this account's in one write, so the name is never without a row in between. False when somebody
+ * else's other row is there: it stays.
+ *
+ * Another change of the same person, sent at the same moment, can take the row away or put one there between two of these questions.
+ * A new row can't be saved then, as a name has one at most, and all is asked again.
+ */
+const holdFor = Effect.fnUntraced(function* (
+  adapter: Adapter,
+  { username, userId, ...hold }: Omit<UsernameHold, 'id'>,
+  mine: Partial<typeof hold>,
+  over: Where,
+): Effect.fn.Return<boolean> {
+  const update = (where: Where, changes: Partial<UsernameHold>) =>
+    Effect.promise(() => adapter.updateMany({ model: HOLD, where: [{ field: 'username', value: username }, ...where], update: changes }))
+  for (let tries = 3; ; tries--) {
+    if ((yield* update([{ field: 'userId', value: userId }], mine)) > 0) return true
+    if ((yield* update(over, { userId, ...hold })) > 0) return true
+    const theirs = yield* findLiveHold(adapter, username)
+    if (theirs && theirs.userId !== userId) return false
+    const failed = yield* Effect.promise(() =>
+      adapter.create({ model: HOLD, data: { username, userId, ...hold } }).then(
+        () => null,
+        (error: unknown) => ({ error }),
+      ),
+    )
+    if (!failed) return true
+    // The name got a row in between: asked again. Or the database is broken, and then that is the answer
+    if (tries === 1) return yield* Effect.die(failed.error)
+  }
+})
+
 /** When this account may change its username again, or null when it may now. */
 const nextChangeAt = Effect.fnUntraced(function* (adapter: Adapter, userId: string, everyDays: number) {
   if (everyDays <= 0) return null
@@ -357,15 +392,14 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
         // Held before the new name is saved: the server can stop at any moment, and then nobody else gets the old one. Still a claim, so
         // it counts as no change yet.
         const until = new Date(now + Math.max(CLAIM_MS, holdDays * DAY_MS))
-        const mine = [
-          { field: 'username', value: old },
-          { field: 'userId', value: userId },
-        ]
-        const held = yield* Effect.promise(() => adapter.updateMany({ model: HOLD, where: mine, update: { until } }))
-        if (held === 0 && leaving === 'borrowed') {
-          // Somebody's old hold, which is over, is in its place
-          yield* Effect.promise(() => adapter.deleteMany({ model: HOLD, where: [{ field: 'username', value: old }] }))
-          yield* Effect.promise(() => adapter.create({ model: HOLD, data: { username: old, userId, changedAt: CLAIMED_AT, until } }))
+        // Somebody's old hold, which is over and was borrowed, is replaced. A real hold of somebody else stays in its place
+        if (typeof leaving === 'string') {
+          const borrowed: Where = [
+            { field: 'changedAt', operator: 'gt', value: CLAIMED_AT },
+            { field: 'until', operator: 'lte', value: new Date(now + UNDER_WAY_MS) },
+          ]
+          if (!(yield* holdFor(adapter, { username: old, userId, changedAt: CLAIMED_AT, until }, { until }, borrowed)))
+            return yield* giveUp('taken')
         }
         return { userId, old }
       })
@@ -378,14 +412,8 @@ export function usernameChanges(options: UsernameChangeOptions = {}) {
         const remove = (where: Parameters<Adapter['deleteMany']>[0]['where']) =>
           Effect.promise(() => adapter.deleteMany({ model: HOLD, where }))
         const hold = { changedAt: new Date(now), until: new Date(now + holdDays * DAY_MS) }
-        const held = yield* Effect.promise(() =>
-          adapter.updateMany({ model: HOLD, where: [is('username', old), is('userId', userId)], update: hold }),
-        )
-        if (held === 0 && !(yield* findLiveHold(adapter, old))) {
-          // It is gone, or somebody's old hold is in its place
-          yield* remove([is('username', old), over])
-          yield* Effect.promise(() => adapter.create({ model: HOLD, data: { username: old, userId, ...hold } }))
-        }
+        // Unless somebody else really holds it: that stays
+        yield* holdFor(adapter, { username: old, userId, ...hold }, hold, [over])
         yield* remove([is('username', username)])
         // Holds that are over go, once they no longer count for the next change either. Claims never do.
         yield* remove([over, { field: 'changedAt', operator: 'lte', value: countedFrom(now, everyDays) }])

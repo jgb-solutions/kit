@@ -3,6 +3,7 @@
  * A name someone holds is never given to someone else, also when two changes run at the same moment.
  */
 import { Database } from 'bun:sqlite'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
@@ -121,6 +122,65 @@ async function site(usernameChanges: UsernameChangeOptions = {}, refuses: (usern
         })
       }
     },
+    /**
+     * Requests at the same moment, in an order that is chosen: one goes on at a time, until just before its next write to the database.
+     * What it read by then can be old when it writes, which is where such faults are. `turns` says whose turn it is, so an order that
+     * fails can be played again.
+     */
+    async inTurns(): Promise<(requests: (() => Promise<number>)[], turns: readonly number[]) => Promise<number[]>> {
+      const { adapter } = await auth.$context
+      type Request = { waiting: (() => void)[]; done: boolean; arrived: () => void }
+      const request = new AsyncLocalStorage<Request>()
+      for (const name of ['create', 'update', 'updateMany', 'deleteMany', 'delete'] as const) {
+        const real: (...args: never[]) => Promise<unknown> = adapter[name]
+        Object.assign(adapter, {
+          [name]: async (...args: never[]) => {
+            const mine = request.getStore()
+            if (mine)
+              await new Promise<void>((goOn) => {
+                mine.waiting.push(goOn)
+                mine.arrived()
+              })
+            return real(...args)
+          },
+        })
+      }
+      /** Lets one request go on until its next write, or its end. */
+      const goOn = (one: Request, start: () => void) =>
+        new Promise<void>((resolve) => {
+          one.arrived = resolve
+          start()
+          if (one.waiting.length > 0) resolve()
+        })
+      return async (requests, turns) => {
+        const all: Request[] = []
+        const answers: Promise<number>[] = []
+        for (const send of requests) {
+          const one: Request = { waiting: [], done: false, arrived: () => {} }
+          all.push(one)
+          // It waits before it begins too
+          const begun = new Promise<void>((begin) => one.waiting.push(begin))
+          answers.push(
+            begun
+              .then(() => request.run(one, send))
+              .finally(() => {
+                one.done = true
+                one.arrived()
+              }),
+          )
+        }
+        const turn = async (one: Request) => {
+          const next = one.waiting.shift()
+          if (next && !one.done) await goOn(one, next)
+        }
+        for (const who of turns) {
+          const one = all[who]
+          if (one) await turn(one)
+        }
+        for (const one of all) while (!one.done) await turn(one)
+        return Promise.all(answers)
+      }
+    },
     begin() {
       setSystemTime(new Date(START))
       // Two steps: names are unique
@@ -236,6 +296,77 @@ describe('usernames, in any order', () => {
       { numRuns: 120, endOnFailure: true },
     )
   }, 120_000)
+})
+
+describe('changes at the same moment, in whatever order the database hears them', () => {
+  /** More of them by hand: `TURNS_RUNS=100000 bun test … --timeout 600000`. */
+  const numRuns = Number(process.env.TURNS_RUNS ?? 1500)
+  const order = fc.array(fc.nat(2), { minLength: 22, maxLength: 27 })
+
+  test('one person sends three: each is done or refused, never an error', async () => {
+    const { begin, edit, inTurns } = await site({ changeEveryDays: 0 })
+    const play = await inTurns()
+    await fc.assert(
+      fc.asyncProperty(order, async (turns) => {
+        begin()
+        const answers = await play(
+          (['dora', 'elif', 'dora'] as const).map((username) => () => edit('ana', { username })),
+          turns,
+        )
+        expect(answers.filter((status) => status !== 200 && status !== 400)).toEqual([])
+      }),
+      {
+        numRuns,
+        // Orders that were errors until 2026-12: a name's hold was removed by one change and saved by the two others
+        examples: [
+          [[1, 1, 1, 1, 1, 0, 0, 0, 1, 2, 2, 0, 1, 0, 2, 0, 2]],
+          [[2, 2, 2, 2, 2, 2, 1, 1, 2, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1]],
+          [[0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 1, 2]],
+          [[1, 1, 1, 1, 0, 2, 0, 0, 1, 1, 0, 2, 2]],
+        ],
+      },
+    )
+  }, 600_000)
+
+  test.each([0, 30])(
+    'anybody, any names, old holds in the way, a change every %d days: never an error, never somebody else’s name',
+    async (changeEveryDays) => {
+      const { begin, db, edit, ids, inTurns, wrong } = await site({ changeEveryDays })
+      const play = await inTurns()
+      const changes = fc.array(fc.record({ who: fc.constantFrom('ana', 'ana', 'bob'), name: fc.constantFrom(...NAMES) }), {
+        minLength: 3,
+        maxLength: 3,
+      })
+      await fc.assert(
+        fc.asyncProperty(changes, order, fc.subarray([...NAMES]), async (changes, turns, old) => {
+          begin()
+          // Cleo's, over but still counted
+          for (const name of old)
+            db.run('INSERT INTO usernameHold (id, username, userId, changedAt, until) VALUES (?, ?, ?, ?, ?)', [
+              name,
+              name,
+              ids.get('cleo') ?? '',
+              new Date(START - 8 * DAY).toISOString(),
+              new Date(START - DAY).toISOString(),
+            ])
+          const answers = await play(
+            changes.map(
+              ({ who, name }) =>
+                () =>
+                  edit(who, { username: name }),
+            ),
+            turns,
+          )
+          expect(answers.filter((status) => status !== 200 && status !== 400)).toEqual([])
+          // An old one is over: it only goes on for the moment of the change
+          const over = new Set(old.map((name) => `held: ${name}`))
+          expect(wrong().filter(({ what }) => what.startsWith('held') && !over.has(what))).toEqual([])
+        }),
+        { numRuns },
+      )
+    },
+    600_000,
+  )
 })
 
 describe('a change that fails at the last moment', () => {

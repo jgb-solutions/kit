@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.40
+
+- **New: `kit/log`, `forTheLog(error)`:** any error as text that may be written in a log: what went wrong, where and why. A failed query (Drizzle, SQLite, Postgres) is told by its SQL, code, table, column and constraint, a failed check by its places, and neither by what people gave the app. Fields hung on an error are never written, and an error that can't be read says only that. `safeError(error)` is the same for an error tracker.
+- **New: `kit/orpc`,** two interceptors for an oRPC server. `logFaults()` writes unexpected errors with `forTheLog`. `withoutAnswer` is for an answer that fails its own `.output` check: the error says which procedure and which field, and no longer holds the answer. A record's own key is shown as `…`.
+  - **To adopt:** `new RPCHandler(router, { interceptors: [logFaults()], clientInterceptors: [withoutAnswer] })` and `createRouterClient(router, { interceptors: [withoutAnswer] })`, in place of an `onError` that prints the error. An app's own version of either can go.
+- **`kit/db`: a database's reason longer than 5,000 characters is left out.** Going through a very long one was slow.
+
 ## 0.9.0-beta.39
 
 - **A username someone leaves is held before the new one is saved** (it was held right after). A server that stopped in the middle of a change left the old name free a minute later. Now at most a hold on the name they still have is left: it stops nobody but others, and counts as no change. A change that an app's own hook refuses is undone. Nothing to adopt, no new columns.

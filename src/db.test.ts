@@ -213,3 +213,12 @@ test('refuses a handle whose insides it doesn’t know, before any query', () =>
   expect(() => withoutValues({ session: {} })).toThrow('withoutValues')
   expect(() => withoutValues({ session: { prepareQuery: () => ({ run() {}, all() {}, get() {} }) } })).toThrow('withoutValues')
 })
+
+test('a very long reason is left out, and takes no time', () => {
+  const database = new Database(':memory:')
+  database.run('create virtual table note using fts5(body)')
+  const db = withoutValues(drizzleBun(database))
+  const started = performance.now()
+  expect(() => db.all(sql`select * from note where note match ${`*${'['.repeat(200_000)}`}`)).toThrow('a reason too long to repeat')
+  expect(performance.now() - started).toBeLessThan(1000)
+})

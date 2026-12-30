@@ -24,3 +24,11 @@ test('a failed query, without the values it was asked with', () => {
   expect(why(new Error('no count', { cause: failed }))).toBe(`Error: no count, because of ${said}`)
   expect(why(new Error(failed.message))).toBe(said)
 })
+
+test('a long message of another service comes as it is, and a long reason of the database keeps its code', () => {
+  const long = 'a'.repeat(6000)
+  const refused = Object.assign(new Error(long), { name: 'StoreError', code: 'AccessDenied' })
+  expect(why(new Error('not saved', { cause: refused }))).toBe(`Error: not saved, because of StoreError (AccessDenied): ${long}`)
+  const failed = new DrizzleQueryError('select ?', ['maria'], Object.assign(new Error(long), { code: 'SQLITE_ERROR' }))
+  expect(why(failed)).toEndWith('because of Error (SQLITE_ERROR): a reason too long to repeat')
+})

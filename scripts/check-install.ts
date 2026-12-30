@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pkg from '../package.json'
 
-const STANDALONE = ['auth/rules', 'auth/browser', 'auth/versions', 'auth/address-text', 'auth/expo', 'db', 'i18n'] as const
+const STANDALONE = ['auth/rules', 'auth/browser', 'auth/versions', 'auth/address-text', 'auth/expo', 'db', 'log', 'i18n'] as const
 
 const run = (cmd: string[], cwd: string) => {
   const result = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' })

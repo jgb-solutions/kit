@@ -603,6 +603,19 @@ const source = createFetchSource<'tv' | 'radio' | 'podcast'>({
 
 Needs `react` and `react-native` (optional peer dependencies). About 8 kB gzipped, held by `check:size`.
 
+### `@jgb-solutions/kit/db`: a failed query's error, without its values (Drizzle on D1 and `bun:sqlite`)
+
+```ts
+import { withoutValues } from '@jgb-solutions/kit/db'
+
+export const getDb = () => withoutValues(drizzle(env.DB, { schema }))
+```
+
+- The error says which query failed (its SQL) and the database's own reason, without the values, also where SQLite repeats one in its reason. Better Auth's queries, transactions and D1's batches included.
+- On D1 it is a `FailedQuery`, with D1's error as `cause`; on `bun:sqlite` it stays SQLite's own, class and code included.
+- It can't see values written into the SQL itself (`sql.raw`), a value the database changed before repeating it (a trigger with `lower()`), errors your own column types throw, queries through `db.$client`, or what your app logs on its own.
+- It relies on how `drizzle-orm` 0.45 works inside: when a new version works another way, it throws where the handle is made. Not for Postgres or MySQL: it refuses those.
+
 ### `@jgb-solutions/kit/products`: the JGB Solutions products feed (any runtime)
 
 The list of JGB Solutions products, read from `https://jgb.solutions/products.json` (`PRODUCTS_FEED_URL`), for a "More from JGB Solutions" screen or a footer.

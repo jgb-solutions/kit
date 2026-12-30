@@ -24,6 +24,7 @@ import { bearer } from 'better-auth/plugins/bearer'
 import { Clock, Effect } from 'effect'
 import { PASSKEY_CODES, PASSWORD, REAUTH_MINUTES } from './rules'
 import { answerTo, Refused, run } from './run'
+import { why } from './why'
 
 /** How old a passkey must be before it can stand in for the password. */
 export const PASSKEY_TRUST_DAYS = 7
@@ -250,7 +251,7 @@ const note = Effect.fnUntraced(function* (context: AuthContext, made: Session, r
     context.runInBackgroundOrAwait(
       adapter
         .deleteMany({ model: 'verification', where: [{ field: 'expiresAt', operator: 'lt', value: new Date(now) }] })
-        .catch((error: unknown) => logger.error('recent passkey: expired rows not swept', error)),
+        .catch((error: unknown) => logger.error('recent passkey: expired rows not swept', why(error))),
     ),
   )
 })
@@ -264,7 +265,7 @@ const noteSignIn = Effect.fnUntraced(function* (ctx: HookCtx): Effect.fn.Return<
     Effect.catchDefect((error) =>
       Effect.gen(function* () {
         // A session without its note would count as any other sign-in: none, then. They try again.
-        context.logger.error('recent passkey: sign-in not noted', error)
+        context.logger.error('recent passkey: sign-in not noted', why(error))
         yield* Effect.promise(() => context.internalAdapter.deleteSessions([made.session.token]))
         // The cookies go too: one of them says who is signed in for some minutes without asking the database.
         deleteSessionCookie(ctx)

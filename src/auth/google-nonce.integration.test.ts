@@ -3,11 +3,13 @@
  * The ID tokens here are fake, so a sign-in that gets past the nonce fails at Google's signature check.
  */
 import { Database } from 'bun:sqlite'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { inspect } from 'node:util'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { adminAc, defaultStatements, userAc } from 'better-auth/plugins/admin/access'
+import { DrizzleQueryError } from 'drizzle-orm'
 import { authSettings, standardAuthOptions } from '../auth'
 
 const SITE = 'http://localhost:3000'
@@ -92,4 +94,21 @@ describe('googleIdTokenNonce', () => {
     const call = auth.api.signInSocial({ body: { provider: 'google', idToken: { token: 'fake' } }, headers: new Headers({ origin: SITE }) })
     await expect(call).rejects.toMatchObject({ body: { code: 'NONCE_REQUIRED' } })
   })
+})
+
+test('expired rows that can’t be swept: the log says why, without the query’s values', async () => {
+  const { auth, nonce } = await setup()
+  const { adapter } = await auth.$context
+  adapter.deleteMany = () =>
+    Promise.reject(new DrizzleQueryError('delete from "verification"', ['maria@example.com'], new Error('disk full')))
+  const log = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(await nonce()).toMatch(/^[\w-]{43}$/)
+    const said = inspect(log.mock.calls, { depth: 9 })
+    expect(said).toContain('expired rows not swept')
+    expect(said).toContain('disk full')
+    expect(said).not.toContain('maria@example.com')
+  } finally {
+    log.mockRestore()
+  }
 })

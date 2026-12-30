@@ -5,7 +5,7 @@ import { byCategory, productTagline, type JgbProduct } from '../feed'
 import { JGB_LOGO, jgbLogoSvg } from '../logo'
 import type { ProductsText } from '../text'
 import { openProduct, type OpenProductOptions } from './open'
-import { StoreBadges } from './store-badges'
+import { hasStoreBadges, StoreBadges } from './store-badges'
 import { useJgbProducts, type ProductsStatus } from './use-products'
 
 /** The colours and spacing the products screen paints with: the app passes its own. */
@@ -108,6 +108,11 @@ function defaultIcon(theme: ProductsTheme) {
   }
 }
 
+/** A card's padding, its icon's size and the space between its parts. */
+const CARD_PADDING = 14
+const ICON = 56
+const ROW_GAP = 14
+
 function ProductCard({
   product,
   theme,
@@ -126,47 +131,88 @@ function ProductCard({
   const { colors } = theme
   const hasApp = product.app !== null
   const tagline = productTagline(product, text.locale)
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={text.productLabel(product.name, tagline)}
-      accessibilityHint={hasApp ? text.hintApp : text.hintWeb}
-      onPress={() => onOpen(product)}
-      android_ripple={{ color: colors.raised }}
-      style={({ pressed }) => ({
+  const words = (
+    <View style={{ flex: 1, gap: 3 }}>
+      <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>{product.name}</Text>
+      <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 19 }}>{tagline}</Text>
+    </View>
+  )
+  const badge = (
+    <View
+      style={{
+        paddingHorizontal: 12,
+        minHeight: 32,
+        borderRadius: 999,
+        backgroundColor: colors.raised,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 14,
-        padding: 14,
-        minHeight: 84,
-        borderRadius: 20,
-        borderCurve: 'continuous',
-        overflow: 'hidden',
-        backgroundColor: pressed ? colors.raised : colors.surface,
-        borderWidth: 1,
-        borderColor: colors.line,
-      })}
+        gap: 4,
+      }}
     >
-      {icon(product, 56)}
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>{product.name}</Text>
-        <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 19 }}>{tagline}</Text>
-      </View>
-      <View
-        style={{
-          paddingHorizontal: 12,
-          minHeight: 32,
-          borderRadius: 999,
-          backgroundColor: colors.raised,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 4,
-        }}
+      <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '800' }}>{hasApp ? text.badgeApp : text.badgeOpen}</Text>
+      {openIcon}
+    </View>
+  )
+  const link = {
+    accessibilityRole: 'link' as const,
+    accessibilityLabel: text.productLabel(product.name, tagline),
+    accessibilityHint: hasApp ? text.hintApp : text.hintWeb,
+    onPress: () => onOpen(product),
+    android_ripple: { color: colors.raised },
+  }
+  const card = {
+    borderRadius: 20,
+    borderCurve: 'continuous' as const,
+    overflow: 'hidden' as const,
+    borderWidth: 1,
+    borderColor: colors.line,
+  }
+  const row = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: ROW_GAP }
+
+  if (!hasStoreBadges(product))
+    return (
+      <Pressable
+        {...link}
+        style={({ pressed }) => ({
+          ...card,
+          ...row,
+          padding: CARD_PADDING,
+          minHeight: 84,
+          backgroundColor: pressed ? colors.raised : colors.surface,
+        })}
       >
-        <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '800' }}>{hasApp ? text.badgeApp : text.badgeOpen}</Text>
-        {openIcon}
+        {icon(product, ICON)}
+        {words}
+        {badge}
+      </Pressable>
+    )
+
+  // With store badges, the card's link lies behind its content instead of around it: a tap on a badge reaches only the
+  // badge's store, a tap anywhere else reaches the card, and a screen reader finds all three.
+  return (
+    <View style={{ ...card, backgroundColor: colors.surface }}>
+      <Pressable
+        {...link}
+        style={({ pressed }) => ({
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          backgroundColor: pressed ? colors.raised : 'transparent',
+        })}
+      />
+      <View pointerEvents="box-none" style={{ padding: CARD_PADDING, paddingBottom: CARD_PADDING - 4, gap: 6 }}>
+        <View pointerEvents="none" style={row}>
+          {icon(product, ICON)}
+          {words}
+          {badge}
+        </View>
+        <View pointerEvents="box-none" style={{ paddingLeft: ICON + ROW_GAP }}>
+          <StoreBadges product={product} text={text} />
+        </View>
       </View>
-    </Pressable>
+    </View>
   )
 }
 
@@ -268,10 +314,7 @@ export function ProductsShowcase({
               {text.categories[category] ?? category}
             </Text>
             {items.map((product) => (
-              <View key={product.id} style={{ gap: 8 }}>
-                <ProductCard product={product} theme={theme} text={text} openIcon={openIcon} icon={icon} onOpen={open} />
-                <StoreBadges product={product} text={text} />
-              </View>
+              <ProductCard key={product.id} product={product} theme={theme} text={text} openIcon={openIcon} icon={icon} onOpen={open} />
             ))}
           </View>
         ))

@@ -5,6 +5,8 @@ import { productsText, type ProductsText } from '../text'
 const BADGES = 'https://jgb.solutions/assets/images/badges/'
 /** The badges' visible height, the same for both stores. */
 const HEIGHT = 40
+/** Each badge's touch height. One under the other, it leaves 8 px of visible space between them. */
+const TOUCH = 48
 
 /**
  * Each store's official badge as jgb.solutions serves it (the feed's `badges`), unaltered and only scaled. The English
@@ -20,12 +22,15 @@ const googlePlayArt = (locale: string | undefined) =>
 const AMAZON_ART = art('amazon-appstore-black.png', 572, 168)
 
 /**
- * The store badges under the card of a product that is also on the Amazon Appstore, each opening its store when tapped.
- * Nothing for the other products, and nothing on iOS (Apple doesn't allow other stores to be named in an app).
+ * Whether a product's card shows store badges: it is also on the Amazon Appstore, and this isn't iOS (Apple doesn't
+ * allow other stores to be named in an app).
  */
+export const hasStoreBadges = (product: JgbProduct): boolean => Boolean(product.app?.amazonAppstore) && Platform.OS !== 'ios'
+
+/** A product's store badges, inside its card: each opens its store when tapped. */
 export function StoreBadges({ product, text }: { product: JgbProduct; text: ProductsText }) {
   const amazon = product.app?.amazonAppstore
-  if (!amazon || Platform.OS === 'ios') return null
+  if (!amazon || !hasStoreBadges(product)) return null
   const words = productsText(text.locale ?? 'en', product.name)
   const stores = [
     {
@@ -36,16 +41,15 @@ export function StoreBadges({ product, text }: { product: JgbProduct; text: Prod
     { url: amazon, art: AMAZON_ART, label: (text.getOnAmazonAppstore ?? words.getOnAmazonAppstore)?.(product.name) },
   ]
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+    <View pointerEvents="box-none" style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 }}>
       {stores.map(({ url, art: badge, label }) =>
         url ? (
           <Pressable
             key={url}
             accessibilityRole="link"
             accessibilityLabel={label}
-            hitSlop={2}
             onPress={() => void Linking.openURL(url)}
-            style={({ pressed }) => ({ height: HEIGHT, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ height: TOUCH, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
           >
             <Image
               source={{ uri: badge.uri }}

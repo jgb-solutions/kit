@@ -17,6 +17,9 @@ const router = {
     byEmail: os
       .output(z.record(z.string(), z.object({ tags: z.array(z.object({ name: z.string() })).nullable() })))
       .handler(() => answer({ [SECRET]: { tags: [{ name: 7 }] } })),
+    byNumber: os.output(z.record(z.number(), z.object({ n: z.number() }))).handler(() => answer({ 15095551234: { n: 'x' } })),
+    byMap: os.output(z.object({ ages: z.map(z.number(), z.string()) })).handler(() => answer({ ages: new Map([[15095551234, 7]]) })),
+    pair: os.output(z.tuple([z.string(), z.object({ n: z.number() })])).handler(() => answer(['a', { n: 'x' }])),
     whole: os.output(PersonSchema).handler(() => answer(SECRET)),
     missing: os.handler(() => {
       throw new ORPCError('NOT_FOUND')
@@ -47,6 +50,9 @@ test('an answer its contract refuses: the procedure and the fields, never the an
   }
   expect(await said(client.people.list())).toBe('people.list gave an answer its contract refuses, at: items.0.age')
   expect(await said(client.people.byEmail())).toBe('people.byEmail gave an answer its contract refuses, at: ….tags.0.name')
+  expect(await said(client.people.byNumber())).toEndWith('at: ….n')
+  expect(await said(client.people.byMap())).toEndWith('at: ages.…')
+  expect(await said(client.people.pair())).toEndWith('at: 1.n')
   expect(await said(client.people.whole())).toBe('people.whole gave an answer its contract refuses, at: the whole of it')
 })
 
@@ -81,6 +87,6 @@ test('logged without the other interceptor, it still says nothing of the answer'
     new Request('http://site.example/rpc/people/list', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } }),
     { prefix: '/rpc', context: {} },
   )
-  expect(lines[0]).toContain("didn't pass its check, at: ….0.…")
+  expect(lines[0]).toContain("didn't pass its check, at: ….….…")
   expect(lines[0]).not.toContain(SECRET)
 })

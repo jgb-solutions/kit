@@ -7,6 +7,7 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 - **New: `kit/log`, `forTheLog(error)`:** any error as text that may be written in a log: what went wrong, where and why. A failed query (Drizzle, SQLite, Postgres) is told by its SQL, code, table, column and constraint, a failed check by its places, and neither by what people gave the app. Fields hung on an error are never written, and an error that can't be read says only that. `safeError(error)` is the same for an error tracker.
 - **New: `kit/orpc`,** two interceptors for an oRPC server. `logFaults()` writes unexpected errors with `forTheLog`. `withoutAnswer` is for an answer that fails its own `.output` check: the error says which procedure and which field, and no longer holds the answer. A record's own key is shown as `…`.
   - **To adopt:** `new RPCHandler(router, { interceptors: [logFaults()], clientInterceptors: [withoutAnswer] })` and `createRouterClient(router, { interceptors: [withoutAnswer] })`, in place of an `onError` that prints the error. An app's own version of either can go.
+- **`kit/db`: a database's reason longer than 5,000 characters is left out** instead of read, which could take minutes.
 
 ## 0.9.0-beta.39
 

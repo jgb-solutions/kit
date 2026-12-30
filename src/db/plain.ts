@@ -19,14 +19,19 @@ function textsOf(values: readonly unknown[]): string[] {
 const CONSTRAINT =
   /^(D1_ERROR: )?(UNIQUE|NOT NULL|CHECK|FOREIGN KEY|PRIMARY KEY) constraint failed(: [\w., "'()]+)?(: SQLITE_\w+)?( \(.*\))?$/
 
+/** A longer reason isn't read: it is mostly a value, and the expressions below would take minutes over it. */
+const LONGEST = 5000
+const TOO_LONG = 'a reason too long to repeat'
+
 /** A database's reason without the values, whole or the part of one it stopped at. */
 export function reasonWithout(reason: string, values: readonly unknown[]): string {
-  if (CONSTRAINT.test(reason)) return reason
+  if (reason.length <= LONGEST && CONSTRAINT.test(reason)) return reason
   const texts = textsOf(values)
-  if (texts.length === 0) return reason
+  if (texts.length === 0) return reason.length <= LONGEST ? reason : TOO_LONG
   const isPart = (piece: string) => piece.trim() !== '' && texts.some((text) => text.toLowerCase().includes(piece.toLowerCase()))
   let said = reason
   for (const text of texts) if (text.length >= SHORTEST) said = said.replaceAll(text, '…')
+  if (said.length > LONGEST) return TOO_LONG
   said = said.replace(/"([^"]*)"|'([^']*)'|\[([^\]]*)\]/g, (quoted, ...pieces: unknown[]) => {
     const piece = pieces.slice(0, 3).find((one) => typeof one === 'string')
     return typeof piece === 'string' && isPart(piece) ? `${quoted[0]}…${quoted.at(-1)}` : quoted

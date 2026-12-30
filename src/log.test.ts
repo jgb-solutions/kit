@@ -135,3 +135,55 @@ test('one that can’t even be read', () => {
   expect(forTheLog(unreadable)).toBe('an error that could not be read')
   expect(written(unreadable)).not.toContain(SECRET)
 })
+
+test('something thrown that is no error: nothing of it', () => {
+  const row = { id: 1, name: 'Maria Lopez', message: SECRET, code: 'maria' }
+  expect(forTheLog(row)).toBe('a thrown object')
+  expect(forTheLog(new Error('no answer', { cause: row }))).toEndWith('because of a thrown object')
+})
+
+test('an app’s own fields don’t make it a database’s error or a failed check', () => {
+  const paid = Object.assign(new Error('payment provider down'), { severity: 'high' })
+  const rows = Object.assign(new Error('import failed for 3 rows'), { issues: ['a'] })
+  for (const error of [paid, rows]) {
+    expect(forTheLog(error)).toStartWith(`Error: ${error.message}\n`)
+    expect(safeError(error)).toBe(error)
+  }
+})
+
+test('drivers that keep Postgres’s code elsewhere, and SQLite’s other names', () => {
+  const bun = Object.assign(new Error(`duplicate key: ${SECRET}`), {
+    name: 'PostgresError',
+    code: 'ERR_POSTGRES_SERVER_ERROR',
+    errno: '23505',
+    severity: 'ERROR',
+    table: 'people',
+  })
+  expect(keptOut(bun)).toStartWith('PostgresError (23505): (people)\n')
+  const locked = Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR' })
+  expect(forTheLog(new DrizzleQueryError('select 1', [], locked))).toContain('(ERR_SQLITE_ERROR): database is locked')
+})
+
+test('a quoted value with a quote of its own', () => {
+  const said = forTheLog(new Error("D1_TYPE_ERROR: Type 'string' not supported for value 'O'Brien Secretname'"))
+  expect(said.split('\n')[0]).toBe("Error: D1_TYPE_ERROR: Type '…'")
+})
+
+test('a very long one takes no time', () => {
+  const long = 1_000_000
+  const made = (message: string, fields: object = {}) => Object.assign(new Error(message), fields)
+  const started = performance.now()
+  for (const error of [
+    made('x', { stack: '\n'.repeat(long) }),
+    made('x', { stack: ' '.repeat(long) }),
+    made('x', { _tag: 'DbError', cause: made('\n'.repeat(long), { _tag: 'SchemaError' }) }),
+    made(`UNIQUE constraint failed: ${' ('.repeat(long)}\n`, { code: 'SQLITE_CONSTRAINT' }),
+    made('['.repeat(long), { code: 'SQLITE_ERROR' }),
+    made(`"'`.repeat(long), { code: 'SQLITE_ERROR' }),
+    new DrizzleQueryError('select ?', ['maria'], made('['.repeat(long))),
+  ]) {
+    forTheLog(error)
+    safeError(error)
+  }
+  expect(performance.now() - started).toBeLessThan(3000)
+})

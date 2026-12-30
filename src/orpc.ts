@@ -39,7 +39,7 @@ export function logFaults({ log = console.error, expected = isExpected }: LogOpt
   }
 }
 
-/** A schema's own description of itself, for those that have one (Standard JSON Schema: Zod, ArkType), as what goes into it. */
+/** A schema's own description of itself, for those that have one (Standard JSON Schema, which Zod has), as what goes into it. */
 function described(schema: unknown): unknown {
   const standard = isRecord(schema) || typeof schema === 'function' ? Reflect.get(schema, '~standard') : null
   const json = isRecord(standard) ? standard.jsonSchema : null
@@ -51,7 +51,7 @@ function described(schema: unknown): unknown {
   }
 }
 
-/** Whether a schema names the key at that step of a place, so it is a field's name and not a key somebody made. */
+/** Whether that step of a place is a field the schema names or a place in a list, and not a key somebody made. */
 function namedBy(root: unknown) {
   const open = (node: unknown, deep = 0): Readonly<Record<string, unknown>>[] => {
     if (!isRecord(node) || deep > 20) return []
@@ -72,6 +72,7 @@ function namedBy(root: unknown) {
         })
         .flatMap((node) => open(node))
     const step = place[at]
+    if (typeof step === 'number') return nodes.some((node) => node.items !== undefined || Array.isArray(node.prefixItems))
     return typeof step === 'string' && nodes.some((node) => field(node, step) !== undefined)
   }
 }

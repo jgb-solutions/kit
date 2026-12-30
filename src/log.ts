@@ -6,8 +6,8 @@
  *
  * - **A failed query** (Drizzle, SQLite, Postgres): its SQL, the code, and the table, column and constraint. Never the values, which Drizzle
  *   lists and databases repeat in their reasons.
- * - **An answer or an input that didn't pass its check** (oRPC, Zod, ArkType): the places, never what was there. A place shows its keys only
- *   when a schema names them (kit/orpc does), as a record's own key can be somebody's address: `items.0.…`.
+ * - **An answer or an input that didn't pass its check** (oRPC, Zod, whatever lists its `issues`): the places, never what was there. A place
+ *   shows its steps only when a schema names them (kit/orpc looks), as a record's own key can be somebody's address or number: `….…`.
  *   Of the errors around one of these two only the name and code are written: they often repeat its message.
  * - **Any other error**: its name, code and message as they are, so keep values out of the messages you write. Fields an app or a client
  *   hung on an error are never written.
@@ -36,9 +36,12 @@ function chain(error: unknown): Link[] {
 
 /** Effect's names for a database's failure. */
 const TAGS = new Set(['DbError', 'SqlError'])
-const isPostgres = (link: Link) => 'severity' in link || TAGS.has(text(link._tag))
+/** Postgres's own code for what went wrong, wherever its driver keeps it. */
+const stateOf = (link: Link) => [text(link.code), text(link.errno)].find((code) => /^[0-9A-Z]{5}$/.test(code)) ?? ''
+const isPostgres = (link: Link) =>
+  TAGS.has(text(link._tag)) || /^(PostgresError|NeonDbError)$/.test(text(link.name)) || ('severity' in link && stateOf(link) !== '')
 const isSqlite = (link: Link) =>
-  /^SQLITE_/.test(text(link.code)) || text(link.name) === 'SQLiteError' || /^D1_\w*ERROR/.test(text(link.message))
+  /^(ERR_)?SQLITE_/.test(text(link.code)) || text(link.name) === 'SQLiteError' || /^D1_\w*ERROR/.test(text(link.message))
 const isCheck = (link: Link) => placesOf(link) !== null || text(link._tag) === 'SchemaError'
 const isQuery = (link: Link) => drizzleQuery(link) !== null || text(link.message).startsWith('Failed query: ')
 
@@ -48,17 +51,17 @@ const HIDDEN = '…'
 
 /** The places of a failed check, for an error that has them. */
 export function placesOf(error: unknown): Place[] | null {
-  if (!isLink(error) || !Array.isArray(error.issues)) return null
-  return error.issues.map((issue: unknown) =>
-    list(isLink(issue) ? issue.path : null).map((step) => (isLink(step) && 'key' in step ? step.key : step)),
-  )
+  if (!isLink(error)) return null
+  const issues = list(error.issues)
+  if (issues.length === 0 || !issues.every((issue) => isLink(issue) && typeof issue.message === 'string')) return null
+  return issues.map((issue) => list(isLink(issue) ? issue.path : null).map((step) => (isLink(step) && 'key' in step ? step.key : step)))
 }
 
-/** Places as text, ten at most. `isField` says whether a schema names the key at that step. */
+/** Places as text, ten at most. `isField` says whether the step is a field a schema names or a place in a list, and not a key somebody made. */
 export function placesText(places: readonly Place[], isField: (place: Place, at: number) => boolean = () => false): string {
   const said = places.map((place) =>
     place
-      .map((step, at) => (typeof step === 'number' || (typeof step === 'string' && isField(place, at)) ? String(step) : HIDDEN))
+      .map((step, at) => ((typeof step === 'number' || typeof step === 'string') && isField(place, at) ? String(step) : HIDDEN))
       .join('.'),
   )
   const all = [...new Set(said)].map((place) => place || 'the whole of it')
@@ -69,10 +72,11 @@ export function placesText(places: readonly Place[], isField: (place: Place, at:
 function sqliteReason(reason: string, sql: string, values: readonly unknown[]): string {
   const said = reasonWithout(reason, values)
   const ours = (piece: string) => piece === HIDDEN || (piece !== '' && sql.includes(piece))
+  const quoted = (all: string, piece: string) => (ours(piece) ? all : `${all[0]}${HIDDEN}${all[0]}`)
+  // From the first quote to the last: a value can hold some of its own
   return said
-    .replace(/"([^"]*)"|'([^']*)'/g, (quoted, double: string | undefined, single: string | undefined) =>
-      ours(double ?? single ?? '') ? quoted : `${quoted[0]}${HIDDEN}${quoted[0]}`,
-    )
+    .replace(/"([^]*)"/, quoted)
+    .replace(/'([^]*)'/, quoted)
     .replace(
       /((?:no such column|unknown special query|malformed MATCH expression): )([^]*?)((?: at offset \d+)?(?:: SQLITE_\w+)?)$/,
       (_, before: string, piece: string, after: string) => `${before}${ours(piece) ? piece : HIDDEN}${after}`,
@@ -86,11 +90,11 @@ function postgresReason(link: Link): string {
   const either = (...names: string[]) => names.map((name) => text(link[name])).find(Boolean)
   const op = /^[\w.:-]+$/.exec(text(link.op))?.[0]
   const known = [either('table', 'table_name'), either('column', 'column_name'), either('constraint', 'constraint_name')].filter(Boolean)
-  return [op, known.length > 0 && `(${known.join(', ')})`, OWN_WORDS.test(text(link.code)) && text(link.message)].filter(Boolean).join(' ')
+  return [op, known.length > 0 && `(${known.join(', ')})`, OWN_WORDS.test(stateOf(link)) && text(link.message)].filter(Boolean).join(' ')
 }
 
 /** Which column of a row didn't match its Schema (Effect): `[0]["email"]`, and nothing of what is inside that column. */
-const columnOf = (link: Link) => /^\s+at (\[\d+\](?:\["\w+"\])?)/m.exec(text(link.message))?.[1] ?? ''
+const columnOf = (link: Link) => /^[ \t]+at (\[\d+\](?:\["\w+"\])?)/m.exec(text(link.message))?.[1] ?? ''
 
 /** What is known of the whole chain. `holds`: one of its errors has what people gave the app. */
 type Known = { holds: boolean; inDatabase: boolean; sql: string; values: readonly unknown[] }
@@ -111,7 +115,7 @@ function framesOf(link: Link): string[] {
   const stack = text(link.stack)
   const message = text(link.message)
   const at = message ? stack.indexOf(message) : -1
-  const below = at < 0 ? stack.slice(stack.search(/^\s+at /m)) : stack.slice(at + message.length)
+  const below = at < 0 ? stack.slice(stack.search(/^[ \t]+at /m)) : stack.slice(at + message.length)
   const lines = below.split('\n').filter((line) => line.trim())
   const plain = lines.every((line) => /^\s+at /.test(line)) && (at >= 0 || !message)
   return plain ? lines : []
@@ -129,9 +133,11 @@ function tell(links: readonly Link[]): Told[] {
     values: queries.flatMap(({ params }) => params),
   }
   return links.map((link) => {
-    const code = /^[\w.-]{1,60}$/.exec(text(link.code))?.[0]
-    const name = text(link._tag) || text(link.name) || 'an error'
+    // Anything can be thrown, a row of a table too: only an error's own fields say what it is
+    if (!(link instanceof Error) && text(link._tag) === '') return { head: 'a thrown object', frames: [] }
     const said = sayingOf(link, known)
+    const code = [stateOf(link), text(link.code)].find((one) => /^[\w.-]{1,60}$/.test(one))
+    const name = [text(link._tag), text(link.name)].find((one) => /^[\w$./@-]{1,80}$/.test(one)) ?? 'an error'
     return { head: `${name}${code ? ` (${code})` : ''}${said && `: ${said}`}`, frames: framesOf(link) }
   })
 }
@@ -162,7 +168,7 @@ export function safeError(error: unknown): unknown {
     if (!links.some((link) => isQuery(link) || isPostgres(link) || isSqlite(link) || isCheck(link))) return error
     const told = tell(links)
     const safe = new Error(told.map(({ head }) => head).join(', because of '))
-    safe.name = text(links[0]?._tag) || text(links[0]?.name) || 'Error'
+    safe.name = links[0] instanceof Error && /^\w{1,80}$/.test(links[0].name) ? links[0].name : 'Error'
     const frames = told.map((one) => one.frames).find((lines) => lines.length > 0) ?? []
     safe.stack = [`${safe.name}: ${safe.message}`, ...frames].join('\n')
     return safe

@@ -136,11 +136,6 @@ const isUnderWay = (hold: UsernameHold, now: number) => isClaim(hold) && new Dat
 
 const findHold = (adapter: Adapter, username: string) =>
   Effect.promise(() => adapter.findOne<UsernameHold>({ model: HOLD, where: [{ field: 'username', value: username }] }))
-/** Somebody's hold that isn't over, or null. */
-const findLiveHold = Effect.fnUntraced(function* (adapter: Adapter, username: string) {
-  const found = yield* findHold(adapter, username)
-  return found && new Date(found.until).getTime() > (yield* Clock.currentTimeMillis) ? found : null
-})
 
 /** What a change under way leaves. */
 type Left = { userId: string; old: string }
@@ -214,8 +209,13 @@ const holdFor = Effect.fnUntraced(function* (
   for (let tries = 3; ; tries--) {
     if ((yield* update([{ field: 'userId', value: userId }], mine)) > 0) return true
     if ((yield* update(over, { userId, ...hold })) > 0) return true
-    const theirs = yield* findLiveHold(adapter, username)
-    if (theirs && theirs.userId !== userId) return false
+    const found = yield* findHold(adapter, username)
+    if (found?.userId === userId) {
+      // From the other change, so asked again. Still theirs at the end: saved, by a database that doesn't say how many rows it changed
+      if (tries === 1) return true
+      continue
+    }
+    if (found && new Date(found.until).getTime() > (yield* Clock.currentTimeMillis)) return false
     const failed = yield* Effect.promise(() =>
       adapter.create({ model: HOLD, data: { username, userId, ...hold } }).then(
         () => null,

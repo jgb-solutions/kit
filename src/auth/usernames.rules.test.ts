@@ -306,6 +306,7 @@ describe('changes at the same moment, in whatever order the database hears them'
   test('one person sends three: each is done or refused, never an error', async () => {
     const { begin, edit, inTurns } = await site({ changeEveryDays: 0 })
     const play = await inTurns()
+    let done = 0
     await fc.assert(
       fc.asyncProperty(order, async (turns) => {
         begin()
@@ -313,6 +314,7 @@ describe('changes at the same moment, in whatever order the database hears them'
           (['dora', 'elif', 'dora'] as const).map((username) => () => edit('ana', { username })),
           turns,
         )
+        done += answers.filter((status) => status === 200).length
         expect(answers.filter((status) => status !== 200 && status !== 400)).toEqual([])
       }),
       {
@@ -326,6 +328,8 @@ describe('changes at the same moment, in whatever order the database hears them'
         ],
       },
     )
+    // Not all refused: one in each at least, on average
+    expect(done).toBeGreaterThan(numRuns)
   }, 600_000)
 
   test.each([0, 30])(

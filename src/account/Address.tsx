@@ -47,7 +47,7 @@ export function AddressInUsePanel({ text, email, onConnect, passkey, onNew }: Ad
     <AuthCard title={t.title} intro={email}>
       <h2 className="jac-h2">{t.yes}</h2>
       <p className="jac-text">{t.yesBody}</p>
-      <form onSubmit={submit} noValidate>
+      <form method="post" onSubmit={submit} noValidate>
         {error && <FormMessage kind="error">{error}</FormMessage>}
         <AuthField
           label={text.fields.password}

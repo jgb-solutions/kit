@@ -6,6 +6,10 @@ All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
 - **A username someone leaves is held before the new one is saved** (it was held right after). A server that stopped in the middle of a change left the old name free a minute later. Now at most a hold on the name they still have is left: it stops nobody but others, and counts as no change. A change that an app's own hook refuses is undone. Nothing to adopt, no new columns.
 - **Several username changes of one person at the same moment no longer end in an error.** One of them could answer 500 (`UNIQUE constraint failed: usernameHold.username`) when the others made and removed the same hold in between. The hold is now made or taken over in one write, and asked again when another change was first. Nothing to adopt, no new columns.
+- **New: `kit/db`, `withoutValues(db)`** for Drizzle on Cloudflare D1 and `bun:sqlite`. A failed query's error no longer repeats the values it was asked with, wherever it ends up. The SQL and the database's own reason stay, and so do `bun:sqlite`'s error class and codes.
+  - **To adopt:** wrap the handle once, where it is made: `withoutValues(drizzle(env.DB, { schema }))`. On D1 the error is then `FailedQuery`, with D1's own as `cause`: code that looks for Drizzle's `DrizzleQueryError` or its `params` has to change.
+  - It relies on how `drizzle-orm` 0.45 works inside, and throws when the handle is made if a new version works another way.
+- **The kit's own log lines about a failed query** (rate limits, passkeys, Google's nonce) are text without its values too.
 
 ## 0.9.0-beta.38
 

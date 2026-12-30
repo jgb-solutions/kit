@@ -3,12 +3,14 @@
  * passkeys: the test plays the device (it makes the keys and signs). Each rule in recent-passkey.ts has a test.
  */
 import { Database } from 'bun:sqlite'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { inspect } from 'node:util'
 import { betterAuth } from 'better-auth'
 import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { getMigrations } from 'better-auth/db/migration'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { adminAc, defaultStatements, userAc } from 'better-auth/plugins/admin/access'
+import { DrizzleQueryError } from 'drizzle-orm'
 import { authSettings, memoryRateLimit, standardAuthOptions } from '../auth'
 import { defineRoles, PASSKEY_CODES } from './rules'
 import { authServer } from './server'
@@ -608,3 +610,28 @@ describe('when the password is still asked for', () => {
     expect((await me.http('/delete-user', {})).status).toBe(200)
   })
 })
+
+test.each(['the note', 'the sweep'] as const)(
+  'when the database fails at %s, the log says why, without the query’s values',
+  async (what) => {
+    const { auth, browser, ana } = await setup()
+    const phone = await ana()
+    const { adapter, internalAdapter } = await auth.$context
+    const fails = () => Promise.reject(new DrizzleQueryError('a query on "verification"', ['maria@example.com'], new Error('disk full')))
+    const me = browser()
+    const { body } = await me.http('/passkey/generate-authenticate-options')
+    const response = await phone.sign(String(body?.challenge))
+    if (what === 'the note') internalAdapter.createVerificationValue = fails
+    else adapter.deleteMany = fails
+    const log = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await me.http('/passkey/verify-authentication', { response })).status).toBe(what === 'the note' ? 500 : 200)
+      const said = inspect(log.mock.calls, { depth: 9 })
+      expect(said).toContain(what === 'the note' ? 'sign-in not noted' : 'expired rows not swept')
+      expect(said).toContain('disk full')
+      expect(said).not.toContain('maria@example.com')
+    } finally {
+      log.mockRestore()
+    }
+  },
+)

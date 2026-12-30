@@ -32,6 +32,7 @@ import {
 } from './auth/rules'
 import { addressInUse, noEmailAtSignUp } from './auth/address-in-use'
 import { countIn } from './auth/count-in'
+import { why } from './auth/why'
 import { heldByOthers } from './auth/held-names'
 import { ADDRESS_QUESTION_PATHS, onlyOpenPaths } from './auth/open-paths'
 import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
@@ -314,7 +315,7 @@ export function googleIdTokenNonce(options: { mode: 'optional' | 'required' }) {
       catch: (error) => ({ error }),
     }).pipe(
       Effect.asVoid,
-      Effect.catch(({ error }) => Effect.sync(() => logger.error('google nonce: expired rows not swept', error))),
+      Effect.catch(({ error }) => Effect.sync(() => logger.error('google nonce: expired rows not swept', why(error)))),
     )
     yield* Effect.promise(async () => runInBackgroundOrAwait(settle(sweep)))
     return nonce

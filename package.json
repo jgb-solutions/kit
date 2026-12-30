@@ -97,6 +97,10 @@
       "types": "./dist/auth/expo.d.ts",
       "import": "./dist/auth/expo.js"
     },
+    "./db": {
+      "types": "./dist/db.d.ts",
+      "import": "./dist/db.js"
+    },
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"

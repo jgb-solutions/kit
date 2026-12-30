@@ -35,6 +35,9 @@ const realFetch = globalThis.fetch
 let googleUser: { email: string; sub: string; emailVerified: boolean } = { email: '', sub: '', emailVerified: true }
 /** The codes Google's token endpoint was asked about, to prove the callback exchanged one. */
 const exchanged: string[] = []
+/** Google takes the call and says nothing more. */
+let silent = false
+const never = new Promise<never>(() => {})
 
 function googleToken({ email, sub, emailVerified }: typeof googleUser) {
   return new SignJWT({ email, email_verified: emailVerified, name: 'Google Person', picture: PICTURE })
@@ -51,6 +54,10 @@ beforeAll(async () => {
   const jwk = { ...(await exportJWK(keys.publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' }
   const fake = async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input)
+    if (silent && (url.startsWith(GOOGLE_CERTS) || url.startsWith(GOOGLE_TOKEN))) {
+      exchanged.push(new URLSearchParams(String(init?.body ?? '')).get('code') ?? '')
+      return never
+    }
     if (url.startsWith(GOOGLE_CERTS)) return Response.json({ keys: [jwk] })
     if (url.startsWith(GOOGLE_TOKEN)) {
       const body = input instanceof Request ? await input.text() : String(init?.body ?? '')
@@ -270,3 +277,26 @@ describe('Google through the redirect flow, merge only confirmed', () => {
     expect(providersOf(user.id)).toEqual(['credential'])
   })
 })
+
+test('a Google that never answers: ten seconds, one plain error, and the next try works', async () => {
+  const { auth } = await makeAuth()
+  const person = { email: 'ana@example.com', sub: 'google-ana', emailVerified: true }
+  const [web, phone] = [browser(auth), browser(auth)]
+  const token = await googleToken(person)
+  const fromPhone = () => phone.post('/sign-in/social', { provider: 'google', idToken: { token } })
+
+  silent = true
+  const started = performance.now()
+  const [back, answer] = await Promise.all([throughGoogle(web, '/sign-in/social', person), fromPhone()])
+  const waited = performance.now() - started
+  silent = false
+  expect(waited).toBeGreaterThan(9_500)
+  expect(waited).toBeLessThan(12_000)
+  expect(landing(back)).toEqual({ status: 302, path: '/sign-in', error: 'invalid_code' })
+  expect(await web.session()).toBeNull()
+  expect(answer.status).toBe(401)
+  expect(await answer.json()).toMatchObject({ code: 'INVALID_TOKEN' })
+
+  expect(landing(await throughGoogle(web, '/sign-in/social', person))).toMatchObject({ path: '/account', error: null })
+  expect((await fromPhone()).status).toBe(200)
+}, 20_000)

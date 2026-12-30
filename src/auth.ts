@@ -39,6 +39,7 @@ import { recentPasskey, sameIdentifier } from './auth/recent-passkey'
 import { runFor, settle } from './auth/run'
 import { givenUsername, sameNameAtOnce } from './auth/same-name'
 import { signUpFields, signUpTries } from './auth/sign-up'
+import { noSessionOrigin } from './auth/session-origin'
 import { LOCAL_HOSTS, siteOriginsOnly } from './auth/site-origins'
 import { type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
@@ -616,6 +617,11 @@ export type StandardAuthInput<A extends AdminOptions> = {
   beforeDeleteUser?: (user: { id: string }) => Promise<void>
   /** Sessions last this many days (30), renewed once a day while in use. */
   sessionDays?: number
+  /**
+   * Keeps with each session the internet address and the browser it was made from, for an app that shows people where they are
+   * signed in. Off by default: neither is saved. An app that turns it on says so in its privacy page.
+   */
+  keepSessionOrigin?: boolean
   /** IP headers for rate limits, in order: only ones your proxy sets (`cf-connecting-ip` by default). */
   ipAddressHeaders?: string[]
   /**
@@ -654,7 +660,7 @@ export type StandardAuthInput<A extends AdminOptions> = {
  * sign-in with a password (no email ever sent: nothing to verify, no reset link), passkeys, Google
  * when its keys are set (it joins only confirmed accounts; a username from the name), roles through the admin
  * plugin with the first admins from ADMIN_EMAILS (confirmed addresses only), the bearer plugin for the mobile app, rate limits,
- * 30-day sessions and a 5-minute cookie cache.
+ * 30-day sessions that keep no address and no browser, and a 5-minute cookie cache.
  */
 export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthInput<A>) {
   const { settings } = input
@@ -787,6 +793,7 @@ export function standardAuthOptions<A extends AdminOptions>(input: StandardAuthI
       // Per-login sign-in counts, in the same store as the other limits (in memory with the database store).
       ...(settings.rateLimit ? [accountSignInLimit(counts)] : []),
       ...(settings.google ? [googleIdTokenNonce({ mode: input.googleNonce ?? 'optional' })] : []),
+      ...(input.keepSessionOrigin ? [] : [noSessionOrigin()]),
       ...(input.signUpEmail === 'none' ? [noEmailAtSignUp()] : []),
       // After the per-login count: that one is on the address as typed.
       ...(question ? [question.plugin] : []),

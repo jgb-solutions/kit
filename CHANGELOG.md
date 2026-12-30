@@ -2,6 +2,12 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.41
+
+- **Sessions no longer keep the internet address and the browser they were made from.** Better Auth saves both with each session, and nothing in the kit shows them. `standardAuthOptions` now leaves them empty, by any way of signing in and whatever `databaseHooks` the app sets. Rate limits still read the address from the request.
+  - **To adopt:** remove the app's own `session.create.before` hook that emptied them, if it has one. Sessions made before keep theirs until they end; to empty them at once, set both columns to null in the session table.
+  - An app that shows people where they are signed in: `standardAuthOptions({ keepSessionOrigin: true })`, and its privacy page says so.
+
 ## 0.9.0-beta.40
 
 - **New: `kit/log`, `forTheLog(error)`:** any error as text that may be written in a log: what went wrong, where and why. A failed query (Drizzle, SQLite, Postgres) is told by its SQL, code, table, column and constraint, a failed check by its places, and neither by what people gave the app. Fields hung on an error are never written, and an error that can't be read says only that. `safeError(error)` is the same for an error tracker.

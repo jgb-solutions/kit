@@ -19,7 +19,7 @@ function textsOf(values: readonly unknown[]): string[] {
 const CONSTRAINT =
   /^(D1_ERROR: )?(UNIQUE|NOT NULL|CHECK|FOREIGN KEY|PRIMARY KEY) constraint failed(: [\w., "'()]+)?(: SQLITE_\w+)?( \(.*\))?$/
 
-/** A longer reason isn't read: it is mostly a value, and the expressions below would take minutes over it. */
+/** A longer reason isn't gone through: it is mostly a value, and it would be slow. */
 const LONGEST = 5000
 const TOO_LONG = 'a reason too long to repeat'
 

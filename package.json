@@ -245,7 +245,7 @@
     "build": "bun scripts/build.ts",
     "typecheck": "bun check",
     "check:svelte": "bun --bun svelte-check --tsconfig ./tsconfig.svelte.json --fail-on-warnings",
-    "test": "bun test src",
+    "test": "bun test src ./.github/actions/mac-stamp",
     "format": "bun fmt .",
     "format:check": "bun fmt --check .",
     "check:casts": "bun scripts/check-casts.ts",

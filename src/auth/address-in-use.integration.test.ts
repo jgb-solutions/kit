@@ -662,6 +662,38 @@ describe('when something goes wrong halfway (security review, 2026-12-22)', () =
     expect(await ana.me()).toBeNull()
   })
 
+  test('the address moved to another account after the question: neither account’s "yes" connects anything, and "no" moves nothing', async () => {
+    const answers = {
+      'the password of the account it was about': { password: PASSWORD },
+      'the password of the account that has it now': { password: 'the second one’s password' },
+      'a sign-in to the account it was about': 'first',
+      'a sign-in to the account that has it now': 'second',
+      no: null,
+    } as const
+    for (const [how, answer] of Object.entries(answers)) {
+      const { auth, ana, browser, db, first, row, users, waysIn } = await asked()
+      const second = await browser('198.51.100.8').signUp('second', 'second@example.com')
+      const { password } = await auth.$context
+      db.run("UPDATE account SET password = ? WHERE userId = ? AND providerId = 'credential'", [
+        await password.hash('the second one’s password'),
+        second,
+      ])
+      db.run("UPDATE user SET email = 'moved@example.com' WHERE id = ?", [first])
+      db.run('UPDATE user SET email = ? WHERE id = ?', [ANA.email, second])
+      if (typeof answer === 'string')
+        expect((await ana.signIn(answer, answer === 'first' ? PASSWORD : 'the second one’s password')).status, how).toBe(200)
+      const before = [users(), row(first), row(second)]
+      const got =
+        answer === null
+          ? await ana.post('/google-address/new')
+          : await ana.post('/google-address/connect', typeof answer === 'string' ? {} : answer)
+      expect(await code(got), how).toBe(ADDRESS_CODES.expired)
+      expect([users(), row(first), row(second)], how).toEqual(before)
+      for (const id of [first, second]) expect(waysIn(id), how).toEqual(['credential'])
+      expect(row(second), how).toMatchObject({ email: ANA.email, emailVerified: 0 })
+    }
+  })
+
   test('a suspension that is over does not hold anyone back', async () => {
     const { ana, first, db } = await asked()
     db.run('update user set banned = 1, banExpires = ? where id = ?', [new Date(Date.now() - 1000).toISOString(), first])

@@ -2,6 +2,11 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.39
+
+- **A username someone leaves is held before the new one is saved** (it was held right after). A server that stopped in the middle of a change left the old name free a minute later. Now at most a hold on the name they still have is left: it stops nobody but others, and counts as no change. A change that an app's own hook refuses is undone. Nothing to adopt, no new columns.
+- **Several username changes of one person at the same moment no longer end in an error.** One of them could answer 500 (`UNIQUE constraint failed: usernameHold.username`) when the others made and removed the same hold in between. The hold is now made or taken over in one write, and asked again when another change was first. Nothing to adopt, no new columns.
+
 ## 0.9.0-beta.38
 
 - **A password can't end up in the page's address.** The account forms had no `method`, so one sent before the page's code was up (a quick press on a slow connection) went out as a GET, with the fields in the address, the browser's history and the logs. Every form of `kit/account` is now `method="post"`. Nothing to adopt.

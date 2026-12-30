@@ -18,7 +18,7 @@ const { roleOf } = defineRoles({ roles: ['user', 'admin'], defaultRole: 'user', 
 const ac = createAccessControl({ ...defaultStatements })
 const roles = { user: ac.newRole({ ...userAc.statements }), admin: ac.newRole({ ...adminAc.statements }) }
 
-async function makeAuth(env: Record<string, string> = {}) {
+async function makeAuth(env: Record<string, string> = {}, more: { keepSessionOrigin?: boolean } = {}) {
   const db = new Database(':memory:')
   const options = standardAuthOptions({
     appName: 'Example',
@@ -35,10 +35,11 @@ async function makeAuth(env: Record<string, string> = {}) {
     usernameFallback: 'member',
     signedInFlag: 'example_in',
     beforeDeleteUser: async () => {},
+    ...more,
   })
   const { runMigrations } = await getMigrations(options)
   await runMigrations()
-  return { auth: betterAuth(options), db }
+  return { auth: betterAuth(options), db, options }
 }
 
 const json = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -70,6 +71,33 @@ describe('standardAuthOptions with Better Auth', () => {
 
     const wrong = await auth.handler(json('/sign-in/username', { username: 'ana', password: 'wrong password!!' }))
     expect(wrong.status).toBe(401)
+  })
+
+  test('a session keeps no internet address and no browser, by any sign-in and with the app’s own hooks, unless the app asks', async () => {
+    const from = { 'cf-connecting-ip': '203.0.113.7', 'user-agent': 'Example Browser' }
+    const signedIn = async (auth: { handler: (request: Request) => Promise<Response> }) => {
+      const body = { name: 'Ana', username: 'ana', email: 'ana@example.com', password: 'correct horse battery' }
+      expect((await auth.handler(json('/sign-up/email', body, from))).status).toBe(200)
+      expect((await auth.handler(json('/sign-in/username', body, from))).status).toBe(200)
+    }
+    const saved = (db: Database) => db.query<Record<string, unknown>, []>('select ipAddress, userAgent from session').all()
+
+    const { auth, db, options } = await makeAuth()
+    await signedIn(auth)
+    expect(saved(db)).toEqual(Array(2).fill({ ipAddress: null, userAgent: null }))
+
+    const seen: unknown[] = []
+    const own = betterAuth({
+      ...options,
+      databaseHooks: { session: { create: { before: async (session) => void seen.push(session.ipAddress) } } },
+    })
+    expect((await own.handler(json('/sign-in/username', { username: 'ana', password: 'correct horse battery' }, from))).status).toBe(200)
+    expect(seen).toEqual([null])
+    expect(saved(db)).toEqual(Array(3).fill({ ipAddress: null, userAgent: null }))
+
+    const kept = await makeAuth({}, { keepSessionOrigin: true })
+    await signedIn(kept.auth)
+    expect(saved(kept.db)).toEqual(Array(2).fill({ ipAddress: '203.0.113.7', userAgent: 'Example Browser' }))
   })
 
   test('only the addresses the kit uses are answered; the rest of the library is a 404, however it is written', async () => {

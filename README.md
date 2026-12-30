@@ -611,9 +611,9 @@ import { withoutValues } from '@jgb-solutions/kit/db'
 export const getDb = () => withoutValues(drizzle(env.DB, { schema }))
 ```
 
-- The error says which query failed (its SQL) and the database's own reason. Values never reach a log, an error tracker or an answer through it. Better Auth's queries, transactions and D1's batches included.
+- The error says which query failed (its SQL) and the database's own reason, without the values, also where SQLite repeats one in its reason. Better Auth's queries, transactions and D1's batches included.
 - On D1 it is a `FailedQuery`, with D1's error as `cause`; on `bun:sqlite` it stays SQLite's own, class and code included.
-- Values written into the SQL itself (`sql.raw`) are part of the SQL, and stay. So does what an app logs on its own.
+- It can't see values written into the SQL itself (`sql.raw`), a value the database changed before repeating it (a trigger with `lower()`), errors your own column types throw, queries through `db.$client`, or what your app logs on its own.
 - It relies on how `drizzle-orm` 0.45 works inside: when a new version works another way, it throws where the handle is made. Not for Postgres or MySQL: it refuses those.
 
 ### `@jgb-solutions/kit/products`: the JGB Solutions products feed (any runtime)

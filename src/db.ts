@@ -8,7 +8,8 @@
  *   export const getDb = () => withoutValues(drizzle(env.DB, { schema }))
  *
  * On D1 the error is then a {@link FailedQuery}: the SQL, and D1's own error as `cause`. On `bun:sqlite` it stays SQLite's own, with its
- * class and code. Values written into the SQL itself (`sql.raw`) are part of the SQL, and stay.
+ * class and code. What it can't see: values written into the SQL itself (`sql.raw`), one the database changed before it repeated it, and
+ * what an app's own column type throws.
  */
 import { FailedQuery, plainError } from './db/plain'
 
@@ -67,8 +68,12 @@ function valuesOfBatch(queries: unknown): unknown[] {
   if (!Array.isArray(queries)) return []
   return queries.flatMap((query: unknown) => {
     const prepare: unknown = isObject(query) ? Reflect.get(query, '_prepare') : undefined
-    const prepared: unknown = isFunction(prepare) ? Reflect.apply(prepare, query, []) : undefined
-    return isObject(prepared) ? paramsOf(Reflect.get(prepared, 'query')) : []
+    try {
+      const prepared: unknown = isFunction(prepare) ? Reflect.apply(prepare, query, []) : undefined
+      return isObject(prepared) ? paramsOf(Reflect.get(prepared, 'query')) : []
+    } catch {
+      return [] // It can't even be made: the batch was never asked
+    }
   })
 }
 

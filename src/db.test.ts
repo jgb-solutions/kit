@@ -10,6 +10,7 @@ import { drizzle as drizzleBun } from 'drizzle-orm/bun-sqlite'
 import { drizzle as drizzleD1 } from 'drizzle-orm/d1'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { withoutValues } from './db'
+import { plainError, reasonWithout } from './db/plain'
 
 const person = sqliteTable('person', {
   id: integer('id').primaryKey(),
@@ -34,7 +35,8 @@ class Statement {
     try {
       return { success: true, meta: {}, results: this.db.query(this.text).all(...this.values) }
     } catch (error) {
-      const { message } = error as Error
+      // As D1 says it, with SQLite's code at the end
+      const message = `${(error as Error).message}: SQLITE_ERROR`
       throw new Error(`D1_ERROR: ${message}`, { cause: new Error(message) })
     }
   }
@@ -124,7 +126,11 @@ describe.each(['D1', 'bun:sqlite'] as const)('a failed query on %s', (driver) =>
     expect(said).toContain('UNIQUE constraint failed: person.email')
     without(said)
     if (driver === 'bun:sqlite') expect(error).toMatchObject({ name: 'SQLiteError', code: 'SQLITE_CONSTRAINT_UNIQUE' })
-    else expect(error).toMatchObject({ name: 'FailedQuery', cause: { message: 'D1_ERROR: UNIQUE constraint failed: person.email' } })
+    else
+      expect(error).toMatchObject({
+        name: 'FailedQuery',
+        cause: { message: 'D1_ERROR: UNIQUE constraint failed: person.email: SQLITE_ERROR' },
+      })
   })
 
   test('not in a reason that repeats what was asked either', async () => {
@@ -134,6 +140,9 @@ describe.each(['D1', 'bun:sqlite'] as const)('a failed query on %s', (driver) =>
       [sql`select * from words where words match ${`(${MARIA.name}`}`, 'fts5: syntax error near'],
       [sql`select * from words where words match ${`${MARIA.name}: x`}`, 'syntax error|no such column'],
       [sql`select json_extract('{}', ${MARIA.email})`, 'JSON path'],
+      // Words of a reason among the values don't switch the cleaning off
+      [sql`select json_extract('{}', ${`${MARIA.name} constraint failed`})`, 'JSON path'],
+      [sql`select * from words where words match ${`*${MARIA.name}`}`, 'special query'],
     ] as const) {
       const { said } = await failed(() => db.all(asked))
       expect(said).toMatch(new RegExp(reason, 'i'))
@@ -180,6 +189,21 @@ test('this test would see the values: without the wrapper they are there', async
   for (const value of VALUES) expect(said).toContain(value)
   const { db: bun } = site('bun:sqlite', false)
   expect((await failed(() => bun.all(sql`select json_extract('{}', ${MARIA.email})`))).said).toContain(MARIA.email)
+})
+
+test.each([
+  ['D1_ERROR: no such column: maria: SQLITE_ERROR', 'D1_ERROR: no such column: …: SQLITE_ERROR'],
+  ['no such column: maria at offset 3: SQLITE_ERROR', 'no such column: … at offset 3: SQLITE_ERROR'],
+  ['UNIQUE constraint failed: person.maria', 'UNIQUE constraint failed: person.maria'],
+  ['no such table: person', 'no such table: person'],
+  ['database is locked', 'database is locked'],
+])('a reason: %s', (reason, said) => {
+  expect(reasonWithout(reason, ['Maria: is locked', 12])).toBe(said)
+})
+
+test('an error that can’t be changed is replaced', () => {
+  const frozen = Object.freeze(new Error("bad JSON path: 'maria@example.com'"))
+  expect(plainError(frozen, [MARIA.email])).toMatchObject({ message: "bad JSON path: '…'" })
 })
 
 test('refuses a handle whose insides it doesn’t know, before any query', () => {

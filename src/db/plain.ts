@@ -15,23 +15,30 @@ function textsOf(values: readonly unknown[]): string[] {
   return [...new Set(texts)].filter((text) => text.trim() !== '').sort((a, b) => b.length - a.length)
 }
 
-/**
- * A database's reason without the values, whole or the part of one it stopped at. A broken constraint is left as it is: it names columns,
- * and apps read it.
- */
+/** SQLite's words for a broken constraint, whole: they name columns or a rule of the schema, never a value, and apps read them. */
+const CONSTRAINT =
+  /^(D1_ERROR: )?(UNIQUE|NOT NULL|CHECK|FOREIGN KEY|PRIMARY KEY) constraint failed(: [\w., "'()]+)?(: SQLITE_\w+)?( \(.*\))?$/
+
+/** A database's reason without the values, whole or the part of one it stopped at. */
 export function reasonWithout(reason: string, values: readonly unknown[]): string {
-  if (/constraint failed/i.test(reason)) return reason
+  if (CONSTRAINT.test(reason)) return reason
   const texts = textsOf(values)
   if (texts.length === 0) return reason
   const isPart = (piece: string) => piece.trim() !== '' && texts.some((text) => text.toLowerCase().includes(piece.toLowerCase()))
   let said = reason
   for (const text of texts) if (text.length >= SHORTEST) said = said.replaceAll(text, '…')
+  said = said.replace(/"([^"]*)"|'([^']*)'|\[([^\]]*)\]/g, (quoted, ...pieces: unknown[]) => {
+    const piece = pieces.slice(0, 3).find((one) => typeof one === 'string')
+    return typeof piece === 'string' && isPart(piece) ? `${quoted[0]}…${quoted.at(-1)}` : quoted
+  })
+  // "no such column: …", with what D1 adds after it
   return said
-    .replace(/"([^"]*)"|'([^']*)'|\[([^\]]*)\]/g, (quoted, ...pieces: unknown[]) => {
-      const piece = pieces.slice(0, 3).find((one) => typeof one === 'string')
-      return typeof piece === 'string' && isPart(piece) ? `${quoted[0]}…${quoted.at(-1)}` : quoted
+    .split(': ')
+    .map((part) => {
+      const [, piece = '', offset = ''] = /^([^]*?)( at offset \d+)?$/.exec(part) ?? []
+      return isPart(piece) ? `…${offset}` : part
     })
-    .replace(/(: )([^:]+)$/, (tail, before: string, piece: string) => (isPart(piece) ? `${before}…` : tail))
+    .join(': ')
 }
 
 /** Drizzle's error for a query that failed. Read by its fields: an app can have a Drizzle of its own. */
@@ -73,6 +80,7 @@ function clean(error: unknown, values: readonly unknown[], deep = 5): unknown {
   const said = reasonWithout(message, values)
   if (said !== message) {
     put(error, 'message', said)
+    if (error.message !== said) return new Error(said)
     // Some engines begin the stack with the message
     if (stack !== undefined) put(error, 'stack', stack.replaceAll(message, said))
   }

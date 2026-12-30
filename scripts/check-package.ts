@@ -45,6 +45,8 @@ const IMPORTS: Record<string, readonly string[]> = {
   './auth/address-text': [],
   './auth/expo': [],
   './db': [],
+  './log': [],
+  './orpc': ['@orpc/server'],
   './i18n': [],
   './i18n/names': [],
   './admin': ['react'],

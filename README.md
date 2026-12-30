@@ -616,6 +616,37 @@ export const getDb = () => withoutValues(drizzle(env.DB, { schema }))
 - It can't see values written into the SQL itself (`sql.raw`), a value the database changed before repeating it (a trigger with `lower()`), errors your own column types throw, queries through `db.$client`, or what your app logs on its own.
 - It relies on how `drizzle-orm` 0.45 works inside: when a new version works another way, it throws where the handle is made. Not for Postgres or MySQL: it refuses those.
 
+### `@jgb-solutions/kit/log`: any error as text that may be logged (any runtime)
+
+```ts
+import { forTheLog, safeError } from '@jgb-solutions/kit/log'
+
+console.error('page failed:', forTheLog(error))
+tracker.captureException(safeError(error))
+```
+
+- **A failed query** (Drizzle, SQLite, Postgres): its SQL, the code, and the table, column and constraint, never the values.
+- **A failed check** (oRPC, Zod, ArkType): the places, never what was there. A key is shown as `…` unless a schema names it, as `kit/orpc` looks up.
+- Of the errors around one of these, only the name and code: they often repeat its message.
+- **Any other error:** its name, code and message as they are, so keep what people gave you out of the messages you write. Fields hung on an error are never written.
+- Each error of the chain is there, with the place where it was thrown. It never throws.
+- `safeError(error)` gives the error itself when it holds nothing of the kind, else a new one that says the same as the text.
+
+### `@jgb-solutions/kit/orpc`: an oRPC server's errors, logged without what people gave it
+
+```ts
+import { logFaults, withoutAnswer } from '@jgb-solutions/kit/orpc'
+
+new RPCHandler(router, { interceptors: [logFaults()], clientInterceptors: [withoutAnswer] })
+createRouterClient(router, { interceptors: [withoutAnswer] })
+```
+
+- **`withoutAnswer`:** an answer that fails its procedure's `.output` check throws an error that holds the whole answer. This one says `items.list gave an answer its contract refuses, at: items.0.price` instead. Field names come from the schema's own description (Standard JSON Schema: Zod, ArkType); a record's own key, or any key of a schema that can't describe itself, is `…`. The caller hears the same as before.
+- **`logFaults({ log?, expected? })`** writes unexpected errors with `forTheLog`. Expected ones (`isExpected`: bad input, sign-in needed, not found, too many tries) are left out.
+- Not covered: an answer that is streamed (an event iterator) is checked item by item later, outside both.
+
+Needs `@orpc/server` (an optional peer dependency).
+
 ### `@jgb-solutions/kit/products`: the JGB Solutions products feed (any runtime)
 
 The list of JGB Solutions products, read from `https://jgb.solutions/products.json` (`PRODUCTS_FEED_URL`), for a "More from JGB Solutions" screen or a footer.

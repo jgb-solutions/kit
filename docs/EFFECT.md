@@ -92,6 +92,7 @@ Looked through on 2026-12-24, file by file. Nothing here is waiting for its turn
 | `auth/orpc`                                                            | A few checks inside oRPC's own middleware, whose errors are typed already. The waits are for the app's own session check           |
 | `auth/versions`, `auth/address-text`, `auth/rules`                     | Lists, words and rules: nothing waits or fails                                                                                     |
 | `db`                                                                   | It changes the errors of the app's own queries, whichever way they are asked                                                       |
+| `log`, `orpc`                                                          | They read an error that is there already, for apps with Effect or without                                                          |
 | `auth/cache`, `auth/open-paths`, `auth/site-origins`                   | They read or change a request or an answer. The one wait is for the app's own handler                                              |
 | `speed`, `speed/client`, `social-cards`, `transport`, `speed/fallback` | The calls run on Effect already. This is the layer for apps without it, the settings, the errors' names and the breaker's counting |
 

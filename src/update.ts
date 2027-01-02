@@ -39,8 +39,13 @@ export interface Updates {
   opened: () => void
   /** A data answer for the page being opened came with this build id. A promise: as for `opening`. */
   answered: (version: string | null | undefined) => Promise<void> | null
-  /** `fetch` for the site's data, which reads each answer's id from its `x-app-version` header. */
+  /**
+   * `fetch` for the site's data, which reads each answer's id from its `x-app-version` header. A server function the server
+   * no longer has (TanStack Start) counts as a new version: the page loads in full, once, or later if that would interrupt something.
+   */
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+  /** Whether this error only says that a new version is out: a server function that is gone. Nothing to report. */
+  outdated: (error: unknown) => boolean
   /**
    * The page at this address, or the one on screen, broke. `loading`: it is being loaded in full. `back`: that would
    * interrupt something, so the page before it is coming back, with the note. False: show the error. `replace` opens the
@@ -66,6 +71,10 @@ const PATIENCE = 10_000
 const CANCELLED = 20_000
 /** Where the tab is in its history, where the browser says. */
 const step = () => (globalThis as { navigation?: { currentEntry?: { index: number } | null } }).navigation?.currentEntry?.index
+/** TanStack Start's words for a server function that isn't in the server's build: a 500, like any other error. */
+const GONE = 'Server function info not found for '
+/** Stands for the version that took a function away, when nothing says which one. */
+const UNNAMED = 'unnamed'
 const HIDDEN: UpdateState = { note: false, needed: null }
 
 export function updates({ version, url = '/version.json', busy = () => false, every = 5 * MINUTE }: UpdateOptions): Updates {
@@ -77,6 +86,8 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
   let latest: string | null = null
   /** The last data from another build, older or newer. */
   let mixed: string | null = null
+  /** The server no longer has a function this build calls: a new version, whatever the file says. */
+  let gone = false
   /** Builds before this one: an edge can keep their data for hours, and a full load would only get it again. */
   const older = new Set<string>()
   let closed: string | null = null
@@ -100,6 +111,9 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     state = next
     for (const listener of listeners) listener()
   }
+
+  /** The version to load, if there is one. */
+  const next = () => newer ?? (gone ? (mixed ?? UNNAMED) : null)
 
   const occupied = () => busy() || [...typed].some(holdsText)
 
@@ -130,21 +144,25 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
   /**
    * Loads an address in full, once for each version in a tab, or once for each of its addresses when the page can't be
    * drawn otherwise: an edge that still answers with the old page must not make every page change a full load. Without
-   * storage: never, so there is no loop.
+   * storage: never, so there is no loop. `both`: it counts as either, so neither comes after it.
    */
-  function load(href: string, wanted: string, must = false): Promise<void> | null {
+  function load(href: string, wanted: string, once: 'tab' | 'page' | 'both' = 'tab'): Promise<void> | null {
     if (leaving) return leaving
     const address = new URL(href, location.href)
     if (address.origin !== location.origin || !navigator.onLine) return null
-    const key = `kit-update:${version}:${wanted}:${must ? address.pathname + address.search : ''}`
+    const keys: string[] = []
+    if (once !== 'page') keys.push(loadKey(wanted))
+    if (once !== 'tab') keys.push(loadKey(wanted, address.pathname + address.search))
+    const done = keys.some(isKept)
     try {
-      if (sessionStorage.getItem(key)) return null
-      sessionStorage.setItem(key, '1')
+      for (const key of keys) sessionStorage.setItem(key, '1')
     } catch {
       return null
     }
-    return go(address)
+    return done ? null : go(address)
   }
+
+  const loadKey = (wanted: string, page = '') => `kit-update:${version}:${wanted}:${page}`
 
   function go(address: URL): Promise<void> {
     // Assigning an address that differs by its #part only, or not at all, wouldn't load anything.
@@ -167,15 +185,17 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
   }
 
   function tell() {
-    if (newer && closed !== newer) set({ note: true, needed: state.needed })
+    const wanted = next()
+    if (wanted && closed !== wanted) set({ note: true, needed: state.needed })
   }
 
   /** After a look that nobody is waiting for. */
   function settle(back: boolean) {
     // Rolled back: nothing to load any more.
-    if (!newer) return state.needed ? undefined : set(HIDDEN)
+    const wanted = next()
+    if (!wanted) return state.needed ? undefined : set(HIDDEN)
     if (occupied()) tell()
-    else if (back) void load(location.href, newer)
+    else if (back) void load(location.href, wanted)
   }
 
   /** Data came from another build: when a newer one is out, the page being opened loads in full. */
@@ -186,7 +206,18 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     if (latest === version && from !== 'another') older.add(from)
     if (!newer || at !== run) return
     if (occupied()) tell()
-    else await load(href, newer, true)
+    else await load(href, newer, 'page')
+  }
+
+  /** The server no longer has the function that was asked for. Settles at once, unless the page is being loaded in full. */
+  async function missing(from: string | null): Promise<void> {
+    if (from && from !== version) mixed = from
+    await look(true)
+    const wanted = newer ?? mixed ?? UNNAMED
+    // Still this build after a full load for it: a function that is missing for another reason, which is an error.
+    gone ||= !isKept(loadKey(wanted))
+    if (occupied()) tell()
+    else await load(target ?? location.href, wanted, 'both')
   }
 
   function answered(from: string | null | undefined): Promise<void> | null {
@@ -204,11 +235,11 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     if (leaving) return 'loading'
     const at = run
     await look(true)
-    const wanted = newer ?? mixed
+    const wanted = next() ?? mixed
     // Another page is being opened already: this one is no longer anybody's concern.
     if (!wanted || at !== run) return false
-    if (!occupied()) return load(href, wanted, true) ? 'loading' : false
-    if (!newer) return false
+    if (!occupied()) return load(href, wanted, 'page') ? 'loading' : false
+    if (!next()) return false
     set({ note: true, needed: href })
     const now = step()
     const steps = !onScreen || now === undefined || before === undefined ? 0 : before - now
@@ -274,8 +305,9 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     opening(href) {
       if (leaving) return leaving
       target = href
-      if (newer) {
-        if (!occupied()) return load(href, newer)
+      const wanted = next()
+      if (wanted) {
+        if (!occupied()) return load(href, wanted)
         tell()
       } else if (mixed && !older.has(mixed) && !occupied()) return open(href, mixed)
       else void look().then(() => settle(false))
@@ -292,12 +324,16 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     async fetch(input, init) {
       const answer = await fetch(input, init)
       const from = answer.headers.get(VERSION_HEADER)
+      // Nothing was done, so this answer can wait, a POST's too.
+      if (answer.status === 500 && (await saysGone(answer))) await missing(from)
       // What a POST did is done: its answer is never held back.
-      if ((init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase() !== 'GET') {
+      else if ((init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase() !== 'GET') {
         if (from && from !== version) mixed = from
       } else await answered(from)
       return answer
     },
+
+    outdated: (error) => error instanceof Error && error.message.startsWith(GONE) && next() !== null,
 
     broke(href = location.href, replace, onScreen = true) {
       if (breaking?.run === run && breaking.href === href) return breaking.answer
@@ -313,18 +349,37 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     },
 
     close() {
-      closed = newer
+      closed = next()
       set(HIDDEN)
     },
   }
 }
 
+// One :not() after another: Chrome 87 and older, as in TVs, refuse the whole selector when one holds a list.
 const WRITTEN =
-  'textarea, [contenteditable], input:not([type=search], [role=combobox], [type=checkbox], [type=radio], [type=range], [type=hidden])'
+  'textarea, [contenteditable], input:not([type=search]):not([role=combobox]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden])'
 /** A field whose text would be lost. A search box isn't one: it is what opens the page. */
 const isWritten = (field: Element) => field.matches(WRITTEN)
 
 function holdsText(field: Element): boolean {
   if (!field.isConnected) return false
   return Boolean('value' in field ? field.value : field.textContent)
+}
+
+/** Without storage: yes, so that nothing is done again and again. */
+function isKept(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key) !== null
+  } catch {
+    return true
+  }
+}
+
+/** Reads a copy: the answer itself stays unread. */
+async function saysGone(answer: Response): Promise<boolean> {
+  try {
+    return (await answer.clone().text()).includes(GONE)
+  } catch {
+    return false
+  }
 }

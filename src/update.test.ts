@@ -216,6 +216,21 @@ test.each([
   if (!file) expect(site.outdated(goneError)).toBe(false)
 })
 
+test.each([
+  ['nothing', 'the file'],
+  ['a header', 'nothing'],
+  ['a header', 'the file'],
+  ['the file', 'nothing'],
+])('never a second load when the new version is named by %s, then by %s', async (...named) => {
+  for (const by of named) {
+    takeFunctions({ file: by === 'the file', ...(by === 'a header' && { from: 'c' }) })
+    const site = updates({ version: 'a' })
+    void site.fetch('/_serverFn/1f2e')
+    await settled(Promise.resolve())
+  }
+  expect(loads).toEqual(['reload'])
+})
+
 test('another 500 is the site’s own error: no look, no load', async () => {
   const site = updates({ version: 'a' })
   const asked = spyOn(globalThis, 'fetch').mockImplementation((async () =>

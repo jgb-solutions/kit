@@ -44,7 +44,10 @@ export interface Updates {
    * no longer has (TanStack Start) counts as a new version: the page loads in full, once, or later if that would interrupt something.
    */
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
-  /** Whether this error only says that a new version is out: a server function that is gone. Nothing to report. */
+  /**
+   * Whether this error only says that a new version is out: a server function that is gone. Nothing to report. False
+   * when a full load has changed nothing and no newer version is known: then it is an error like any other.
+   */
   outdated: (error: unknown) => boolean
   /**
    * The page at this address, or the one on screen, broke. `loading`: it is being loaded in full. `back`: that would
@@ -144,15 +147,17 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
   /**
    * Loads an address in full, once for each version in a tab, or once for each of its addresses when the page can't be
    * drawn otherwise: an edge that still answers with the old page must not make every page change a full load. Without
-   * storage: never, so there is no loop. `both`: it counts as either, so neither comes after it.
+   * storage: never, so there is no loop. `gone`, for a missing function: once for this
+   * build, whatever the new version is called by then, and it counts as the other two.
    */
-  function load(href: string, wanted: string, once: 'tab' | 'page' | 'both' = 'tab'): Promise<void> | null {
+  function load(href: string, wanted: string, once: 'tab' | 'page' | 'gone' = 'tab'): Promise<void> | null {
     if (leaving) return leaving
     const address = new URL(href, location.href)
     if (address.origin !== location.origin || !navigator.onLine) return null
     const keys: string[] = []
     if (once !== 'page') keys.push(loadKey(wanted))
     if (once !== 'tab') keys.push(loadKey(wanted, address.pathname + address.search))
+    if (once === 'gone') keys.push(loadKey(UNNAMED))
     const done = keys.some(isKept)
     try {
       for (const key of keys) sessionStorage.setItem(key, '1')
@@ -215,9 +220,9 @@ export function updates({ version, url = '/version.json', busy = () => false, ev
     await look(true)
     const wanted = newer ?? mixed ?? UNNAMED
     // Still this build after a full load for it: a function that is missing for another reason, which is an error.
-    gone ||= !isKept(loadKey(wanted))
+    gone ||= !isKept(loadKey(UNNAMED))
     if (occupied()) tell()
-    else await load(target ?? location.href, wanted, 'both')
+    else await load(target ?? location.href, wanted, 'gone')
   }
 
   function answered(from: string | null | undefined): Promise<void> | null {

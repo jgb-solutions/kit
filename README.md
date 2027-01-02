@@ -746,6 +746,8 @@ export default function JgbScreen() {
 
 One typed theme object per app is the source for both the website's CSS variables and the Expo app's colours. No imports: it runs in browsers, Workers, Bun and Hermes.
 
+**Browsers:** the kit's stylesheets, themes included, need Chrome 111 or newer: they use `oklch()`, `color-mix()` and `:where()`. Older browsers, in TVs for example, skip those rules.
+
 ```ts
 import { checkTheme, nativeTheme, themeCss, type Theme } from '@jgb-solutions/kit/tokens'
 

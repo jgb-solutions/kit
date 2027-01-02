@@ -44,6 +44,8 @@ import { noSessionOrigin } from './auth/session-origin'
 import { LOCAL_HOSTS, siteOriginsOnly } from './auth/site-origins'
 import { type UsernameChangeOptions, usernameChanges, usernamesFixed } from './auth/usernames'
 
+export { oneLookup } from './auth/one-lookup'
+
 type Env = Record<string, string | undefined>
 
 /** Why a hook or an endpoint here refuses a request. */

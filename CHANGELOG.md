@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.43
+
+- **New in `kit/auth`: `oneLookup(adapter, requestNow)`.** An app without the cookie cache asks its database who is signed in several times for one page. With this it asks once per request, and shares the answer inside that request only; a change made through Better Auth in the same request is asked about again.
+  - **To adopt:** `database: oneLookup(drizzleAdapter(…), requestNow)`, in place of an app's own version. Apps that keep the cookie cache gain little.
+- **README: the stylesheets need Chrome 111 or newer.** Nothing changed in them.
+- **A Google that doesn't answer no longer keeps people waiting.** Better Auth calls Google without a time limit: for the tokens when someone comes back from Google, and for its keys when a phone app signs in. Each call now has ten seconds. Then the website goes back to the sign-in page with `?error=invalid_code`, as for any Google sign-in that failed, and a phone app gets `INVALID_TOKEN`. Nothing to adopt.
+
 ## 0.9.0-beta.42
 
 - **`kit/update`: a tab on a server function that is gone gets the new version.** After a deploy, an open page can call a server function the new server no longer has; TanStack Start answers with a 500, "Server function info not found". `site.fetch` now takes it for a new version: the page loads in full at once, or the note shows while something plays or text is typed, and the next page loads in full. Once only: a page that is still the same after it isn't loaded again.

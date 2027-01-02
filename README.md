@@ -98,6 +98,7 @@ What the preset sets:
 - **The mobile app:** the bearer plugin.
 - **Limits:** 60 requests a minute, tighter on sign-in, sign-up, passkeys and password changes (`RATE_LIMIT_RULES`). Counts go in the database, or in a counter store with `rateLimitStorage: counterRateLimit(() => redis)`, which counts in the server's memory while the store is down (`memoryRateLimit()` on its own suits a single server).
 - **Sessions:** 30 days, renewed daily, with a 5-minute cookie cache. The base URL is the request's host only for the site or a local host; anything else falls back to the site.
+- **One lookup per request** (`oneLookup`), for an app that turns the cookie cache off so that a role or a suspension counts at once. Each "who is signed in?" is then a trip to the database, several for one page; this asks once and shares the answer inside that request only. A change made through Better Auth in the same request is asked about again. Wrap the adapter, `database: oneLookup(drizzleAdapter(…), requestNow)`, where `requestNow` gives the same object all through a request and another one for the next (the `Request` itself), or null outside one. For a request that stays open and asks again later (a stream, a WebSocket), give null: it would never see a change made elsewhere. With Drizzle relations, `advanced: { ...options.advanced, database: { joins: true } }` puts the session and its user in one query; `options` is what the preset gave, and its `advanced` must stay, since the rate limits read the visitor's address with it.
 - **Origins:** the site's own pages. Pages on `localhost` and `127.0.0.1` count only for a server that is reached at such an address itself (development, browser tests), never for the live site. A proxy in front of the live server has to pass the site's own `Host`. What an app lists in `trustedOrigins` counts, except `localhost:*` and `127.0.0.1:*` with `http` or `https`.
 
 #### Google and existing accounts: merge only confirmed
@@ -745,6 +746,8 @@ export default function JgbScreen() {
 ### `@jgb-solutions/kit/tokens`: the design tokens (web and Expo)
 
 One typed theme object per app is the source for both the website's CSS variables and the Expo app's colours. No imports: it runs in browsers, Workers, Bun and Hermes.
+
+**Browsers:** the kit's stylesheets, themes included, need Chrome 111 or newer: they use `oklch()`, `color-mix()` and `:where()`. Older browsers, in TVs for example, skip those rules.
 
 ```ts
 import { checkTheme, nativeTheme, themeCss, type Theme } from '@jgb-solutions/kit/tokens'

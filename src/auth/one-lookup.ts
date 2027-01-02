@@ -18,6 +18,8 @@ function sessionAsked(question: unknown): string | null {
  * someone else, never sees them, and they are gone with it. Any write through Better Auth (signing out, a new name, a role,
  * a suspension) forgets them, before and after, so what follows in the same request asks again. Without a request, nothing is
  * shared. A write to sessions or users that goes around Better Auth isn't seen here: make none in the middle of a request.
+ * For a request that stays open and asks again later (a stream, a WebSocket), `requestNow` gives null: it would never see a change
+ * that another request made.
  *
  *   database: oneLookup(drizzleAdapter(db, { provider: 'sqlite', schema }), () => requestNow())
  *

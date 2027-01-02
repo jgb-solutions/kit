@@ -922,6 +922,7 @@ A tab opened before a deploy runs the old code with the new server's data, and c
 | Back to the tab, with a new version out  | it loads at once                                      | the note                                     |
 | A page change                            | that page loads in full                               | it opens as usual, with the note             |
 | A page's data comes from a newer version | that page loads in full, before the old code draws it | it opens                                     |
+| A server function is gone (TanStack)     | the page loads in full at once, and only once         | the note                                     |
 | A page breaks                            | that page loads in full, once                         | the page before it comes back, with the note |
 
 ```ts
@@ -982,6 +983,7 @@ createStart(() => ({ serverFns: { fetch: site.fetch } }))
 <UpdateNote updates={site} text={UPDATE_TEXT_EN} warning={playing ? UPDATE_TEXT_EN.sound : undefined} />
 ```
 
+- **A server function that is gone** ("Server function info not found", a 500) is noticed by `site.fetch`. Leave it out of your error reports: `if (!site.outdated(error)) reportError(error)`. It is false when a full load has changed nothing and no newer version is known: then it is an error like any other.
 - **A page that refreshes its own data** (`router.invalidate()`, `invalidateAll()`) isn't a page change: the old code draws what comes. The next page change loads in full.
 - **Code that is gone after a deploy:** both routers would load the page in full whatever plays. This holds them back while something would be interrupted: SvelteKit's `updated.check()` says false then.
 - **Answers to a POST** are never held back.

@@ -2,6 +2,13 @@
 
 All notable changes to `@jgb-solutions/kit`. Versions follow semver.
 
+## 0.9.0-beta.42
+
+- **`kit/update`: a tab on a server function that is gone gets the new version.** After a deploy, an open page can call a server function the new server no longer has; TanStack Start answers with a 500, "Server function info not found". `site.fetch` now takes it for a new version: the page loads in full at once, or the note shows while something plays or text is typed, and the next page loads in full. Once only: a page that is still the same after it isn't loaded again.
+  - **To adopt:** nothing where `serverFns: { fetch: site.fetch }` is set. To keep these out of your error reports: `if (!site.outdated(error)) reportError(error)`.
+- **`kit/update` works again on Chrome 87 and older** (older TVs): the selector for fields with text was a syntax error there.
+- **Sessions without address and browser (0.9.0-beta.41), said better:** the preset empties both before the app's own `session.create.before` hook runs, so an app can still write a label of its own there.
+
 ## 0.9.0-beta.41
 
 - **Sessions no longer keep the internet address and the browser they were made from.** Better Auth saves both with each session, and nothing in the kit shows them. `standardAuthOptions` now leaves them empty, by any way of signing in and whatever `databaseHooks` the app sets. Rate limits still read the address from the request.

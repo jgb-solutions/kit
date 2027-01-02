@@ -317,6 +317,34 @@ for (const [name, site] of Object.entries(SITES))
       await tab.expectSound()
     })
 
+    if (name !== 'SvelteKit') {
+      /** The new server has none of the old build's functions: TanStack Start's own answer. */
+      const takeFunctions = async (tab: Tab) => {
+        let gone = true
+        tab.page.on('request', (request) => void (request.isNavigationRequest() && (gone = false)))
+        const json = { error: { message: 'Server function info not found for 1f2e' } }
+        await tab.page.route(SONG_DATA, (route) => (gone ? route.fulfill({ status: 500, json }) : route.fallback()))
+      }
+
+      test('a server function that is gone: one full load', async ({ tab }) => {
+        await tab.deploy('b')
+        await takeFunctions(tab)
+        await tab.song('one').click()
+        await expect(tab.heading).toHaveText('Song one, from b')
+        expect(tab.loads).toBe(1)
+      })
+
+      test('a server function that is gone while something plays: the note, and the sound goes on', async ({ tab }) => {
+        await tab.play()
+        await tab.deploy('b')
+        await takeFunctions(tab)
+        await tab.song('one').click()
+        await expect(tab.note).toContainText('Update to open this page.')
+        await expect(tab.heading).toHaveText('Home')
+        await tab.expectSound()
+      })
+    }
+
     if (name === 'SvelteKit')
       test('a page fetched ahead that fails moves nobody', async ({ tab }) => {
         await tab.deploy('b')

@@ -138,3 +138,118 @@ test('data fetched ahead from a newer build: the next page loads in full', async
   await settled(Promise.resolve())
   expect(loads).toEqual(['https://radio.test/one'])
 })
+
+/** TanStack Start's answer when its build has no such function. */
+const goneAnswer = (from?: string) =>
+  Response.json(
+    { error: { message: 'Server function info not found for 1f2e' } },
+    { status: 500, headers: from ? { [VERSION_HEADER]: from } : {} },
+  )
+const goneError = new Error('Server function info not found for 1f2e')
+/** The server's functions are gone; its version file says `latest`, or fails. */
+function takeFunctions({ file = true, from }: { file?: boolean; from?: string } = {}) {
+  spyOn(globalThis, 'fetch').mockImplementation((async (input: string) => {
+    if (!input.startsWith('/version.json?')) return goneAnswer(from)
+    return file ? Response.json({ version: latest }) : new Response('', { status: 404 })
+  }) as unknown as typeof fetch)
+}
+
+test('a server function that is gone: the page loads in full at once, and its answer waits, a POST’s too', async () => {
+  takeFunctions()
+  const site = updates({ version: 'a' })
+  expect(await settled(site.fetch('/_serverFn/1f2e', { method: 'POST' }))).toBe(false)
+  expect(loads).toEqual(['reload'])
+  expect(site.outdated(goneError)).toBe(true)
+  expect(site.outdated(new Error('The title is too long'))).toBe(false)
+})
+
+test('a server function that is gone, for a page being opened: that page loads in full', async () => {
+  const site = updates({ version: 'a' })
+  latest = 'a'
+  site.asked()
+  site.opening('https://radio.test/one')
+  await settled(Promise.resolve())
+  latest = 'b'
+  takeFunctions()
+  void site.fetch('/_serverFn/1f2e')
+  await settled(Promise.resolve())
+  expect(loads).toEqual(['https://radio.test/one'])
+})
+
+// Without a version file that says so, too.
+test.each([true, false])('gone while something plays: the note, and the next page after it loads in full (file: %p)', async (file) => {
+  takeFunctions({ file })
+  let playing = true
+  const site = updates({ version: 'a', busy: () => playing })
+  const answer = await site.fetch('/_serverFn/1f2e')
+  expect(await answer.text()).toContain('not found')
+  expect(site.state()).toEqual({ note: true, needed: null })
+  expect(site.outdated(goneError)).toBe(true)
+  expect(loads).toEqual([])
+  playing = false
+  site.asked()
+  void site.opening('https://radio.test/two')
+  expect(loads).toEqual(['https://radio.test/two'])
+})
+
+test.each([
+  { name: 'a version file that names the new build', file: true },
+  { name: 'no version file, and a header', file: false, from: 'b' },
+  { name: 'neither', file: false },
+])('still the old page after the full load: never a second one ($name)', async ({ file, from }) => {
+  takeFunctions({ file, ...(from && { from }) })
+  void updates({ version: 'a' }).fetch('/_serverFn/1f2e')
+  await settled(Promise.resolve())
+  expect(loads).toEqual(['reload'])
+
+  // The tab after it, with the same code.
+  const site = updates({ version: 'a' })
+  for (const page of ['https://radio.test/', 'https://radio.test/one']) {
+    site.asked()
+    await site.opening(page)
+    expect(await settled(site.fetch('/_serverFn/1f2e'))).toBe(true)
+    expect(await site.broke(page)).toBe(false)
+    site.opened()
+  }
+  expect(loads).toEqual(['reload'])
+  // With nothing newer to be found, it is an error like any other.
+  if (!file) expect(site.outdated(goneError)).toBe(false)
+})
+
+test.each([
+  ['nothing', 'the file'],
+  ['a header', 'nothing'],
+  ['a header', 'the file'],
+  ['the file', 'nothing'],
+])('never a second load when the new version is named by %s, then by %s', async (...named) => {
+  for (const by of named) {
+    takeFunctions({ file: by === 'the file', ...(by === 'a header' && { from: 'c' }) })
+    const site = updates({ version: 'a' })
+    void site.fetch('/_serverFn/1f2e')
+    await settled(Promise.resolve())
+  }
+  expect(loads).toEqual(['reload'])
+})
+
+test('another 500 is the site’s own error: no look, no load', async () => {
+  const site = updates({ version: 'a' })
+  const asked = spyOn(globalThis, 'fetch').mockImplementation((async () =>
+    Response.json({ error: 'The database is away' }, { status: 500 })) as unknown as typeof fetch)
+  expect(await (await site.fetch('/_serverFn/1f2e')).json()).toEqual({ error: 'The database is away' })
+  expect(asked).toHaveBeenCalledTimes(1)
+  expect(loads).toEqual([])
+})
+
+test('the fields’ selector holds no list in :not(), which Chrome 87 and older refuse', () => {
+  const selectors: string[] = []
+  const page = Object.assign(new EventTarget(), {
+    hidden: false,
+    querySelectorAll: (selector: string) => (selectors.push(selector), []),
+  })
+  give('document', page)
+  give('window', new EventTarget())
+  updates({ version: 'a' }).start()()
+  expect(selectors).toHaveLength(1)
+  expect(selectors[0]).toContain(':not([type=search])')
+  expect(selectors[0]).not.toMatch(/:not\([^)]*,/)
+})
